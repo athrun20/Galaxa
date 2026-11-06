@@ -1,0 +1,1155 @@
+type Theme = "ode" | "reef" | "swing" | "grand" | "minuet" | "off"
+
+export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grave" | "sun" | "magma" | "boss" | "hyper"
+
+const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean }> = {
+  intro: { src: "/music/intro.mp3", loop: true },
+  combat: { src: "/music/combat.mp3", loop: true },
+  rocks: { src: "/music/Event%20Horizon.mp3", loop: true },
+  war: { src: "/music/Atmospheric%20Descent.mp3", loop: true },
+  frost: { src: "/music/frost.mp3", loop: true },
+  grave: { src: "/music/Worlds%20Below.mp3", loop: true },
+  sun: { src: "/music/Solar%20Furnace.mp3", loop: true },
+  magma: { src: "/music/MAGMA%20RIFT.mp3", loop: true },
+  boss: { src: "/music/boss.mp3", loop: true },
+  hyper: { src: "/music/hyper.mp3", loop: false },
+}
+
+const NOTE: Record<string, number> = {
+  C2: 36,
+  D2: 38,
+  E2: 40,
+  F2: 41,
+  G2: 43,
+  A2: 45,
+  Bb2: 46,
+  B2: 47,
+  C3: 48,
+  D3: 50,
+  E3: 52,
+  F3: 53,
+  Fs3: 54,
+  G3: 55,
+  A3: 57,
+  Bb3: 58,
+  B3: 59,
+  C4: 60,
+  Cs4: 61,
+  D4: 62,
+  Eb4: 63,
+  E4: 64,
+  F4: 65,
+  Fs4: 66,
+  G4: 67,
+  A4: 69,
+  Bb4: 70,
+  B4: 71,
+  C5: 72,
+  D5: 74,
+  E5: 76,
+  F5: 77,
+  Fs5: 78,
+  G5: 79,
+  A5: 81,
+}
+
+function tune(spec: string) {
+  const out: number[] = []
+  for (const tok of spec.split(/\s+/)) {
+    if (!tok || tok === "|") continue
+    out.push(tok === "." ? 0 : (NOTE[tok] ?? 0))
+  }
+  return out
+}
+
+function midi(n: number) {
+  return 440 * 2 ** ((n - 69) / 12)
+}
+
+type Song = {
+  step: number
+  hold: number
+  echo: boolean
+  fifths: boolean
+  lead: number[]
+  bass: number[]
+}
+
+const SONGS: Record<Exclude<Theme, "off">, Song> = {
+  reef: {
+    step: 0.28,
+    hold: 1.35,
+    echo: true,
+    fifths: false,
+    lead: tune(`
+      A4 . C5 . | D5 E5 D5 C5 | A4 . G4 . | E4 . . .
+      A4 . C5 . | D5 . E5 G4 | A4 C5 D5 C5 | A4 . . .
+      E5 . D5 C5 | D5 . A4 . | C5 D5 E5 G5 | E5 D5 C5 .
+      C5 . A4 G4 | A4 C5 D5 E5 | D5 C5 A4 G4 | A4 . . .
+      A4 . E5 . | D5 C5 A4 G4 | A4 . C5 D5 | E5 . . .
+      G4 . A4 C5 | D5 E5 D5 C5 | A4 G4 E4 D4 | A4 . . .
+    `),
+    bass: tune(`
+      A2 . E3 . | A2 . E3 . | A2 . E3 . | A2 . E3 .
+      A2 . E3 . | A2 . G3 . | D2 . A2 . | A2 . E3 .
+      F2 . C3 . | G2 . D3 . | A2 . E3 . | A2 . E3 .
+      D2 . A2 . | F2 . C3 . | G2 . D3 . | A2 . E2 .
+      A2 . E3 . | F2 . C3 . | G2 . D3 . | A2 . E3 .
+      D2 . A2 . | E2 . A2 . | G2 . D3 . | A2 . . .
+    `),
+  },
+  ode: {
+    step: 0.24,
+    hold: 0.92,
+    echo: false,
+    fifths: false,
+    lead: tune(`
+      Fs4 Fs4 G4 A4 | A4 G4 Fs4 E4 | D4 D4 E4 Fs4 | Fs4 E4 E4 .
+      Fs4 Fs4 G4 A4 | A4 G4 Fs4 E4 | D4 D4 E4 Fs4 | E4 D4 D4 .
+      E4 E4 Fs4 G4 | G4 Fs4 E4 D4 | Cs4 Cs4 D4 E4 | D4 Cs4 Cs4 .
+      E4 E4 Fs4 G4 | G4 Fs4 E4 D4 | Cs4 Cs4 D4 E4 | D4 Cs4 Cs4 D4
+      A4 A4 B4 A4 | A4 G4 Fs4 E4 | Fs4 G4 A4 Fs4 | E4 D4 D4 .
+      Fs4 G4 A4 A4 | G4 Fs4 E4 D4 | E4 Fs4 G4 E4 | D4 D4 D4 .
+    `),
+    bass: tune(`
+      D3 D3 D3 D3 | A2 A2 A2 A2 | D3 D3 D3 D3 | A2 A2 A2 A2
+      G2 G2 G2 G2 | D3 D3 D3 D3 | A2 A2 A2 A2 | D3 D3 D3 D3
+      A2 A2 A2 A2 | D3 D3 D3 D3 | A2 A2 A2 A2 | E3 E3 A2 A2
+      A2 A2 A2 A2 | D3 D3 D3 D3 | A2 A2 E3 E3 | A2 A2 D3 D3
+      D3 D3 G2 G2 | D3 D3 A2 A2 | D3 D3 G2 G2 | A2 A2 D3 D3
+      G2 G2 D3 D3 | A2 A2 D3 D3 | G2 A2 A2 A2 | D3 D3 D3 D3
+    `),
+  },
+  swing: {
+    step: 0.17,
+    hold: 0.72,
+    echo: true,
+    fifths: false,
+    lead: tune(`
+      D5 . B4 G4 | D5 . . B4 | E5 D5 B4 G4 | A4 . G4 .
+      D5 . E5 G5 | D5 B4 . G4 | A4 . B4 D5 | C5 . B4 A4
+      B4 . G4 . | A4 B4 D5 . | G4 . A4 B4 | A4 G4 . .
+      D5 G5 . E5 | D5 B4 G4 . | A4 B4 A4 G4 | G4 . . .
+      B4 D5 G5 . | E5 D5 B4 G4 | A4 . G4 E4 | D4 . G4 .
+      B4 . D5 E5 | D5 B4 A4 G4 | A4 B4 G4 A4 | G4 . . .
+    `),
+    bass: tune(`
+      G2 G2 D3 D3 | G2 G2 D3 . | G2 D3 G2 D3 | C3 . G2 .
+      G2 G2 D3 D3 | G2 B2 D3 . | C3 . G2 . | D3 . G2 .
+      G2 . D3 . | G2 G2 D3 D3 | E3 . C3 . | D3 D3 G2 .
+      G2 G2 D3 B2 | C3 . D3 . | G2 D3 B2 G2 | G2 . . .
+      G2 D3 G2 D3 | E3 . B2 . | C3 C3 G2 . | D3 . G2 .
+      G2 G2 D3 D3 | G2 B2 D3 . | C3 D3 G2 D3 | G2 . . .
+    `),
+  },
+  grand: {
+    step: 0.23,
+    hold: 1.25,
+    echo: true,
+    fifths: true,
+    lead: tune(`
+      D4 . A4 . | D5 . . . | C5 . A4 . | F4 . . .
+      D4 F4 A4 D5 | C5 . A4 F4 | E4 F4 E4 D4 | D4 . . .
+      A4 . D5 F5 | E5 D5 A4 F4 | G4 A4 C5 D5 | A4 . . .
+      F4 . A4 C5 | D5 . C5 A4 | F4 G4 A4 F4 | E4 D4 . .
+      D4 . . A4 | D5 F5 E5 D5 | C5 A4 F4 E4 | D4 . A4 .
+      F5 E5 D5 A4 | C5 D5 A4 F4 | G4 . E4 . | D4 . . .
+    `),
+    bass: tune(`
+      D2 . A2 . | D2 . A2 . | F2 . C3 . | D2 . A2 .
+      D2 . A2 . | Bb2 . F2 . | C3 . G2 . | D2 . A2 .
+      D2 . A2 . | F2 . C3 . | G2 . D3 . | A2 . E2 .
+      D2 . A2 . | F2 . C3 . | Bb2 . A2 . | D2 . . .
+      D2 A2 D3 A2 | D2 . A2 . | F2 C3 F2 C3 | D2 A2 D2 .
+      D2 . A2 . | F2 . C3 . | G2 . A2 . | D2 . . .
+    `),
+  },
+  minuet: {
+    step: 0.19,
+    hold: 0.88,
+    echo: false,
+    fifths: false,
+    lead: tune(`
+      D5 B4 G4 | A4 D4 Fs4 | G4 B4 D5 | A4 Fs4 D4
+      D5 B4 G4 | A4 D5 Fs4 | G4 A4 Fs4 | G4 G4 G4
+      B4 G4 D5 | C5 A4 Fs4 | G4 B4 A4 | G4 Fs4 G4
+      A4 Fs4 D5 | B4 G4 D4 | E4 Fs4 D4 | G4 G4 G4
+      D5 . B4 | C5 A4 Fs4 | G4 A4 B4 | A4 Fs4 D4
+      G4 B4 D5 | A4 Fs4 G4 | Fs4 E4 D4 | G4 G4 G4
+    `),
+    bass: tune(`
+      G2 D3 D3 | D2 A2 A2 | G2 D3 D3 | D2 A2 A2
+      G2 D3 D3 | D2 A2 A2 | D2 A2 A2 | G2 D3 G2
+      G2 D3 D3 | A2 E3 E3 | G2 D3 A2 | G2 D3 G2
+      D2 A2 A2 | G2 D3 D3 | A2 D3 A2 | G2 D3 G2
+      G2 D3 B2 | A2 E3 A2 | G2 D3 G2 | D2 A2 D3
+      G2 D3 G2 | D2 A2 D3 | A2 D3 Fs3 | G2 D3 G2
+    `),
+  },
+}
+
+export class Sfx {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private music: GainNode | null = null
+  private sfx: GainNode | null = null
+  private noiseBuf: AudioBuffer | null = null
+  private nextNote = 0
+  private step = 0
+  private theme: Theme = "off"
+  private voices = new Map<string, AudioBuffer>()
+  private voicePromise: Promise<void> | null = null
+  private shotGate = 0
+  private iceEar = 0
+  private bed: Bed = "off"
+  private loadedBed: Bed = "off"
+  private player: HTMLAudioElement | null = null
+  private routed = false
+  private heard = false
+  private nextKick = 0
+  sfxOn = true
+  musicOn = true
+
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const ctx = new AudioContext({ latencyHint: "interactive" })
+        const master = ctx.createGain()
+        const music = ctx.createGain()
+        const sfx = ctx.createGain()
+        master.gain.value = 0.9
+        music.gain.value = 0.68
+        sfx.gain.value = 1
+        music.connect(master)
+        sfx.connect(master)
+        master.connect(ctx.destination)
+        const len = Math.floor(ctx.sampleRate * 0.25)
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+        const data = buf.getChannelData(0)
+        for (let i = 0; i < len; i++) {
+          const env = 1 - i / len
+          data[i] = (Math.random() * 2 - 1) * env * env
+        }
+        this.ctx = ctx
+        this.master = master
+        this.music = music
+        this.sfx = sfx
+        this.noiseBuf = buf
+      }
+      if (this.ctx.state === "suspended") void this.ctx.resume()
+      this.heard = true
+      this.applyBed()
+      window.setTimeout(() => this.loadVoices(), 700)
+    } catch {
+      this.heard = true
+    }
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume()
+    this.kick()
+  }
+
+  prime(next: Bed) {
+    this.bed = next
+  }
+
+  private titleAudio: HTMLAudioElement | null = null
+  private titleKick = 0
+
+  playTitle() {
+    if (!this.musicOn) {
+      this.stopTitle()
+      return
+    }
+    if (!this.titleAudio) {
+      const audio = new Audio()
+      audio.preload = "auto"
+      audio.loop = true
+      audio.src = "/music/intro.mp3"
+      audio.volume = 0.62
+      this.titleAudio = audio
+    }
+    const audio = this.titleAudio
+    if (!audio.paused) return
+    const now = performance.now()
+    if (now < this.titleKick) return
+    this.titleKick = now + 700
+    const pending = audio.play()
+    if (pending && typeof pending.catch === "function") void pending.catch(() => {})
+  }
+
+  stopTitle() {
+    const audio = this.titleAudio
+    if (!audio || audio.paused) return
+    audio.pause()
+  }
+
+  warm(src: string) {
+    try {
+      const audio = this.ensurePlayer()
+      if (audio.getAttribute("src")) return
+      audio.preload = "auto"
+      audio.src = src
+    } catch {
+      /* a preload must not stop the game */
+    }
+  }
+
+  setSfx(on: boolean) {
+    this.sfxOn = on
+    if (!this.ctx || !this.sfx) return
+    this.sfx.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.02)
+  }
+
+  setMusic(on: boolean) {
+    this.musicOn = on
+    this.applyBed()
+  }
+
+  setBed(next: Bed) {
+    if (next === this.bed) return
+    this.bed = next
+    this.applyBed()
+  }
+
+  private ensurePlayer() {
+    if (this.player) return this.player
+    const audio = new Audio()
+    audio.preload = "auto"
+    audio.crossOrigin = "anonymous"
+    audio.volume = 1
+    audio.addEventListener("error", () => {
+      const failed = this.bed
+      if (failed === "off" || failed === "combat") return
+      const info = BEDS[failed]
+      if (!info) return
+      const src = audio.currentSrc || audio.src || ""
+      const file = info.src.split("/").pop() ?? ""
+      const plain = decodeURIComponent(file)
+      if (!src.includes(file) && !src.includes(plain)) return
+      this.loadedBed = "off"
+      this.bed = "combat"
+      this.applyBed()
+    })
+    this.player = audio
+    return audio
+  }
+
+  private applyBed() {
+    let audio: HTMLAudioElement
+    try {
+      audio = this.ensurePlayer()
+    } catch {
+      return
+    }
+    try {
+      audio.playbackRate = 1
+    } catch {
+      /* a track that is not ready yet still plays at normal speed */
+    }
+    if (!this.musicOn || !this.heard || this.bed === "off") {
+      audio.pause()
+      return
+    }
+    const info = BEDS[this.bed]
+    if (!info) return
+    if (this.loadedBed !== this.bed) {
+      const nextSrc = info.src
+      const already = audio.src.endsWith(nextSrc)
+      if (!already) {
+        audio.pause()
+        audio.src = nextSrc
+      }
+      audio.loop = info.loop
+      this.loadedBed = this.bed
+      if (this.bed === "hyper") {
+        try {
+          audio.currentTime = 0
+        } catch {
+          /* the file may not be seekable yet */
+        }
+      }
+    }
+    this.playNow()
+  }
+
+  private playNow() {
+    const audio = this.player
+    if (!audio || audio.src === "") return
+    try {
+      const pending = audio.play()
+      if (pending && typeof pending.catch === "function") {
+        void pending.catch(() => {
+          this.nextKick = (this.ctx?.currentTime ?? 0) + 0.45
+        })
+      }
+    } catch {
+      this.nextKick = (this.ctx?.currentTime ?? 0) + 0.45
+    }
+  }
+
+  private kick() {
+    const audio = this.player
+    if (!audio || !this.musicOn || !this.heard || this.bed === "off" || !audio.paused) return
+    const now = this.ctx?.currentTime ?? 0
+    if (now < this.nextKick) return
+    this.nextKick = now + 0.7
+    this.playNow()
+  }
+
+  close() {
+    this.stopTitle()
+    if (this.titleAudio) {
+      this.titleAudio.src = ""
+      this.titleAudio = null
+    }
+    if (this.player) {
+      this.player.pause()
+      this.player.src = ""
+      this.player = null
+    }
+    const ctx = this.ctx
+    this.ctx = null
+    if (ctx) void ctx.close()
+  }
+
+  private musicBase = 0.68
+  private musicLevel = 1
+  private musicGoal = 1
+  private duckUntil = 0
+  private duckPin = 1
+  private shotEar = 0
+  private liveNotes = 0
+  private coreGate = 0
+  private jet: {
+    osc: OscillatorNode
+    flutter: OscillatorNode
+    lfo: OscillatorNode
+    gain: GainNode
+    depth: GainNode
+  }[] = []
+  private pendingSay: string | null = null
+
+  pinMusic(level: number) {
+    this.duckPin = level
+  }
+
+  releaseMusic() {
+    this.duckPin = 1
+  }
+
+  pulseMusic(level: number, seconds: number) {
+    this.musicGoal = Math.min(this.musicGoal, level)
+    const until = (this.ctx?.currentTime ?? 0) + seconds
+    if (until > this.duckUntil) this.duckUntil = until
+  }
+
+  mix() {
+    const audio = this.player
+    return {
+      paused: audio ? audio.paused : true,
+      time: audio ? audio.currentTime : 0,
+      vol: audio ? audio.volume : 0,
+      bed: this.bed,
+      diveVol: this.jet[0]?.gain.gain.value ?? 0,
+    }
+  }
+
+  private blip(
+    freq: number,
+    when: number,
+    dur: number,
+    type: OscillatorType,
+    vol: number,
+    bus: GainNode,
+    slide?: number,
+  ) {
+    if (!this.ctx || !this.sfxOn || this.liveNotes > 32) return
+    if (!Number.isFinite(freq) || freq <= 0 || !Number.isFinite(when) || !Number.isFinite(dur) || dur <= 0) return
+    try {
+      const t0 = Math.max(when, this.ctx.currentTime)
+      const o = this.ctx.createOscillator()
+      const g = this.ctx.createGain()
+      o.type = type
+      o.frequency.setValueAtTime(Math.max(1, freq), t0)
+      if (slide && slide > 0) o.frequency.exponentialRampToValueAtTime(Math.max(1, slide), t0 + dur)
+      g.gain.setValueAtTime(Math.max(0.0001, vol), t0)
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      o.connect(g)
+      g.connect(bus)
+      o.start(t0)
+      o.stop(t0 + dur + 0.02)
+      this.liveNotes += 1
+      o.onended = () => {
+        this.liveNotes = Math.max(0, this.liveNotes - 1)
+        o.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      this.liveNotes = Math.max(0, this.liveNotes - 1)
+    }
+  }
+
+  private now() {
+    return this.ctx?.currentTime ?? 0
+  }
+
+  shoot() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (t < this.shotEar) return
+    this.shotEar = t + 0.045
+    const f = 1180 + Math.random() * 160
+    this.blip(f, t, 0.032, "square", 0.11, this.sfx, f * 0.45)
+  }
+
+  lance() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(220, t, 0.09, "sawtooth", 0.04, this.sfx, 90)
+    this.blip(880, t, 0.06, "square", 0.05, this.sfx, 1760)
+  }
+
+  enemyShot() {
+    this.foe("bee")
+  }
+
+  foe(kind: "bee" | "bug" | "armor" | "elite" | "boss") {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (kind !== "boss" && t < this.shotGate) return
+    this.shotGate = t + (kind === "boss" ? 0.12 : 0.08)
+    if (kind === "bee") this.blip(980, t, 0.035, "square", 0.09, this.sfx, 640)
+    else if (kind === "bug") this.blip(220, t, 0.07, "square", 0.11, this.sfx, 80)
+    else if (kind === "armor") {
+      this.blip(130, t, 0.05, "square", 0.12, this.sfx, 70)
+      this.blip(460, t + 0.03, 0.04, "square", 0.08, this.sfx, 160)
+    } else if (kind === "elite") this.blip(720, t, 0.045, "square", 0.11, this.sfx, 1440)
+    else {
+      this.blip(160, t, 0.08, "sawtooth", 0.12, this.sfx, 70)
+      this.blip(540, t + 0.05, 0.06, "square", 0.1, this.sfx, 120)
+    }
+  }
+
+  ice() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (t < this.shotGate) return
+    this.shotGate = t + 0.1
+    this.blip(1560, t, 0.04, "square", 0.06, this.sfx, 880)
+    this.blip(1040, t + 0.03, 0.05, "triangle", 0.035, this.sfx, 520)
+  }
+
+  iceCharge() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    this.blip(520, t, 0.08, "square", 0.04, this.sfx, 1280)
+  }
+
+  iceWarn() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    this.blip(740, t, 0.05, "square", 0.045, this.sfx, 980)
+    this.blip(980, t + 0.08, 0.05, "square", 0.04, this.sfx, 1320)
+  }
+
+  iceHit() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (t < this.iceEar) return
+    this.iceEar = t + 0.06
+    this.blip(1680, t, 0.03, "square", 0.05, this.sfx, 720)
+  }
+
+  iceShatter() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (t < this.iceEar) return
+    this.iceEar = t + 0.09
+    this.blip(1420, t, 0.03, "square", 0.035, this.sfx, 640)
+  }
+
+  icePhase() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(880, t, 0.06, "square", 0.045, this.sfx, 660)
+    this.blip(1170, t + 0.07, 0.06, "square", 0.04, this.sfx)
+    this.blip(1560, t + 0.13, 0.05, "triangle", 0.03, this.sfx)
+  }
+
+  bossHit() {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    src.playbackRate.value = 0.5
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.28, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+    src.connect(g)
+    g.connect(this.sfx)
+    src.start(t)
+    src.stop(t + 0.18)
+    src.onended = () => {
+      src.disconnect()
+      g.disconnect()
+    }
+    this.blip(160, t, 0.12, "square", 0.12, this.sfx, 60)
+    this.blip(720, t + 0.02, 0.07, "square", 0.08, this.sfx, 180)
+  }
+
+  bossTap() {
+    if (!this.sfx) return
+    this.blip(280, this.now(), 0.04, "square", 0.08, this.sfx, 140)
+  }
+
+  phase() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(196, t, 0.1, "square", 0.1, this.sfx, 520)
+    this.blip(392, t + 0.08, 0.14, "square", 0.09, this.sfx, 784)
+  }
+
+  screech() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const o = this.ctx.createOscillator()
+    o.type = "sawtooth"
+    o.frequency.setValueAtTime(1760, t)
+    o.frequency.exponentialRampToValueAtTime(210, t + 0.46)
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.06, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48)
+    o.connect(g)
+    g.connect(this.sfx)
+    o.start(t)
+    o.stop(t + 0.5)
+    o.onended = () => {
+      o.disconnect()
+      g.disconnect()
+    }
+    const o2 = this.ctx.createOscillator()
+    o2.type = "square"
+    o2.frequency.setValueAtTime(1320, t)
+    o2.frequency.exponentialRampToValueAtTime(280, t + 0.34)
+    const g2 = this.ctx.createGain()
+    g2.gain.setValueAtTime(0.035, t)
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.36)
+    o2.connect(g2)
+    g2.connect(this.sfx)
+    o2.start(t)
+    o2.stop(t + 0.38)
+    o2.onended = () => {
+      o2.disconnect()
+      g2.disconnect()
+    }
+  }
+
+  say(name: string) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    if (!this.voices.has(name)) {
+      this.pendingSay = name
+      this.loadVoices()
+      return
+    }
+    this.playVoice(name)
+  }
+
+  private playVoice(name: string) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const buf = this.voices.get(name)
+    if (!buf) return
+    try {
+      const src = this.ctx.createBufferSource()
+      src.buffer = buf
+      const g = this.ctx.createGain()
+      g.gain.value = 1
+      src.connect(g)
+      g.connect(this.sfx)
+      src.start()
+      src.onended = () => {
+        src.disconnect()
+        g.disconnect()
+      }
+      this.pulseMusic(0.28, Math.min(1.4, buf.duration + 0.15))
+    } catch {
+      /* a missing voice must not stop the pickup */
+    }
+  }
+
+  private loadVoices() {
+    if (!this.ctx || this.voicePromise) return
+    const ctx = this.ctx
+    const names = ["rapid", "spread", "lance", "shield", "bomb", "tractor"]
+    this.voicePromise = (async () => {
+      for (const name of names) {
+        if (this.voices.has(name)) continue
+        try {
+          const res = await fetch(`/voice/${name}.mp3`)
+          if (!res.ok) continue
+          const raw = await res.arrayBuffer()
+          const buf = await ctx.decodeAudioData(raw.slice(0))
+          this.voices.set(name, buf)
+        } catch {
+          /* try the next word */
+        }
+      }
+      const pending = this.pendingSay
+      if (pending && this.voices.has(pending)) {
+        this.pendingSay = null
+        this.playVoice(pending)
+      }
+      if (this.voices.size === 0) this.voicePromise = null
+    })()
+  }
+
+  explode(big: boolean) {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    src.playbackRate.value = (big ? 0.7 : 1) + Math.random() * 0.25
+    const g = this.ctx.createGain()
+    const t = this.ctx.currentTime
+    const dur = big ? 0.28 : 0.14
+    g.gain.setValueAtTime(big ? 0.26 : 0.16, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    src.connect(g)
+    g.connect(this.sfx)
+    src.start(t)
+    src.stop(t + dur)
+    src.onended = () => {
+      src.disconnect()
+      g.disconnect()
+    }
+    this.blip(big ? 90 : 140, t, dur, "triangle", big ? 0.12 : 0.07, this.sfx, 40)
+  }
+
+  playerDie() {
+    this.explode(true)
+    if (!this.sfx) return
+    this.blip(420, this.now(), 0.45, "square", 0.14, this.sfx, 55)
+  }
+
+  dive() {
+    this.syncDives([0.35])
+  }
+
+  coreOpen() {
+    if (!this.sfx || !this.ctx) return
+    const t = this.ctx.currentTime
+    if (t < this.coreGate) return
+    this.coreGate = t + 0.4
+    this.blip(740, t, 0.05, "square", 0.06, this.sfx, 1180)
+  }
+
+  syncDives(levels: number[]) {
+    try {
+      this.mixDives(levels)
+    } catch {
+      this.jet.length = 0
+    }
+  }
+
+  private mixDives(levels: number[]) {
+    if (!this.ctx || !this.sfx) return
+    if (!this.sfxOn || !this.heard || levels.length === 0) {
+      this.muteJets()
+      return
+    }
+    const heard = levels.filter((n) => n > 0.02).slice(0, 2)
+    if (!heard.length) {
+      this.muteJets()
+      return
+    }
+    this.ensureJets(heard.length)
+    const now = this.ctx.currentTime
+    for (let i = 0; i < this.jet.length; i++) {
+      const voice = this.jet[i]
+      if (!voice) continue
+      const level = heard[i] ?? 0
+      if (level <= 0.02) {
+        voice.gain.gain.setTargetAtTime(0.0001, now, 0.04)
+        voice.depth.gain.setTargetAtTime(0.0001, now, 0.04)
+        continue
+      }
+      const rank = i === 0 ? 1 : 0.55
+      const vol = (0.03 + level * 0.045) * rank
+      const pitch = 460 + level * 920
+      voice.osc.frequency.setTargetAtTime(pitch, now, 0.04)
+      voice.flutter.frequency.setTargetAtTime(7 + level * 5, now, 0.08)
+      voice.lfo.frequency.setTargetAtTime(11 + level * 14, now, 0.05)
+      voice.gain.gain.setTargetAtTime(vol, now, 0.03)
+      voice.depth.gain.setTargetAtTime(vol * 0.92, now, 0.03)
+    }
+  }
+
+  private muteJets() {
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    for (const voice of this.jet) {
+      voice.gain.gain.setTargetAtTime(0.0001, now, 0.05)
+      voice.depth.gain.setTargetAtTime(0.0001, now, 0.05)
+    }
+  }
+
+  private ensureJets(count: number) {
+    if (!this.ctx || !this.sfx) return
+    while (this.jet.length < count && this.jet.length < 2) {
+      try {
+        const osc = this.ctx.createOscillator()
+        const flutter = this.ctx.createOscillator()
+        const flutterDepth = this.ctx.createGain()
+        const lfo = this.ctx.createOscillator()
+        const depth = this.ctx.createGain()
+        const gain = this.ctx.createGain()
+        osc.type = "square"
+        osc.frequency.value = 640
+        flutter.type = "sine"
+        flutter.frequency.value = 8
+        flutterDepth.gain.value = 70
+        lfo.type = "square"
+        lfo.frequency.value = 14
+        depth.gain.value = 0.0001
+        gain.gain.value = 0.0001
+        flutter.connect(flutterDepth)
+        flutterDepth.connect(osc.frequency)
+        lfo.connect(depth)
+        depth.connect(gain.gain)
+        osc.connect(gain)
+        gain.connect(this.sfx)
+        const t = this.ctx.currentTime
+        osc.start(t)
+        flutter.start(t)
+        lfo.start(t)
+        this.jet.push({ osc, flutter, lfo, gain, depth })
+      } catch {
+        break
+      }
+    }
+  }
+
+  capture() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(660, t, 0.12, "square", 0.05, this.sfx)
+    this.blip(440, t + 0.12, 0.12, "square", 0.05, this.sfx)
+    this.blip(660, t + 0.24, 0.16, "square", 0.05, this.sfx, 220)
+  }
+
+  powerup() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[660, 880, 1175, 1320].forEach((f, i) => this.blip(f, t + i * 0.055, 0.08, "square", 0.09, bus))
+  }
+
+  shield() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[784, 988, 1318].forEach((f, i) => this.blip(f, t + i * 0.05, 0.09, "square", 0.045, bus))
+  }
+
+  shieldHit() {
+    if (!this.sfx) return
+    this.blip(1480, this.now(), 0.05, "square", 0.03, this.sfx, 620)
+  }
+
+  tractor() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    this.blip(330, t, 0.12, "square", 0.05, bus, 660)
+    this.blip(660, t + 0.1, 0.14, "square", 0.04, bus, 440)
+  }
+
+  crackle() {
+    if (!this.sfx) return
+    const f = 880 + Math.random() * 980
+    this.blip(f, this.now(), 0.045, "square", 0.022, this.sfx, f * 0.35)
+  }
+
+  bomb() {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    src.playbackRate.value = 0.42
+    const g = this.ctx.createGain()
+    const t = this.ctx.currentTime
+    g.gain.setValueAtTime(0.2, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48)
+    src.connect(g)
+    g.connect(this.sfx)
+    src.start(t)
+    src.stop(t + 0.48)
+    src.onended = () => {
+      src.disconnect()
+      g.disconnect()
+    }
+    this.blip(150, t, 0.36, "triangle", 0.08, this.sfx, 36)
+    this.blip(520, t + 0.06, 0.14, "square", 0.04, this.sfx, 1040)
+  }
+
+  rescue() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[523, 659, 784, 1046].forEach((f, i) => this.blip(f, t + i * 0.07, 0.1, "square", 0.05, bus))
+  }
+
+  extra() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[392, 523, 659, 784].forEach((f, i) => this.blip(f, t + i * 0.08, 0.1, "square", 0.05, bus))
+  }
+
+  fanfare() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[262, 330, 392, 523].forEach((f, i) => this.blip(f, t + i * 0.11, 0.14, "square", 0.05, bus))
+  }
+
+  mission() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[523, 659, 784, 1046].forEach((f, i) => this.blip(f, t + i * 0.08, 0.12, "square", 0.045, bus))
+  }
+
+  charge() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const o = this.ctx.createOscillator()
+    o.type = "sawtooth"
+    o.frequency.setValueAtTime(180, t)
+    o.frequency.exponentialRampToValueAtTime(980, t + 1.45)
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.012, t)
+    g.gain.linearRampToValueAtTime(0.045, t + 1.2)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.55)
+    o.connect(g)
+    g.connect(this.sfx)
+    o.start(t)
+    o.stop(t + 1.58)
+    o.onended = () => {
+      o.disconnect()
+      g.disconnect()
+    }
+  }
+
+  hyperReady() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    this.blip(880, t, 0.08, "square", 0.05, bus)
+    this.blip(1320, t + 0.08, 0.12, "square", 0.05, bus)
+  }
+
+  warpJump() {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    src.playbackRate.value = 1.4
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.12, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55)
+    src.connect(g)
+    g.connect(this.sfx)
+    src.start(t)
+    src.stop(t + 0.55)
+    src.onended = () => {
+      src.disconnect()
+      g.disconnect()
+    }
+    const o = this.ctx.createOscillator()
+    o.type = "square"
+    o.frequency.setValueAtTime(1400, t)
+    o.frequency.exponentialRampToValueAtTime(180, t + 0.42)
+    const g2 = this.ctx.createGain()
+    g2.gain.setValueAtTime(0.04, t)
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
+    o.connect(g2)
+    g2.connect(this.sfx)
+    o.start(t)
+    o.stop(t + 0.46)
+    o.onended = () => {
+      o.disconnect()
+      g2.disconnect()
+    }
+  }
+
+  arrive() {
+    const bus = this.sfx
+    if (!bus || !this.ctx) return
+    const t = this.now()
+    this.blip(110, t, 0.22, "triangle", 0.07, bus, 55)
+    this.blip(660, t + 0.08, 0.16, "square", 0.03, bus)
+  }
+
+  startJingle() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[220, 277, 330, 440].forEach((f, i) => this.blip(f, t + i * 0.09, 0.12, "square", 0.05, bus))
+  }
+
+  gameOver() {
+    const bus = this.sfx
+    if (!bus) return
+    const t = this.now()
+    ;[392, 330, 262, 196, 130].forEach((f, i) => this.blip(f, t + i * 0.14, 0.16, "square", 0.05, bus))
+  }
+
+  combo(step: number) {
+    if (!this.sfx) return
+    this.blip(480 + step * 55, this.now(), 0.07, "square", 0.04, this.sfx)
+  }
+
+  warning() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(523, t, 0.1, "square", 0.05, this.sfx)
+    this.blip(392, t + 0.14, 0.14, "square", 0.05, this.sfx)
+    this.blip(523, t + 0.32, 0.12, "square", 0.045, this.sfx)
+  }
+
+  finalWarn() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(110, t, 0.22, "square", 0.06, this.sfx, 70)
+    this.blip(164, t + 0.24, 0.2, "square", 0.05, this.sfx, 110)
+    this.blip(220, t + 0.5, 0.28, "sawtooth", 0.04, this.sfx, 90)
+  }
+
+  finalArrive() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(90, t, 0.18, "square", 0.07, this.sfx, 55)
+    this.blip(440, t + 0.08, 0.1, "square", 0.04, this.sfx, 220)
+  }
+
+  novaCharge() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      const o = this.ctx.createOscillator()
+      o.type = "sawtooth"
+      o.frequency.setValueAtTime(160, t)
+      o.frequency.exponentialRampToValueAtTime(880, t + 0.7)
+      const g = this.ctx.createGain()
+      g.gain.setValueAtTime(0.01, t)
+      g.gain.linearRampToValueAtTime(0.04, t + 0.55)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.78)
+      o.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      o.stop(t + 0.8)
+      o.onended = () => {
+        o.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* a missing voice must not stop the fight */
+    }
+  }
+
+  novaBlast() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(180, t, 0.16, "sawtooth", 0.07, this.sfx, 70)
+    this.blip(520, t, 0.08, "square", 0.05, this.sfx, 180)
+    this.explode(true)
+  }
+
+  voidBeam(hot = false) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      const o = this.ctx.createOscillator()
+      const g = this.ctx.createGain()
+      o.connect(g)
+      g.connect(this.sfx)
+      if (!hot) {
+        o.type = "sawtooth"
+        o.frequency.setValueAtTime(140, t)
+        o.frequency.exponentialRampToValueAtTime(640, t + 0.7)
+        g.gain.setValueAtTime(0.012, t)
+        g.gain.linearRampToValueAtTime(0.05, t + 0.48)
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.74)
+        o.start(t)
+        o.stop(t + 0.76)
+      } else {
+        o.type = "sawtooth"
+        o.frequency.setValueAtTime(96, t)
+        o.frequency.exponentialRampToValueAtTime(46, t + 0.42)
+        g.gain.setValueAtTime(0.08, t)
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.46)
+        o.start(t)
+        o.stop(t + 0.48)
+        const high = this.ctx.createOscillator()
+        const hg = this.ctx.createGain()
+        high.type = "square"
+        high.frequency.setValueAtTime(920, t)
+        high.frequency.exponentialRampToValueAtTime(220, t + 0.26)
+        hg.gain.setValueAtTime(0.04, t)
+        hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
+        high.connect(hg)
+        hg.connect(this.sfx)
+        high.start(t)
+        high.stop(t + 0.3)
+        high.onended = () => {
+          high.disconnect()
+          hg.disconnect()
+        }
+      }
+      o.onended = () => {
+        o.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* a missing voice must not stop the fight */
+    }
+  }
+
+  finalHit() {
+    if (!this.sfx) return
+    this.blip(96, this.now(), 0.07, "square", 0.06, this.sfx, 60)
+  }
+
+  critical() {
+    if (!this.sfx) return
+    const t = this.now()
+    ;[0, 0.28, 0.56, 0.84].forEach((at) => this.blip(740, t + at, 0.06, "square", 0.035, this.sfx!, 520))
+  }
+
+  finalBreak() {
+    if (!this.sfx) return
+    const t = this.now()
+    ;[220, 164, 110, 82].forEach((f, i) => this.blip(f, t + i * 0.28, 0.16, "square", 0.05, this.sfx!, 60))
+    this.explode(true)
+  }
+
+  setTheme(theme: Theme) {
+    if (theme === this.theme) return
+    this.theme = theme
+    this.step = 0
+    this.nextNote = 0
+  }
+
+  updateMusic() {
+    const now = this.ctx?.currentTime ?? 0
+    if (this.ctx && this.ctx.state === "suspended" && this.heard) void this.ctx.resume()
+    if (now >= this.duckUntil) this.musicGoal = 1
+    const pulse = now < this.duckUntil ? this.musicGoal : 1
+    const target = Math.min(this.duckPin, pulse)
+    this.musicLevel += (target - this.musicLevel) * 0.14
+    const level = Math.max(0, Math.min(1, this.musicBase * this.musicLevel))
+    if (this.routed && this.music) this.music.gain.value = this.musicOn ? level : 0
+    else if (this.player && this.musicOn) this.player.volume = level
+    this.kick()
+  }
+}

@@ -1,0 +1,417 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Link } from "@tanstack/react-router"
+import "@fontsource/press-start-2p/latin-400.css"
+import { Game, H, W, type Hud } from "@/game/engine"
+import { sectorFor } from "@/game/sectors"
+
+const INITIAL: Hud = {
+  mode: "title",
+  score: 0,
+  high: 0,
+  lives: 3,
+  stage: 1,
+  pick: 1,
+  sfx: true,
+  music: true,
+  naming: false,
+  ships: 1,
+  scores: [],
+}
+
+type Panel = "menu" | "stages" | "scores" | "help" | "options"
+
+function statusLine(hud: Hud) {
+  if (hud.mode === "title") return `Title screen. Start on stage ${hud.pick}.`
+  if (hud.naming) return "New high score. Slide Move to change the letter. Fire locks it."
+  if (hud.mode === "paused") return "Paused."
+  if (hud.mode === "gameover") return `Game over. Continue on stage ${hud.stage}. Score ${hud.score}.`
+  if (hud.mode === "victory") return "Mission complete."
+  if (hud.mode === "ready") return `Stage ${hud.stage}. Ready.`
+  return `Stage ${hud.stage}. ${hud.lives} ships left. Score ${hud.score}.`
+}
+
+export function GalaxaCabinet() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const glassRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const gameRef = useRef<Game | null>(null)
+  const cabRef = useRef<HTMLDivElement>(null)
+  const movePtr = useRef<number | null>(null)
+  const firePtr = useRef<number | null>(null)
+  const namingGesture = useRef(false)
+  const swallowStart = useRef(false)
+  const fitRef = useRef<() => void>(() => {})
+  const [hud, setHud] = useState<Hud>(INITIAL)
+  const [panel, setPanel] = useState<Panel>("menu")
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    const cab = cabRef.current
+    if (!canvas || !cab) return
+    const fit = () => {
+      const seen = window.visualViewport?.height || window.innerHeight
+      const page = cab.parentElement
+      if (page && seen > 0) page.style.height = `${Math.round(seen)}px`
+      const rect = cab.getBoundingClientRect()
+      const style = getComputedStyle(cab)
+      const inner = cab.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const marquee = cab.querySelector(".marquee")?.getBoundingClientRect().height ?? 0
+      const menu = cab.querySelector(".menu")?.getBoundingClientRect().height ?? 0
+      const dock = cab.querySelector(".dock")
+      let dockHold = 0
+      if (dock) {
+        const dockStyle = getComputedStyle(dock)
+        dockHold = (parseFloat(dockStyle.minHeight) || 0) + (parseFloat(dockStyle.paddingTop) || 0) + (parseFloat(dockStyle.paddingBottom) || 0)
+      }
+      const room = Math.max(96, rect.height - marquee - menu - dockHold)
+      const scale = Math.min(inner / W, room / H)
+      const next = Number.isFinite(scale) && scale > 0 ? scale : 1
+      canvas.style.width = `${Math.max(1, Math.floor(W * next))}px`
+      canvas.style.height = `${Math.max(1, Math.floor(H * next))}px`
+    }
+    fitRef.current = fit
+    fit()
+    const game = new Game(canvas, { onHud: setHud })
+    gameRef.current = game
+    const observer = new ResizeObserver(fit)
+    observer.observe(cab)
+    const view = window.visualViewport
+    view?.addEventListener("resize", fit)
+    window.addEventListener("resize", fit)
+    const blockTouch = (event: TouchEvent) => {
+      const target = event.target
+      if (target instanceof Element && target.closest(".menu")) return
+      if (event.cancelable) event.preventDefault()
+    }
+    document.addEventListener("touchmove", blockTouch, { passive: false })
+    return () => {
+      view?.removeEventListener("resize", fit)
+      window.removeEventListener("resize", fit)
+      document.removeEventListener("touchmove", blockTouch)
+      observer.disconnect()
+      game.destroy()
+      gameRef.current = null
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    fitRef.current()
+  }, [hud.mode, panel])
+
+  useEffect(() => {
+    if (hud.mode === "title") setPanel("menu")
+  }, [hud.mode])
+
+  const toGame = (clientX: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0) return W / 2
+    return ((clientX - rect.left) / rect.width) * W
+  }
+
+  const toStick = (clientX: number) => {
+    const pad = document.querySelector(".dock-move")?.getBoundingClientRect()
+    if (pad && pad.width > 0) {
+      const t = Math.min(1, Math.max(0, (clientX - pad.left) / pad.width))
+      return t * W
+    }
+    return toGame(clientX)
+  }
+
+  const stickRef = useRef<(clientX: number) => number>(() => W / 2)
+  stickRef.current = toStick
+
+  useEffect(() => {
+    const moveShip = (event: PointerEvent) => {
+      if (movePtr.current === null || event.pointerId !== movePtr.current) return
+      const x = stickRef.current(event.clientX)
+      if (namingGesture.current) gameRef.current?.pointerMove(x, event.pointerId)
+      else gameRef.current?.pointerPlace(x, event.pointerId)
+    }
+    const endShip = (event: PointerEvent) => {
+      if (movePtr.current === null || event.pointerId !== movePtr.current) return
+      movePtr.current = null
+      gameRef.current?.pointerUp(event.pointerId)
+    }
+    const endFire = (event: PointerEvent) => {
+      if (firePtr.current === null || event.pointerId !== firePtr.current) return
+      firePtr.current = null
+      gameRef.current?.setHold("fire", false)
+    }
+    window.addEventListener("pointermove", moveShip)
+    window.addEventListener("pointerup", endShip)
+    window.addEventListener("pointercancel", endShip)
+    window.addEventListener("pointerup", endFire)
+    window.addEventListener("pointercancel", endFire)
+    return () => {
+      window.removeEventListener("pointermove", moveShip)
+      window.removeEventListener("pointerup", endShip)
+      window.removeEventListener("pointercancel", endShip)
+      window.removeEventListener("pointerup", endFire)
+      window.removeEventListener("pointercancel", endFire)
+    }
+  }, [])
+
+  const armMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || movePtr.current !== null) return
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest("button")) return
+    event.preventDefault()
+    const pad = event.currentTarget
+    if (pad.setPointerCapture) pad.setPointerCapture(event.pointerId)
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+    namingGesture.current = hud.naming
+    movePtr.current = event.pointerId
+    if (hud.naming) gameRef.current?.pointerDown(toStick(event.clientX), event.pointerId)
+    else gameRef.current?.pointerGrabStick(toStick(event.clientX), event.pointerId)
+  }
+
+  const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory"
+  const canPause = hud.mode === "playing" || hud.mode === "ready" || hud.mode === "bonus" || hud.mode === "paused" || hud.mode === "victory"
+  const sector = sectorFor(hud.mode === "title" ? hud.pick : hud.stage)
+  const ended = hud.mode === "gameover" || hud.mode === "victory"
+
+  return (
+    <main className="page">
+      <div className="cab" ref={cabRef}>
+        <header className="marquee">
+          {inRun ? (
+            <button
+              type="button"
+              className="chip"
+              disabled={!canPause}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return
+                event.preventDefault()
+                event.stopPropagation()
+                event.currentTarget.blur()
+                gameRef.current?.togglePause()
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return
+                event.preventDefault()
+                event.currentTarget.blur()
+                gameRef.current?.togglePause()
+              }}
+              onClick={(event) => event.preventDefault()}
+            >
+              {hud.mode === "paused" ? "Play" : "Pause"}
+            </button>
+          ) : ended ? (
+            <button type="button" className="chip" onClick={() => gameRef.current?.toTitle()}>
+              Title
+            </button>
+          ) : (
+            <span className="lamps" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+          <span className="marquee-title">GALAXA</span>
+          <span className="lamps" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        </header>
+        <div className="stage" ref={stageRef}>
+          <div
+            className="glass"
+            ref={glassRef}
+            onPointerDown={() => {
+              if (hud.mode === "title" && panel === "menu") gameRef.current?.tap()
+            }}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <canvas ref={canvasRef} width={W} height={H} aria-label="Galaxa playfield" />
+            <div className="scan" />
+            <div className="vignette" />
+          </div>
+        </div>
+
+        {hud.mode === "title" && (
+          <section className="menu" aria-label="Main menu">
+            {panel === "menu" && (
+              <>
+                <button type="button" className="pxbtn pxbtn-start" onClick={() => gameRef.current?.start()}>
+                  Start Game
+                </button>
+                <div className="menu-grid">
+                  <button type="button" className="pxbtn" onClick={() => setPanel("stages")}>
+                    Stage Select
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("scores")}>
+                    High Scores
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("help")}>
+                    How to Play
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("options")}>
+                    Options
+                  </button>
+                </div>
+                <ul className="menu-hints">
+                  <li>Slide on Move. Hold Fire.</li>
+                  <li>Red wings drop gems. Sealed bees split.</li>
+                  <li>Every 5th stage is a boss.</li>
+                </ul>
+              </>
+            )}
+            {panel === "stages" && (
+              <>
+                <p className="panel-kicker">Stage Select</p>
+                <p className="panel-stage">{String(hud.pick).padStart(2, "0")}</p>
+                <p className="panel-name">{sector.title}</p>
+                {hud.pick % 5 === 0 && <p className="panel-note">Boss stage</p>}
+                <div className="panel-row">
+                  <button type="button" className="pxbtn" onClick={() => gameRef.current?.shiftStage(-1)}>
+                    Prev
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => gameRef.current?.shiftStage(1)}>
+                    Next
+                  </button>
+                </div>
+                <button type="button" className="pxbtn pxbtn-start" onClick={() => gameRef.current?.start()}>
+                  Launch
+                </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "scores" && (
+              <>
+                <p className="panel-kicker">High Scores</p>
+                <ol className="board">
+                  {hud.scores.length === 0 && <li>None yet</li>}
+                  {hud.scores.slice(0, 8).map((row, i) => (
+                    <li key={`${row.name}-${i}`}>
+                      <span>{String(i + 1).padStart(2, "0")}</span>
+                      <span>{row.name}</span>
+                      <span>{String(row.score).padStart(6, "0")}</span>
+                    </li>
+                  ))}
+                </ol>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "help" && (
+              <>
+                <p className="panel-kicker">How to Play</p>
+                <ul className="help-list">
+                  <li>Slide on Move. The ship glides with your thumb and does not jump.</li>
+                  <li>Hold Fire with your right thumb. You can steer while you shoot.</li>
+                  <li>Grab falling gems. They change your gun, raise a shield, or pull pickups in.</li>
+                  <li>Red wings loop wide and drop gems. Cyan ships shoot from the line, then dive to take you. The sealed bee splits into two bees.</li>
+                  <li>Waves change with the sector. Ships loop in from the sides, then peel off in shape.</li>
+                  <li>Every 5th stage is a boss. After it dies, the ship flies the jump itself.</li>
+                  <li>Pause is at the top left. Sound and music are in Options.</li>
+                  <li>On a keyboard, A and D move. Space fires.</li>
+                </ul>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "options" && (
+              <>
+                <p className="panel-kicker">Options</p>
+                <button type="button" className="pxbtn" aria-pressed={hud.sfx} onClick={() => gameRef.current?.toggleSfx()}>
+                  Sound {hud.sfx ? "On" : "Off"}
+                </button>
+                <button type="button" className="pxbtn" aria-pressed={hud.music} onClick={() => gameRef.current?.toggleMusic()}>
+                  Music {hud.music ? "On" : "Off"}
+                </button>
+                <button type="button" className="pxbtn" onClick={() => gameRef.current?.toggleShips()}>
+                  {hud.ships === 2 ? "2 Ships" : "1 Ship"}
+                </button>
+                <Link to="/privacy" className="pxbtn pxbtn-side">
+                  Privacy
+                </Link>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+          </section>
+        )}
+
+        {(inRun || ended) && (
+          <div className="dock">
+            <div
+              className="dock-move"
+              onPointerDown={inRun || hud.naming ? armMove : undefined}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <span className="move-well">
+                <span className="finger-hint">Move</span>
+              </span>
+            </div>
+            {hud.naming ? (
+              <button
+                type="button"
+                className="fire"
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  swallowStart.current = true
+                  window.setTimeout(() => {
+                    swallowStart.current = false
+                  }, 400)
+                  gameRef.current?.lockLetter()
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+              >
+                Fire
+              </button>
+            ) : inRun ? (
+              <button
+                type="button"
+                className="fire"
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  const button = event.currentTarget
+                  if (button.setPointerCapture) button.setPointerCapture(event.pointerId)
+                  const active = document.activeElement
+                  if (active instanceof HTMLElement) active.blur()
+                  firePtr.current = event.pointerId
+                  gameRef.current?.setHold("fire", true)
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+              >
+                Fire
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="fire"
+                onClick={(event) => {
+                  if (swallowStart.current) {
+                    swallowStart.current = false
+                    event.preventDefault()
+                    return
+                  }
+                  gameRef.current?.start()
+                }}
+              >
+                {hud.mode === "gameover" ? "Continue" : "Again"}
+              </button>
+            )}
+          </div>
+        )}
+
+        <p className="sr-only" aria-live="polite">
+          {statusLine(hud)}
+        </p>
+      </div>
+    </main>
+  )
+}
