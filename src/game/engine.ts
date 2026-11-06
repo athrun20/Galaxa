@@ -10059,9 +10059,7 @@ export class Game {
         drawText(ctx, "READY", W / 2, 84, "#ffb000", "center", 2)
       } else {
         const bossHere = this.enemies.some((e) => e.alive && e.kind === "mega")
-        if (this.isFinalStage() && this.wave === "boss" && bossHere) {
-          drawText(ctx, "PHOENIX", W / 2, 84, "#ff4040", "center")
-        } else if (this.wave === "boss" && bossHere && this.bannerT > 1.05) {
+        if (this.wave === "boss" && bossHere && this.bannerT > 1.05) {
           const blink = Math.floor(this.time * 8) % 2 === 0
           drawText(ctx, "WARNING", W / 2, 78, blink ? "#ff4040" : "#6a2020", "center")
           drawText(ctx, "BOSS INCOMING", W / 2, 90, "#f4f4f4", "center")
