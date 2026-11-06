@@ -4183,6 +4183,7 @@ export class Game {
     if (pattern === 7) return 1.06
     if (pattern === 1) return 0.98
     if (pattern === 4) return 1
+    if (pattern === 6) return 0.8
     return 1.04
   }
 
@@ -4250,8 +4251,7 @@ export class Game {
       const script: BossMove[] = ["hover", "flare", "barrage", "nova"]
       pick = script[this.bossTick % script.length] ?? "hover"
     } else if (e.pattern === 6) {
-      const tier = this.bossPhase(e)
-      const script: BossMove[] = tier >= 2 ? ["sweep", "beam", "cross", "feint"] : ["center", "beam", "cross", "feint"]
+      const script: BossMove[] = ["sweep", "beam", "cross", "feint"]
       pick = script[this.bossTick % script.length] ?? "sweep"
     } else if (e.pattern === 1 && this.stage === 10) {
       const script: BossMove[] = ["sweep", "beam", "cross", "feint"]
@@ -4347,6 +4347,7 @@ export class Game {
     if (e.pattern === 6 && this.bossAct === "beam") this.runCloneBeam(e, k)
     else if (e.pattern === 6 && this.bossAct === "cross") this.runCloneSlash(e, k)
     else if (e.pattern === 6 && this.bossAct === "feint") this.runCloneMirror(e, k)
+    else if (e.pattern === 6 && this.bossAct === "sweep") this.runCloneSweep(e, k)
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "beam") this.runVoidGaze(e, k)
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "cross") this.runVoidFan(e, k)
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "feint") this.runVoidBurst(e, k)
@@ -4728,31 +4729,32 @@ export class Game {
   }
 
   private runCloneBeam(e: Enemy, k: number) {
-    const lock = this.bossAimX
-    if (k < 0.22) {
+    const lock = clamp(this.bossAimX, 28, W - 28)
+    const dir = this.bossFromX <= lock ? 1 : -1
+    if (k < 0.16) {
       this.bossPose = "move"
-      const d = easeInOut(k / 0.22)
+      const d = k / 0.16
       e.x = lerp(this.bossFromX, lock, d)
-      e.y = lerp(this.bossFromY, 34, d)
+      e.y = lerp(this.bossFromY, 36, d)
       this.cloneBeam = -1
       this.cloneBeamHot = false
       return
     }
-    e.x = lock
-    e.y = 34
-    if (k < 0.46) {
+    const travel = (k - 0.16) / 0.84
+    e.x = clamp(lock + dir * 34 * travel, 24, W - 24)
+    e.y = 36 + Math.sin(travel * Math.PI) * 5
+    this.cloneBeam = e.x
+    if (k < 0.4) {
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.35)
-      this.cloneBeam = lock
       this.cloneBeamHot = false
       return
     }
-    if (k < 0.74) {
+    if (k < 0.78) {
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.45)
-      this.cloneBeam = lock
       this.cloneBeamHot = true
-      if (!this.glazeHit && Math.abs(this.player.x - lock) < 8 && this.player.y > 40) {
+      if (!this.glazeHit && Math.abs(this.player.x - e.x) < 8 && this.player.y > 40) {
         this.glazeHit = true
         this.nickFrost()
       }
@@ -4765,27 +4767,26 @@ export class Game {
   }
 
   private runCloneSlash(e: Enemy, k: number) {
-    if (k < 0.3) {
+    const from = this.bossFromX < W / 2 ? 28 : W - 28
+    const to = this.bossFromX < W / 2 ? W - 28 : 28
+    if (k < 0.14) {
       this.bossPose = "move"
-      const d = easeInOut(k / 0.3)
-      e.x = lerp(this.bossFromX, W / 2, d)
-      e.y = lerp(this.bossFromY, 36, d)
+      const d = k / 0.14
+      e.x = lerp(this.bossFromX, from, d)
+      e.y = lerp(this.bossFromY, 34, d)
       return
     }
-    e.x = W / 2
-    e.y = 36
-    if (k < 0.46) {
-      this.bossPose = "attack"
-      this.bossWind = Math.max(this.bossWind, 0.3)
-      return
-    }
-    if (!e.shotA) {
+    this.bossPose = "attack"
+    const d = (k - 0.14) / 0.86
+    e.x = lerp(from, to, d)
+    e.y = 34 + Math.sin(d * Math.PI) * 10
+    if (!e.shotA && d > 0.28) {
       e.shotA = true
-      this.armFoe(e.x - 22, e.y + 10, -8, 46, 1, "rapid")
-      this.armFoe(e.x + 22, e.y + 10, 8, 46, 1, "rapid")
+      this.armFoe(e.x - 10, e.y + 10, -8, 46, 1, "rapid")
+      this.armFoe(e.x + 10, e.y + 10, 8, 46, 1, "rapid")
       this.sfx.foe("boss")
     }
-    if (!e.shotB && k > 0.66) {
+    if (!e.shotB && d > 0.62) {
       e.shotB = true
       this.armFoe(e.x, e.y + 12, 0, 52, 1, "pulse")
       this.sfx.foe("boss")
@@ -4794,29 +4795,37 @@ export class Game {
 
   private runCloneMirror(e: Enemy, k: number) {
     const side = this.bossLane
-    if (k < 0.34) {
+    const back = clamp(this.bossAimX, 28, W - 28)
+    if (k < 0.2) {
       this.bossPose = "move"
-      const d = easeInOut(k / 0.34)
+      const d = k / 0.2
       e.x = lerp(this.bossFromX, side, d)
       e.y = lerp(this.bossFromY, 32, d)
       return
     }
-    e.x = side
-    e.y = 32
-    if (k < 0.48) {
-      this.bossPose = "attack"
-      this.bossWind = Math.max(this.bossWind, 0.3)
-      return
-    }
-    if (!e.shotA) {
+    this.bossPose = "attack"
+    const d = (k - 0.2) / 0.8
+    e.x = lerp(side, back, d)
+    e.y = 32 + Math.sin(d * Math.PI) * 8
+    if (!e.shotA && d > 0.22) {
       e.shotA = true
       this.armFoe(e.x, e.y + 12, 0, 40, 1, "pulse")
       this.sfx.foe("boss")
     }
-    if (!e.shotB && k > 0.64) {
+    if (!e.shotB && d > 0.55) {
       e.shotB = true
       this.armFoe(e.x - 12, e.y + 12, 0, 46, 1, "rapid")
       this.armFoe(e.x + 12, e.y + 12, 0, 46, 1, "rapid")
+    }
+  }
+
+  private runCloneSweep(e: Enemy, k: number) {
+    this.bossPose = "move"
+    e.x = lerp(this.bossFromX, this.bossLane, k)
+    e.y = 34 + Math.sin(k * Math.PI) * 16
+    if (!e.shotA && k > 0.42) {
+      e.shotA = true
+      this.fireBoss(e, this.bossPhase(e), false)
     }
   }
 
@@ -8745,44 +8754,80 @@ export class Game {
     }
   }
 
+  private paintBeakFlame(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, reach: number) {
+    const flick = this.time * 14
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const dist = Math.hypot(dx, dy) || 1
+    const ux = dx / dist
+    const uy = dy / dist
+    const nx = -uy
+    const ny = ux
+    const travel = dist * Math.min(1, Math.max(0.05, reach))
+    const puffs = Math.max(6, Math.round(travel / 5))
+    for (let i = 0; i < puffs; i++) {
+      const t = ((i + 0.35) / puffs) * Math.min(1, reach)
+      const along = t / Math.max(0.08, reach)
+      const wave = Math.sin(flick * 0.45 + i * 0.85) * (1.5 + along * 5)
+      const px = x0 + ux * dist * t + nx * wave
+      const py = y0 + uy * dist * t + ny * wave * 0.2
+      const bulge = along < 0.18 ? 3 : along < 0.62 ? 5 : along < 0.85 ? 4 : 2
+      const rad = Math.max(2, bulge + ((i + Math.floor(this.time * 8)) % 3 === 0 ? 1 : 0))
+      this.flamePuff(ctx, px, py, rad, along)
+      if (i % 2 === 1 && along > 0.12 && along < 0.78) {
+        const side = Math.sin(flick + i * 1.3) > 0 ? 1 : -1
+        const bite = 2 + (along > 0.45 ? 2 : 0)
+        this.flamePuff(ctx, px + nx * side * (rad + 1), py + uy * 2, bite, Math.min(0.95, along + 0.25))
+      }
+    }
+    for (let n = 0; n < 6; n++) {
+      const life = (this.time * 0.9 + n * 0.19) % 1
+      if (life > reach) continue
+      const side = (n % 2 === 0 ? 1 : -1) * (7 + (n % 3) * 2)
+      const px = x0 + ux * dist * life + nx * (side + Math.sin(flick + n) * 2)
+      const py = y0 + uy * dist * life
+      ctx.globalAlpha = 1 - life * 0.85
+      ctx.fillStyle = n % 2 === 0 ? "#ffc040" : "#ff5a12"
+      ctx.fillRect(Math.round(px), Math.round(py), 1, 1)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  private flamePuff(ctx: CanvasRenderingContext2D, x: number, y: number, rad: number, heat: number) {
+    const cx = Math.round(x)
+    const cy = Math.round(y)
+    const edge = heat > 0.8 ? "#ff5a12" : "#3a080c"
+    const body = heat < 0.28 ? "#ffc040" : heat < 0.6 ? "#ff6a18" : "#ff3a10"
+    const hot = heat < 0.22 ? "#fff6d2" : "#ffb000"
+    for (let oy = -rad - 1; oy <= rad + 1; oy++) {
+      const span = Math.round(Math.sqrt(Math.max(0, (rad + 1) * (rad + 1) - oy * oy)))
+      if (span <= 0) continue
+      ctx.fillStyle = edge
+      ctx.fillRect(cx - span, cy + oy, span * 2 + 1, 1)
+      const inner = Math.round(Math.sqrt(Math.max(0, rad * rad - oy * oy)))
+      if (inner <= 0) continue
+      ctx.fillStyle = body
+      ctx.fillRect(cx - inner, cy + oy, inner * 2 + 1, 1)
+      if (heat < 0.55) {
+        const core = Math.round(Math.sqrt(Math.max(0, (rad * 0.45) * (rad * 0.45) - oy * oy)))
+        if (core > 0) {
+          ctx.fillStyle = hot
+          ctx.fillRect(cx - core, cy + oy, core * 2 + 1, 1)
+        }
+      }
+    }
+  }
+
   private drawDragonBody(ctx: CanvasRenderingContext2D, e: Enemy, face: number, dx: number, dy: number, dw: number) {
     if (this.bossActDur <= 0 || this.mode !== "playing") return
     const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
     const mouth = this.dragonMouth(e)
     if (this.bossAct === "flare" && k >= 0.3) {
       const flame = this.dragonFlame(e, k)
-      const flick = this.time * 20
-      const steps = 22
-      for (let i = 0; i < steps; i++) {
-        const t = i / (steps - 1)
-        if (t > flame.depth) break
-        const wob = Math.sin(flick + i * 0.9) * (1 + t * 6)
-        const px = Math.round(lerp(mouth.x, flame.lane, t) + wob)
-        const py = Math.round(lerp(mouth.y, flame.y1, t))
-        const rad = 2 + Math.round(Math.sin(i * 1.7) * 1.2 + t * 4)
-        ctx.fillStyle = "#4a1020"
-        ctx.fillRect(px - rad - 1, py - 2, rad * 2 + 2, 5)
-        ctx.fillStyle = i % 3 === 0 ? "#ffc040" : i % 3 === 1 ? "#ff6a18" : "#e0232a"
-        ctx.fillRect(px - rad, py - 1, rad * 2, 3)
-        ctx.fillStyle = "#fff6d2"
-        ctx.fillRect(px - 1, py, 2, 2)
-      }
+      this.paintBeakFlame(ctx, mouth.x, mouth.y, flame.lane, flame.y1, flame.depth)
     }
     if (this.bossAct === "nova" && k >= 0.36) {
-      const x1 = this.bossAimX
-      const flick = this.time * 18
-      for (let i = 0; i < 14; i++) {
-        const t = i / 13
-        const px = Math.round(lerp(mouth.x, x1, Math.min(1, t * 1.4)) + Math.sin(flick + i * 1.3) * (2 + t * 3))
-        const py = Math.round(lerp(mouth.y, 176, t))
-        const w = 2 + ((i * 3) % 4)
-        ctx.fillStyle = "#4a1020"
-        ctx.fillRect(px - w - 1, py - 2, w * 2 + 2, 5)
-        ctx.fillStyle = i % 2 === 0 ? "#ff6a18" : "#ffc040"
-        ctx.fillRect(px - w, py - 1, w * 2, 3)
-        ctx.fillStyle = "#fff6d2"
-        ctx.fillRect(px - 1, py, 2, 2)
-      }
+      this.paintBeakFlame(ctx, mouth.x, mouth.y, this.bossAimX, 176, 1)
     }
   }
 
@@ -8793,15 +8838,6 @@ export class Game {
       ctx.fillStyle = Math.floor(this.time * 8) % 2 === 0 ? "#ff6a18" : "#8e1424"
       ctx.fillRect(40, 20, 2, 1)
       ctx.fillRect(118, 20, 2, 1)
-    }
-    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
-    const blink = Math.floor(this.time * 12) % 2 === 0
-    if (this.bossAct === "flare" && k < 0.4) return
-    if (this.bossAct === "nova" && k < 0.36) {
-      const x = Math.round(this.bossAimX)
-      ctx.fillStyle = blink ? "#fff6d2" : "#8e1424"
-      for (let y = 96; y < 170; y += 6) ctx.fillRect(x - 1, y, 3, 2)
-      return
     }
   }
 
