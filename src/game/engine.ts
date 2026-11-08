@@ -600,6 +600,7 @@ export class Game {
     this.ctx = ctx
     ctx.imageSmoothingEnabled = false
     this.sfx.warm("/music/combat.mp3")
+    this.sfx.readyBoss()
     this.sprites = {
       player: bake(PLAYER),
       spread: bake(SPREAD_SHIP),
@@ -3915,7 +3916,10 @@ export class Game {
     }
     const cues = this.descent ? [0.02, 0.55, 1.15, 2.1, 3.4, 4.7] : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
     while (this.warpCue < cues.length && this.warpT >= (cues[this.warpCue] ?? 99)) {
-      if (this.warpCue === 1) this.sfx.mission()
+      if (this.descent) {
+        if (this.warpCue === 2) this.sfx.warning()
+        else if (this.warpCue === 5) this.sfx.arrive()
+      } else if (this.warpCue === 1) this.sfx.mission()
       else if (this.warpCue === 2) this.sfx.charge()
       else if (this.warpCue === 3 && !this.landing) this.sfx.hyperReady()
       else if (this.warpCue === 4) this.landing ? this.sfx.charge() : this.sfx.warpJump()
@@ -4115,7 +4119,6 @@ export class Game {
         this.eruptHit = true
         this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.16 : 0.85))
         this.sfx.explode(true)
-        this.sfx.pulseMusic(0.42, 2.2)
       }
       if (!this.eruptCrown && pose.head < 140 && pose.u > 0.04) {
         this.eruptCrown = true
@@ -4390,7 +4393,7 @@ export class Game {
         e.shotB = true
         this.bossPose = "attack"
         this.armFoe(e.x, e.y + 14, 0, 76, 1, "lance")
-        this.sfx.foe("boss")
+        this.sfx.lance()
       }
     }
     const tail = tier === 1 ? 0.78 : tier === 2 ? 0.88 : 0.96
@@ -4443,7 +4446,7 @@ export class Game {
       for (const vx of [-24, 0, 24]) this.armFoe(e.x, y, vx, 32, 1, "acid")
       this.burst(e.x, y, "#c6ff48", 6)
       this.burst(e.x, y + 4, "#3a7818", 4)
-      this.sfx.foe("boss")
+      this.sfx.acid()
     }
   }
 
@@ -4467,7 +4470,7 @@ export class Game {
       const ox = (this.cannonWave - 2) * 5
       this.armFoe(e.x + ox, y, (dx / len) * sp * 0.32, Math.max(30, (dy / len) * sp), 1, "stinger")
       this.burst(e.x + ox, y, "#ff70e0", 4)
-      this.sfx.foe("boss")
+      this.sfx.sting()
     }
   }
 
@@ -4485,7 +4488,7 @@ export class Game {
       const fan = [-22, -8, 8, 22]
       for (const vx of fan) this.armFoe(e.x, y, vx, 14, 1, "drone", 0.46)
       this.burst(e.x, y, "#7ee8d8", 6)
-      this.sfx.foe("boss")
+      this.sfx.swarm()
     }
   }
 
@@ -4580,16 +4583,6 @@ export class Game {
       ctx.drawImage(spr, ox - Math.round(w / 2), oy - Math.round(h / 2), w, h)
     }
     ctx.restore()
-    const reach = Math.max(2, Math.round(12 * s))
-    for (let n = 0; n < 4; n++) {
-      const a = n * 1.57 + this.time * 1.6
-      for (let i = 2; i <= reach; i++) {
-        const px = ox + Math.round(Math.cos(a) * i * 1.7)
-        const py = oy + Math.round(Math.sin(a) * i)
-        ctx.fillStyle = i > reach - 2 ? "#fff6d0" : "#6a1048"
-        ctx.fillRect(px, py, 1, 1)
-      }
-    }
   }
 
   private drawHoleFlare(ctx: CanvasRenderingContext2D) {
@@ -4622,7 +4615,7 @@ export class Game {
       e.shotA = true
       this.armFoe(e.x - 12, e.y + 16, -16, 42, 1, "pulse")
       this.armFoe(e.x + 12, e.y + 16, 16, 42, 1, "pulse")
-      this.sfx.foe("boss")
+      this.sfx.voidShot()
     }
   }
 
@@ -4691,7 +4684,7 @@ export class Game {
       e.shotA = true
       this.armFoe(e.x - 26, e.y + 18, -16, 38, 1, "pulse")
       this.armFoe(e.x + 26, e.y + 18, 16, 38, 1, "pulse")
-      this.sfx.foe("boss")
+      this.sfx.voidShot()
     }
     if (!e.shotB && k > 0.62) {
       e.shotB = true
@@ -4719,7 +4712,7 @@ export class Game {
     if (!e.shotA) {
       e.shotA = true
       this.armFoe(e.x, e.y + 20, 0, 34, 1, "pulse")
-      this.sfx.foe("boss")
+      this.sfx.voidShot()
     }
     if (!e.shotB && k > 0.64) {
       e.shotB = true
@@ -4748,12 +4741,20 @@ export class Game {
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.35)
       this.cloneBeamHot = false
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.mirrorBeam(false)
+      }
       return
     }
     if (k < 0.78) {
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.45)
       this.cloneBeamHot = true
+      if (!e.shotA) {
+        e.shotA = true
+        this.sfx.mirrorBeam(true)
+      }
       if (!this.glazeHit && Math.abs(this.player.x - e.x) < 8 && this.player.y > 40) {
         this.glazeHit = true
         this.nickFrost()
@@ -4784,12 +4785,12 @@ export class Game {
       e.shotA = true
       this.armFoe(e.x - 10, e.y + 10, -8, 46, 1, "rapid")
       this.armFoe(e.x + 10, e.y + 10, 8, 46, 1, "rapid")
-      this.sfx.foe("boss")
+      this.sfx.mirrorShot()
     }
     if (!e.shotB && d > 0.62) {
       e.shotB = true
       this.armFoe(e.x, e.y + 12, 0, 52, 1, "pulse")
-      this.sfx.foe("boss")
+      this.sfx.mirrorShot()
     }
   }
 
@@ -4810,7 +4811,7 @@ export class Game {
     if (!e.shotA && d > 0.22) {
       e.shotA = true
       this.armFoe(e.x, e.y + 12, 0, 40, 1, "pulse")
-      this.sfx.foe("boss")
+      this.sfx.mirrorShot()
     }
     if (!e.shotB && d > 0.55) {
       e.shotB = true
@@ -5236,7 +5237,7 @@ export class Game {
     this.bossWind = Math.max(this.bossWind, 0.35)
     if (k >= 0.4 && this.cannonWave < 1) {
       this.cannonWave = 1
-      this.sfx.foe("boss")
+      this.sfx.flame()
     }
     if (k > 0.42) {
       const flame = this.dragonFlame(e, k)
@@ -5312,7 +5313,7 @@ export class Game {
       if (!e.shotA && d > 0.48) {
         e.shotA = true
         this.nickMaw(e.x, 16)
-        this.sfx.foe("boss")
+        this.sfx.flame()
       }
       return
     }
@@ -5353,7 +5354,7 @@ export class Game {
       this.armFoe(36, 84, clamp((aim - 36) * 0.12, -18, -6), 28, 0.9, "orb")
       this.armFoe(80, 96, clamp((aim - 80) * 0.1, -8, 8), 24, 0.9, "orb")
       this.armFoe(124, 84, clamp((aim - 124) * 0.12, 6, 18), 30, 0.9, "orb")
-      this.sfx.foe("boss")
+      this.sfx.flame()
     }
     if (k > 0.82) {
       this.bossPose = "idle"
@@ -5394,17 +5395,17 @@ export class Game {
     this.bossWind = Math.max(this.bossWind, 0.22)
     if (!e.shotB) {
       e.shotB = true
-      this.sfx.novaCharge()
+      this.sfx.magmaCharge()
     }
     if (k >= 0.5 && this.cannonWave < 1) {
       this.cannonWave = 1
       this.armFoe(e.x - 26, e.y + 14, -8, 44, 0.92, "magma")
-      this.sfx.foe("boss")
+      this.sfx.magma()
     }
     if (k >= 0.62 && this.cannonWave < 2) {
       this.cannonWave = 2
       this.armFoe(e.x + 26, e.y + 14, 8, 44, 0.92, "magma")
-      this.sfx.foe("boss")
+      this.sfx.magma()
     }
     if (this.bossPhase(e) >= 2 && k > 0.9) {
       this.bossPose = "idle"
@@ -5430,7 +5431,7 @@ export class Game {
       if (!e.shotB) {
         e.shotB = true
         this.bossAimX = clamp(this.player.x, 24, W - 24)
-        this.sfx.novaCharge()
+        this.sfx.magmaCharge()
       }
       return
     }
@@ -5446,7 +5447,7 @@ export class Game {
       } else {
         for (const vx of [-24, -8, 8, 24]) this.armFoe(e.x, e.y + 8, vx, 38, 0.92, "magma")
       }
-      this.sfx.foe("boss")
+      this.sfx.magma()
       return
     }
     if (k > 0.82) {
@@ -5469,7 +5470,7 @@ export class Game {
       if (!e.shotB) {
         e.shotB = true
         this.overloadLane = clamp(this.player.x, 28, W - 28)
-        this.sfx.novaCharge()
+        this.sfx.magmaCharge()
       }
       return
     }
@@ -5477,7 +5478,7 @@ export class Game {
       e.shotA = true
       this.bossPose = "attack"
       this.armFoe(this.overloadLane, e.y + 8, 0, 78, 0.98, "overload")
-      this.sfx.novaBlast()
+      this.sfx.magmaBlast()
       return
     }
     this.bossPose = "idle"
@@ -5494,7 +5495,7 @@ export class Game {
         e.shotB = true
         this.bossAimX = clamp(this.player.x, 20, W - 20)
         this.meteorAimY = clamp(this.player.y, 90, H - 28)
-        this.sfx.novaCharge()
+        this.sfx.magmaCharge()
       }
       return
     }
@@ -5508,7 +5509,7 @@ export class Game {
       const len = Math.hypot(dx, dy) || 1
       const sp = 26
       this.armFoe(ox, oy, (dx / len) * sp, (dy / len) * sp, 1, "meteor")
-      this.sfx.foe("boss")
+      this.sfx.magma()
     }
   }
 
@@ -5521,7 +5522,7 @@ export class Game {
       if (!e.shotB) {
         e.shotB = true
         this.bossAimX = clamp(this.player.x, 36, W - 36)
-        this.sfx.novaCharge()
+        this.sfx.magmaCharge()
       }
       return
     }
@@ -5541,7 +5542,7 @@ export class Game {
       e.shotA = true
       this.bossPose = "attack"
       this.armFoe(e.x, e.y + 16, 0, 96, 1, "overload")
-      this.sfx.novaBlast()
+      this.sfx.magmaBlast()
     }
     if (k < 0.72) return
     this.bossPose = "move"
@@ -5564,7 +5565,7 @@ export class Game {
     if (!e.shotA && k >= 0.4) {
       e.shotA = true
       this.releaseDrones()
-      this.sfx.foe("boss")
+      this.sfx.swarm()
     }
     if (k > 0.82) {
       this.bossPose = "idle"
@@ -5635,7 +5636,7 @@ export class Game {
           if (Math.abs(x - this.riftGap) < 22) continue
           this.armFoe(x, e.y + 8, 0, tier >= 3 ? 38 : 30, 0.9, "magma")
         }
-        this.sfx.foe("boss")
+        this.sfx.magma()
         this.sfx.pulseMusic(0.82, 0.36)
       }
       return
@@ -5825,12 +5826,12 @@ export class Game {
     if (k >= 0.34 && this.cannonWave < 1) {
       this.cannonWave = 1
       this.armFoe(left, y, -6, 42, 1, "plasma")
-      this.sfx.foe("boss")
+      this.sfx.cannon()
     }
     if (k >= 0.46 && this.cannonWave < 2) {
       this.cannonWave = 2
       this.armFoe(right, y, 6, 42, 1, "plasma")
-      this.sfx.foe("boss")
+      this.sfx.cannon()
     }
     if (k >= 0.62 && this.cannonWave < 3) {
       this.cannonWave = 3
@@ -5839,12 +5840,12 @@ export class Game {
         this.armFoe(left, y, 0, 40, 1, "plasma")
         this.armFoe(left, y, 16, 36, 1, "plasma")
       } else this.armFoe(left, y, -4, 44, 1, "plasma")
-      this.sfx.foe("boss")
+      this.sfx.cannon()
     }
     if (k >= 0.74 && this.cannonWave < 4) {
       this.cannonWave = 4
       this.armFoe(right, y, 4, 44, 1, "plasma")
-      this.sfx.foe("boss")
+      this.sfx.cannon()
     }
   }
 
@@ -5863,11 +5864,11 @@ export class Game {
       this.wingBeamHot = k >= 0.4
       if (!e.shotB && k >= 0.28) {
         e.shotB = true
-        this.sfx.novaCharge()
+        this.sfx.wingLance(false)
       }
       if (!e.shotA && k >= 0.4) {
         e.shotA = true
-        this.sfx.novaBlast()
+        this.sfx.wingLance(true)
       }
       if (this.wingBeamHot) this.touchWingBeam()
       return
@@ -5901,7 +5902,7 @@ export class Game {
       this.bossWind = Math.max(this.bossWind, 0.28)
       if (!e.shotB) {
         e.shotB = true
-        this.sfx.novaCharge()
+        this.sfx.wingLance(false)
       }
       return
     }
@@ -5913,7 +5914,7 @@ export class Game {
         const x = clamp(e.x + ox, 18, W - 18)
         this.armFoe(x, e.y + (ox === 0 ? 12 : 2), ox * 0.12, 26, 1, "hunter", 0.38)
       }
-      this.sfx.foe("boss")
+      this.sfx.wingShot()
     }
   }
 
@@ -10267,6 +10268,18 @@ export class Game {
       } else {
         this.ink(ctx, "TOUCHDOWN", W / 2, 36, "#f4f4f4")
         this.ink(ctx, "PLANET SURFACE", W / 2, 48, "#7ee0ff")
+      }
+      return
+    }
+    if (this.descent && this.bossDefeatProcessed) {
+      const blink = Math.floor(this.time * 8) % 2 === 0
+      if (t < 0.85) {
+        this.ink(ctx, "BOSS DESTROYED", W / 2, 40, "#f4f4f4")
+        this.ink(ctx, bonus, W / 2, 52, "#ffb000")
+      } else if (t < 3.5) {
+        this.ink(ctx, "WARNING", W / 2, 36, blink ? "#ff4040" : "#6a2020")
+        this.ink(ctx, "LOST CONTROL", W / 2, 48, "#f4f4f4")
+        this.ink(ctx, "SUCKED IN", W / 2, 60, "#ffb000")
       }
       return
     }

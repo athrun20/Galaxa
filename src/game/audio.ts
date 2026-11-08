@@ -254,6 +254,20 @@ export class Sfx {
     this.bed = next
   }
 
+  private bossPlayer: HTMLAudioElement | null = null
+
+  private ensureBoss() {
+    if (this.bossPlayer) return this.bossPlayer
+    const audio = new Audio()
+    audio.preload = "auto"
+    audio.loop = true
+    audio.crossOrigin = "anonymous"
+    audio.src = "/music/boss.mp3"
+    audio.playbackRate = 1
+    this.bossPlayer = audio
+    return audio
+  }
+
   private titleAudio: HTMLAudioElement | null = null
   private titleKick = 0
 
@@ -294,6 +308,10 @@ export class Sfx {
     } catch {
       /* a preload must not stop the game */
     }
+  }
+
+  readyBoss() {
+    this.ensureBoss()
   }
 
   setSfx(on: boolean) {
@@ -348,6 +366,23 @@ export class Sfx {
     } catch {
       /* a track that is not ready yet still plays at normal speed */
     }
+    const boss = this.bed === "boss" ? this.ensureBoss() : this.bossPlayer
+    if (this.bed === "boss" && this.musicOn && this.heard && boss) {
+      if (boss) {
+        try {
+          boss.playbackRate = 1
+        } catch {
+          /* keep the stage track at normal speed */
+        }
+        if (boss.paused) {
+          const pending = boss.play()
+          if (pending && typeof pending.catch === "function") void pending.catch(() => {})
+        }
+      }
+      if (!audio.paused) audio.pause()
+      return
+    }
+    if (boss && !boss.paused) boss.pause()
     if (!this.musicOn || !this.heard || this.bed === "off") {
       audio.pause()
       return
@@ -390,6 +425,21 @@ export class Sfx {
   }
 
   private kick() {
+    if (this.bed === "boss") {
+      const boss = this.bossPlayer
+      if (!boss || !this.musicOn || !this.heard || !boss.paused) return
+      const now = this.ctx?.currentTime ?? 0
+      if (now < this.nextKick) return
+      this.nextKick = now + 0.7
+      try {
+        boss.playbackRate = 1
+      } catch {
+        /* keep the boss track at normal speed */
+      }
+      const pending = boss.play()
+      if (pending && typeof pending.catch === "function") void pending.catch(() => {})
+      return
+    }
     const audio = this.player
     if (!audio || !this.musicOn || !this.heard || this.bed === "off" || !audio.paused) return
     const now = this.ctx?.currentTime ?? 0
@@ -408,6 +458,11 @@ export class Sfx {
       this.player.pause()
       this.player.src = ""
       this.player = null
+    }
+    if (this.bossPlayer) {
+      this.bossPlayer.pause()
+      this.bossPlayer.src = ""
+      this.bossPlayer = null
     }
     const ctx = this.ctx
     this.ctx = null
@@ -532,19 +587,117 @@ export class Sfx {
     }
   }
 
+  acid() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(220, t, 0.14, "sawtooth", 0.16, this.sfx, 110)
+    this.blip(440, t + 0.03, 0.1, "square", 0.1, this.sfx, 180)
+  }
+
+  sting() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(1480, t, 0.07, "square", 0.14, this.sfx, 520)
+  }
+
+  swarm() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(520, t, 0.08, "square", 0.12, this.sfx, 780)
+    this.blip(760, t + 0.04, 0.07, "square", 0.1, this.sfx, 1040)
+  }
+
+  flame() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(180, t, 0.28, "sawtooth", 0.14, this.sfx, 90)
+    this.blip(420, t + 0.02, 0.16, "square", 0.1, this.sfx, 220)
+    this.hiss(t, 0.34, 0.12, 1.6)
+  }
+
+  magma() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(140, t, 0.16, "sawtooth", 0.16, this.sfx, 70)
+    this.blip(320, t + 0.02, 0.1, "square", 0.12, this.sfx, 140)
+  }
+
+  cannon() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(240, t, 0.08, "square", 0.16, this.sfx, 90)
+    this.blip(620, t + 0.02, 0.05, "square", 0.1, this.sfx, 240)
+  }
+
+  mirrorBeam(hot = false) {
+    if (!this.sfx) return
+    const t = this.now()
+    if (!hot) {
+      this.blip(740, t, 0.16, "square", 0.12, this.sfx, 1400)
+      this.blip(1180, t + 0.04, 0.08, "square", 0.08, this.sfx, 1800)
+      return
+    }
+    this.blip(980, t, 0.12, "square", 0.16, this.sfx, 360)
+    this.blip(280, t, 0.14, "sawtooth", 0.1, this.sfx, 120)
+  }
+
+  mirrorShot() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(880, t, 0.06, "square", 0.14, this.sfx, 480)
+  }
+
+  wingLance(hot = false) {
+    if (!this.sfx) return
+    const t = this.now()
+    if (!hot) {
+      this.blip(180, t, 0.16, "square", 0.14, this.sfx, 320)
+      this.blip(420, t + 0.03, 0.1, "square", 0.1, this.sfx, 160)
+      return
+    }
+    this.blip(160, t, 0.18, "sawtooth", 0.16, this.sfx, 70)
+    this.blip(480, t, 0.08, "square", 0.12, this.sfx, 180)
+  }
+
+  wingShot() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(720, t, 0.08, "square", 0.14, this.sfx, 280)
+  }
+
+  magmaCharge() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(160, t, 0.24, "sawtooth", 0.14, this.sfx, 280)
+  }
+
+  magmaBlast() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(120, t, 0.2, "sawtooth", 0.18, this.sfx, 60)
+    this.blip(280, t + 0.03, 0.12, "square", 0.12, this.sfx, 120)
+  }
+
+  voidShot() {
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(320, t, 0.08, "square", 0.14, this.sfx, 160)
+    this.blip(640, t + 0.03, 0.06, "square", 0.1, this.sfx, 320)
+  }
+
   ice() {
     if (!this.sfx || !this.ctx) return
     const t = this.ctx.currentTime
     if (t < this.shotGate) return
     this.shotGate = t + 0.1
-    this.blip(1560, t, 0.04, "square", 0.06, this.sfx, 880)
-    this.blip(1040, t + 0.03, 0.05, "triangle", 0.035, this.sfx, 520)
+    this.blip(1560, t, 0.06, "square", 0.12, this.sfx, 880)
+    this.blip(1040, t + 0.03, 0.07, "triangle", 0.08, this.sfx, 520)
   }
 
   iceCharge() {
     if (!this.sfx || !this.ctx) return
     const t = this.ctx.currentTime
-    this.blip(520, t, 0.08, "square", 0.04, this.sfx, 1280)
+    this.blip(520, t, 0.1, "square", 0.1, this.sfx, 1100)
   }
 
   iceWarn() {
@@ -1033,36 +1186,46 @@ export class Sfx {
   }
 
   novaCharge() {
-    if (!this.ctx || !this.sfx || !this.sfxOn) return
-    const t = this.ctx.currentTime
-    try {
-      const o = this.ctx.createOscillator()
-      o.type = "sawtooth"
-      o.frequency.setValueAtTime(160, t)
-      o.frequency.exponentialRampToValueAtTime(880, t + 0.7)
-      const g = this.ctx.createGain()
-      g.gain.setValueAtTime(0.01, t)
-      g.gain.linearRampToValueAtTime(0.04, t + 0.55)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.78)
-      o.connect(g)
-      g.connect(this.sfx)
-      o.start(t)
-      o.stop(t + 0.8)
-      o.onended = () => {
-        o.disconnect()
-        g.disconnect()
-      }
-    } catch {
-      /* a missing voice must not stop the fight */
-    }
+    if (!this.sfx) return
+    const t = this.now()
+    this.blip(180, t, 0.4, "sawtooth", 0.1, this.sfx, 80)
+    this.hiss(t, 0.55, 0.16, 1.7)
+    this.hiss(t + 0.08, 0.3, 0.08, 2.4)
   }
 
   novaBlast() {
     if (!this.sfx) return
     const t = this.now()
-    this.blip(180, t, 0.16, "sawtooth", 0.07, this.sfx, 70)
-    this.blip(520, t, 0.08, "square", 0.05, this.sfx, 180)
-    this.explode(true)
+    this.blip(140, t, 0.28, "sawtooth", 0.14, this.sfx, 70)
+    this.hiss(t, 0.42, 0.18, 1.2)
+    this.hiss(t + 0.03, 0.18, 0.1, 2.2)
+  }
+
+  private hiss(when: number, dur: number, vol: number, rate: number) {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    if (!Number.isFinite(dur) || dur <= 0) return
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    src.loop = true
+    src.playbackRate.value = rate
+    const filter = this.ctx.createBiquadFilter()
+    filter.type = "highpass"
+    filter.frequency.value = 1200
+    const g = this.ctx.createGain()
+    const t0 = Math.max(when, this.ctx.currentTime)
+    g.gain.setValueAtTime(0.0001, t0)
+    g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.05, dur * 0.25))
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+    src.connect(filter)
+    filter.connect(g)
+    g.connect(this.sfx)
+    src.start(t0)
+    src.stop(t0 + dur)
+    src.onended = () => {
+      src.disconnect()
+      filter.disconnect()
+      g.disconnect()
+    }
   }
 
   voidBeam(hot = false) {
@@ -1077,16 +1240,16 @@ export class Sfx {
         o.type = "sawtooth"
         o.frequency.setValueAtTime(140, t)
         o.frequency.exponentialRampToValueAtTime(640, t + 0.7)
-        g.gain.setValueAtTime(0.012, t)
-        g.gain.linearRampToValueAtTime(0.05, t + 0.48)
+        g.gain.setValueAtTime(0.04, t)
+        g.gain.linearRampToValueAtTime(0.16, t + 0.48)
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.74)
         o.start(t)
         o.stop(t + 0.76)
       } else {
         o.type = "sawtooth"
-        o.frequency.setValueAtTime(96, t)
-        o.frequency.exponentialRampToValueAtTime(46, t + 0.42)
-        g.gain.setValueAtTime(0.08, t)
+        o.frequency.setValueAtTime(220, t)
+        o.frequency.exponentialRampToValueAtTime(90, t + 0.42)
+        g.gain.setValueAtTime(0.18, t)
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.46)
         o.start(t)
         o.stop(t + 0.48)
@@ -1095,7 +1258,7 @@ export class Sfx {
         high.type = "square"
         high.frequency.setValueAtTime(920, t)
         high.frequency.exponentialRampToValueAtTime(220, t + 0.26)
-        hg.gain.setValueAtTime(0.04, t)
+        hg.gain.setValueAtTime(0.1, t)
         hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
         high.connect(hg)
         hg.connect(this.sfx)
@@ -1148,8 +1311,17 @@ export class Sfx {
     const target = Math.min(this.duckPin, pulse)
     this.musicLevel += (target - this.musicLevel) * 0.14
     const level = Math.max(0, Math.min(1, this.musicBase * this.musicLevel))
+    try {
+      if (this.player) this.player.playbackRate = 1
+      if (this.bossPlayer) this.bossPlayer.playbackRate = 1
+    } catch {
+      /* a track that is not ready yet still plays at normal speed */
+    }
     if (this.routed && this.music) this.music.gain.value = this.musicOn ? level : 0
-    else if (this.player && this.musicOn) this.player.volume = level
+    else if (this.musicOn) {
+      if (this.bed === "boss" && this.bossPlayer) this.bossPlayer.volume = level
+      else if (this.player) this.player.volume = level
+    }
     this.kick()
   }
 }
