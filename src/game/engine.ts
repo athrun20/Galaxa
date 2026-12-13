@@ -74,7 +74,7 @@ type EnterStyle =
   | "lift"
   | "loop"
 type Spot = { col: number; row: number; kind: Kind; x?: number; y?: number; side?: number }
-type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm"
+type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm" | "solar" | "ring" | "swoop" | "shard" | "glacier" | "breath" | "surge"
 type BossPoseName = "idle" | "move" | "attack"
 type Tint = "gold" | "red" | "blue" | "cyan"
 type Wave = "swarm" | "boss" | "dance"
@@ -113,7 +113,7 @@ type Enemy = {
   markY: number
 }
 
-type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone"
+type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone" | "quill" | "ring" | "shard" | "glacier" | "surge"
 type GemKind = "spread" | "lance" | "rapid" | "shield" | "bomb" | "tractor"
 type Bullet = {
   x: number
@@ -126,6 +126,8 @@ type Bullet = {
   style: Weapon
   hits: number[]
   hunt: number
+  arc: number
+  wide: number
 }
 type Gem = { x: number; y: number; vx: number; vy: number; kind: GemKind; alive: boolean; t: number }
 type PKind = "ember" | "shell" | "spark" | "mote"
@@ -290,6 +292,7 @@ declare global {
       env: () => string
       heat: () => number
       shots: () => string[]
+      foes: () => { style: string; x: number; y: number; hunt: number; arc: number; wide: number }[]
       notes: () => string[]
       mix: () => { paused: boolean; time: number; vol: number; bed: string; diveVol: number }
       roster: () => { kind: string; tint: string; hp: number; max: number; open: boolean }[]
@@ -362,8 +365,11 @@ export class Game {
   private stageClean = true
   private bossFought = false
   private bossEntered = false
+  private bossMercy = 0
   private voidBirth = false
+  private broodBirth = false
   private voidScale = 1
+  private voidClock = 0
   private bossFall = 0
   private titanRocks: { x: number; y: number; vx: number; vy: number; life: number; big: boolean }[] = []
   private bossTier = 1
@@ -420,6 +426,23 @@ export class Game {
   private glazeFrom = 28
   private glazeTo = 92
   private glazeHit = false
+  private glacierMask = 0
+  private frostHit = false
+  private frostFace = false
+  private frostFrom = 48
+  private frostTo = 112
+  private surgeDir = 1
+  private swoopHit = false
+  private swoopBurst = false
+  private swoopX = 80
+  private swoopY = 122
+  private swoopBuf: HTMLCanvasElement | null = null
+  private swoopPix: ImageData | null = null
+  private swoopFold: ImageData | null = null
+  private swoopPts: Float32Array | null = null
+  private swoopWingIds: number[] = []
+  private swoopSrcCanvas: HTMLCanvasElement | null = null
+  private swoopSrcSnap: ImageData | null = null
   private kills = 0
   private bossesDown = 0
   private ruinStep = 0
@@ -521,7 +544,6 @@ export class Game {
   private popups: Popup[] = []
   private phoenix: HTMLCanvasElement | null = null
   private phoenixUp: HTMLCanvasElement | null = null
-  private phoenixDown: HTMLCanvasElement | null = null
   private phoenixOpen: HTMLCanvasElement | null = null
   private phoenixFlash: HTMLCanvasElement | null = null
   private leviathan: HTMLCanvasElement | null = null
@@ -538,6 +560,7 @@ export class Game {
   private leviBody: HTMLCanvasElement | null = null
   private leviJaw: HTMLCanvasElement | null = null
   private phoenixClock = 0
+  private phoenixFeathers = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }>()
   private shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   private leviClock = 0
   private leviJawAnim = 0
@@ -595,12 +618,11 @@ export class Game {
   ) {
     canvas.width = W
     canvas.height = H
-    const ctx = canvas.getContext("2d", { alpha: false })
+    const ctx = canvas.getContext("2d", { alpha: false }) ?? canvas.getContext("2d")
     if (!ctx) throw new Error("Canvas 2D unavailable")
     this.ctx = ctx
     ctx.imageSmoothingEnabled = false
-    this.sfx.warm("/music/combat.mp3")
-    this.sfx.readyBoss()
+    this.sfx.warm("/music/combat.mp3?v=2")
     this.sprites = {
       player: bake(PLAYER),
       spread: bake(SPREAD_SHIP),
@@ -892,6 +914,7 @@ export class Game {
         env: () => this.envId || "stars",
         heat: () => Math.round(this.heat),
         shots: () => this.bullets.filter((b) => b.alive && !b.friendly).map((b) => b.style),
+        foes: () => this.bullets.filter((b) => b.alive && !b.friendly).map((b) => ({ style: b.style, x: Math.round(b.x), y: Math.round(b.y), hunt: Math.round(b.hunt), arc: Math.round(b.arc * 100) / 100, wide: b.wide })),
         notes: () => this.notes.slice(),
         mix: () => this.sfx.mix(),
         roster: () => this.enemies.filter((e) => e.alive).map((e) => ({ kind: e.kind, tint: e.tint, hp: e.hp, max: e.hpMax, open: e.open, x: Math.round(e.x), y: Math.round(e.y), state: e.state })),
@@ -978,6 +1001,8 @@ export class Game {
       return
     }
     if (this.mode === "victory" && this.nameOn) this.commitName()
+    const freshRun = this.mode === "victory"
+    if (freshRun) this.pickStage = 1
     this.resetSwallow()
     for (const b of this.bullets) b.alive = false
     for (const p of this.particles) p.alive = false
@@ -1031,7 +1056,7 @@ export class Game {
     } catch {
       /* sound must not block a new game */
     }
-    this.diveClock = 1.2
+    this.diveClock = this.stage <= 4 ? 2.6 : 1.35
     this.spawnWave()
     this.resetBossState()
     this.hyperdriveActive = false
@@ -1062,7 +1087,7 @@ export class Game {
     this.mode = "ready"
     this.bannerT = 1.05
     this.revive = true
-    this.diveClock = 1.2
+    this.diveClock = this.stage <= 4 ? 2.6 : 1.35
     this.say(`[CONTINUE] stage=${this.stage} resumed=${living}`)
     this.emit()
   }
@@ -1397,7 +1422,11 @@ export class Game {
     if (this.mode === "victory") {
       this.tickEnding(dt)
       if (this.nameOn) this.tickName()
-      else if (this.victoryT > 3.6) this.tickStage()
+      else if (this.victoryT > 8) {
+        this.pickStage = 1
+        this.start()
+        return
+      }
       this.emit()
       return
     }
@@ -1448,7 +1477,6 @@ export class Game {
     if (this.mode === "ready") {
       const mega = this.wave === "boss" ? this.enemies.find((e) => e.alive && e.kind === "mega") : undefined
       if (mega) this.updateMega(mega, dt)
-      else if (!this.revive && this.wave === "swarm") this.updateEnemies(dt)
       this.bannerT -= dt
       if (this.bannerT <= 0) {
         if (this.armWave) {
@@ -1462,7 +1490,7 @@ export class Game {
         this.mode = "playing"
         if (this.revive) this.sfx.releaseMusic()
         this.revive = false
-        this.diveClock = 0.9
+        this.diveClock = this.stage <= 4 ? 0.45 : 0.9
       }
       this.emit()
       return
@@ -1701,8 +1729,11 @@ export class Game {
     this.titanRocks = []
     this.bossAdds = false
     this.bossEntered = false
+    this.bossMercy = 0
     this.voidBirth = false
+    this.broodBirth = false
     this.voidScale = 1
+    this.voidClock = 0
     this.bossTier = 1
     this.bossDefeatProcessed = false
     this.bossWarningShown = false
@@ -1731,7 +1762,8 @@ export class Game {
     this.wave = "swarm"
     this.reliefSent = false
     this.swept = false
-    const pace = this.stage <= 4 ? 1.2 : Math.max(0.68, 1.08 - (this.stage - 5) * 0.035)
+    const pace = this.stage <= 3 ? 1.25 : this.stage <= 6 ? 1.35 : this.stage <= 10 ? 1.25 : Math.max(0.72, 1.08 - (this.stage - 5) * 0.03)
+    const calm = this.calm()
     const plan = this.wavePlan()
     const shaped = plan.style !== "column" && plan.style !== "pincer" && plan.style !== "drop" && plan.style !== "rise" && plan.style !== "pass"
     if (!plan.pass && !shaped) plan.spots = this.seedPods(plan.spots)
@@ -1779,7 +1811,7 @@ export class Game {
           enterDelay: order * 0.18 * pace,
           diveDelay: plan.pass ? index * 0.22 * pace : 0,
           diveSide: spot.side ?? (plan.pass ? (passFromLeft ? 1 : -1) : fromLeft ? -1 : 1),
-          diveDur: 2.6,
+          diveDur: 2.6 * calm,
           originX: plan.pass ? (passFromLeft ? -16 : W + 16) : 0,
           originY: plan.pass ? 30 + spot.row * 18 : 0,
           onePass: plan.pass,
@@ -2134,7 +2166,7 @@ export class Game {
         row: 0,
         state: "mega",
         x: W / 2,
-        y: this.stage === 30 ? -80 : this.stage === 10 ? HOLE_Y : -24,
+        y: this.stage === 30 ? -80 : this.stage === 10 ? HOLE_Y - 6 : this.stage === 20 ? -36 : -24,
         hp,
         hpMax: hp,
         pattern,
@@ -2142,8 +2174,11 @@ export class Game {
       }),
     ]
     this.bossEntered = false
+    this.bossMercy = 0
     this.voidBirth = this.stage === 10
-    this.voidScale = this.stage === 10 ? 0.16 : 1
+    this.broodBirth = this.stage === 20
+    this.voidScale = this.stage === 10 ? 0.22 : 1
+    this.voidClock = 0
     this.bossFall = 0
     this.titanRocks = []
     this.bossActT = 0
@@ -2445,6 +2480,7 @@ export class Game {
         y: y0 + k * (H + 12 - y0),
       }
     }
+    if (e.onePass) return { x: e.aimX, y: H + 28 }
     const k = clamp((u - 0.74) / 0.26, 0, 1)
     const eased = 1 - (1 - k) * (1 - k)
     return {
@@ -2522,7 +2558,7 @@ export class Game {
   }
 
   private updateEnemies(dt: number) {
-    const enterDur = Math.max(0.8, 1.45 - this.stage * 0.06)
+    const enterDur = this.stage <= 3 ? 1.45 : this.stage <= 6 ? 1.65 : Math.max(0.9, 1.55 - this.stage * 0.035)
     for (const e of this.enemies) {
       if (!e.alive || e.fuse >= 0) continue
       if (this.twinPhase === "dock" && e.holding) {
@@ -2589,7 +2625,7 @@ export class Game {
         e.y = s.y
         if (e.kind === "boss" && !e.holding && !e.capture && this.player.alive && this.mode === "playing") {
           e.t += dt
-          const gap = Math.max(1.15, 1.95 - this.stage * 0.035)
+          const gap = this.stage <= 4 ? 3.2 : Math.max(1.15, 1.95 - this.stage * 0.035)
           if (e.t >= gap) {
             e.t = 0
             this.enemyShoot(e)
@@ -2632,6 +2668,7 @@ export class Game {
       const p = this.sampleDive(e, e.t)
       e.x = p.x
       e.y = p.y
+      if (e.y > 132) e.x = clamp(e.x, 22, W - 22)
       const fake = e.pattern === 2
       if (!e.shotA && e.t > (fake ? 0.24 : 0.42)) {
         e.shotA = true
@@ -2655,10 +2692,13 @@ export class Game {
     if (count >= cap + (dockedGun ? 1 : 0)) return
     const b = this.allocBullet()
     if (!b) return
-    const dx = this.player.x - e.x
+    let aim = this.player.x
+    if (aim < 22) aim = 22
+    else if (aim > W - 22) aim = W - 22
+    const dx = aim - e.x
     const dy = Math.max(20, this.player.y - e.y)
     const len = Math.hypot(dx, dy) || 1
-    const sp = this.stage <= 4 ? 26 + this.stage * 2 : 30 + Math.min(5, Math.floor(this.stage / 2))
+    const sp = this.stage <= 3 ? 16 : this.stage <= 6 ? 20 : this.stage <= 10 ? 26 : 30 + Math.min(5, Math.floor(this.stage / 2))
     b.alive = true
     b.friendly = false
     b.pierce = false
@@ -2668,7 +2708,7 @@ export class Game {
     b.x = e.x
     b.y = e.y + 5
     b.vx = (dx / len) * sp * (e.kind === "boss" ? 0.35 : 0.45)
-    b.vy = Math.max(this.stage <= 4 ? 28 : 34, (dy / len) * sp)
+    b.vy = Math.max(this.stage <= 3 ? 16 : this.stage <= 6 ? 22 : this.stage <= 10 ? 28 : 34, (dy / len) * sp)
     if (this.envId === "frost") {
       b.style = "ice"
       b.vx *= 0.55
@@ -2704,6 +2744,26 @@ export class Game {
         b.alive = false
         continue
       }
+      if (!b.friendly && b.style === "ring") {
+        b.hunt += b.vx * dt
+        b.y += b.vy * dt
+        const ry = b.hunt * 0.92
+        if (b.hunt > 118 || b.y + ry > H + 36) {
+          if (!this.reduced) {
+            const rim = Math.min(b.hunt, 72)
+            for (let i = 0; i < 7; i++) {
+              const a = b.arc + 0.7 + i * 0.78
+              this.mote(
+                clamp(b.x + Math.cos(a) * rim, 6, W - 6),
+                clamp(b.y + Math.sin(a) * rim * 0.92, 6, H - 4),
+                i % 2 === 0 ? "#ffd24a" : "#ff6a18",
+              )
+            }
+          }
+          b.alive = false
+        }
+        continue
+      }
       if (!b.friendly && b.style === "drone" && b.hunt > 0) {
         b.hunt -= dt
         if (b.hunt <= 0 && this.player.alive) {
@@ -2732,6 +2792,25 @@ export class Game {
       }
       b.x += b.vx * dt
       b.y += b.vy * dt
+      if (!b.friendly && b.vy > 0 && (b.style === "pulse" || b.style === "ice" || b.style === "magma") && b.y > 136) {
+        const edge = 18
+        if (b.x < edge) b.x += (edge - b.x) * Math.min(1, dt * 8)
+        else if (b.x > W - edge) b.x -= (b.x - (W - edge)) * Math.min(1, dt * 8)
+      }
+      if (!b.friendly && b.style === "glacier" && b.y >= H - 16) {
+        this.glacierImpact(b.x, H - 18)
+        b.alive = false
+        continue
+      }
+      if (!b.friendly && b.style === "surge") {
+        const clear = b.vx > 0 ? b.x - 46 > W : b.x + 46 < 0
+        if (clear) b.alive = false
+        else if (!this.reduced && Math.floor(this.time * 12) !== Math.floor((this.time - dt) * 12)) {
+          const back = b.x + (b.vx > 0 ? -24 : 24)
+          this.mote(back, b.y - 4 - (Math.floor(this.time * 12) % 6), "#d8f4ff")
+        }
+        continue
+      }
       if (!b.friendly && !this.reduced && Math.floor(this.time * 14) !== Math.floor((this.time - dt) * 14)) {
         if (b.style === "acid") this.mote(b.x, b.y - 2, (Math.floor(this.time * 14) % 2 === 0) ? "#c6ff48" : "#3a7818")
         else if (b.style === "stinger") this.mote(b.x, b.y - 3, "#ff70e0")
@@ -2741,6 +2820,10 @@ export class Game {
         if (b.style === "acid") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), "#7ad028", 8)
         if (b.style === "ice" && b.y > 8) this.iceBreak(clamp(b.x, 4, W - 4), Math.min(b.y, H - 4))
         if (b.style === "meteor") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), "#ff5a12", 7)
+        if (b.style === "quill" && !this.reduced) {
+          this.mote(clamp(b.x, 4, W - 4), clamp(b.y, 8, H - 4), "#ffd24a")
+          this.mote(clamp(b.x, 4, W - 4), clamp(b.y, 8, H - 4), "#ff6a18")
+        }
         b.alive = false
       }
     }
@@ -2954,11 +3037,80 @@ export class Game {
     const shielded = this.shieldT > 0
     for (const b of this.bullets) {
       if (!b.alive || b.friendly) continue
+      const feather = b.style === "orb" && this.bossPattern === 5
       const reachX = b.style === "meteor" ? 8 : b.style === "drone" ? 4 : 0
       const reachY = b.style === "meteor" ? 7 : b.style === "drone" ? 3 : 0
-      if (Math.abs(b.x - this.player.x) < phw + reachX && Math.abs(b.y - this.player.y) < 6 + reachY) {
+      let quillHit = false
+      if (b.style === "quill") {
+        const len = Math.hypot(b.vx, b.vy) || 1
+        const ux = b.vx / len
+        const uy = b.vy / len
+        for (const s of [-1, 2, 4]) {
+          if (Math.abs(b.x + ux * s - this.player.x) < phw + 1 && Math.abs(b.y + uy * s - this.player.y) < 5) quillHit = true
+        }
+      }
+      let shardHit = false
+      if (b.style === "shard") {
+        const spin = b.arc + this.time * 0.9
+        const c = Math.cos(spin)
+        const s = Math.sin(spin)
+        for (const ly of [-3, -1, 1, 3]) {
+          const x = b.x - ly * s
+          const y = b.y + ly * c
+          if (Math.abs(x - this.player.x) < phw && Math.abs(y - this.player.y) < 5) shardHit = true
+        }
+      }
+      let glacierHit = false
+      if (b.style === "glacier") {
+        const rock = Math.sin(this.time * 1.4 + b.arc) * 0.18
+        const c = Math.cos(rock)
+        const s = Math.sin(rock)
+        for (const ly of [-6, -2, 2, 6]) {
+          for (const lx of [-2, 0, 2]) {
+            const x = b.x + lx * c - ly * s
+            const y = b.y + lx * s + ly * c
+            if (Math.abs(x - this.player.x) < phw && Math.abs(y - this.player.y) < 5) glacierHit = true
+          }
+        }
+      }
+      let surgeHit = false
+      if (b.style === "surge") {
+        for (const col of this.surgeCols(b)) {
+          if (Math.abs(col.x - this.player.x) < phw + 1 && this.player.y + 4 > col.top && this.player.y - 4 < col.base) surgeHit = true
+        }
+      }
+      if (b.style === "ring") {
+        if (this.ringHitsPlayer(b, phw)) {
+          b.alive = false
+          if (shielded) {
+            this.pingShield()
+            continue
+          }
+          if (this.wave === "dance") {
+            this.misstep()
+            return
+          }
+          this.killPlayer()
+          return
+        }
+        continue
+      }
+      const struck = b.style === "quill"
+        ? quillHit
+        : b.style === "shard"
+          ? shardHit
+          : b.style === "glacier"
+            ? glacierHit
+            : b.style === "surge"
+              ? surgeHit
+              : feather
+          ? Math.abs(b.x - this.player.x) < 8 && Math.abs(b.y - this.player.y) < 8
+          : Math.abs(b.x - this.player.x) < phw + reachX && Math.abs(b.y - this.player.y) < 6 + reachY
+      if (struck) {
         if (b.style === "acid") this.burst(b.x, b.y, "#b6ff3a", 8)
-        if (b.style === "ice") this.iceBreak(b.x, b.y)
+        if (b.style === "ice" || b.style === "shard") this.iceBreak(b.x, b.y)
+        if (b.style === "glacier") this.glacierImpact(b.x, b.y)
+        if (b.style === "surge") this.iceBreak(b.x, b.y)
         if (b.style === "meteor") this.burst(b.x, b.y, "#ffb024", 8)
         b.alive = false
         if (shielded) {
@@ -3021,6 +3173,16 @@ export class Game {
           if (this.shieldFlash <= 0) this.pingShield()
           continue
         }
+        this.killPlayer()
+        return
+      }
+    }
+    const phoenix = this.enemies.find((en) => en.alive && en.kind === "mega" && en.pattern === 5)
+    if (phoenix && this.swoopThreat(phoenix)) {
+      this.swoopHit = true
+      if (shielded) {
+        if (this.shieldFlash <= 0) this.pingShield()
+      } else {
         this.killPlayer()
         return
       }
@@ -3285,6 +3447,7 @@ export class Game {
       }),
     ]
     this.bossEntered = false
+    this.bossMercy = 0
     this.bossFall = 0
     this.titanRocks = []
     this.bossActT = 0
@@ -3437,7 +3600,6 @@ export class Game {
   private killPlayer() {
     if (!this.player.alive || this.player.invuln > 0 || this.mode !== "playing") return
     this.player.alive = false
-    this.say(`[GALAXA] PLAYER DEATH`)
     this.clearPlayerShots()
     if (this.twinPhase === "dock" || this.twinPhase === "captured" || this.twinPhase === "grab") this.cancelTwin()
     this.player.dual = false
@@ -3649,8 +3811,9 @@ export class Game {
     this.bossWarningShown = true
     this.bossState = "BOSS_WARNING"
     this.mode = "ready"
-    this.bannerT = this.isFinalStage() ? 3.3 : this.stage === 10 || this.stage === 30 ? 1.15 : 2.2
+    this.bannerT = this.isFinalStage() ? 3.3 : this.stage === 10 || this.stage === 30 ? 1.15 : this.stage === 20 ? 0.75 : 2.2
     this.bossEntered = false
+    this.bossMercy = 0
     this.bossFall = 0
     this.titanRocks = []
     if (this.isFinalStage()) this.sfx.finalWarn()
@@ -4102,7 +4265,13 @@ export class Game {
       return
     }
     if (this.voidBirth && e.pattern === 1 && this.stage === 10) {
-      this.flyVoidBirth(e)
+      this.flyVoidBirth(e, dt)
+      this.bossX = e.x
+      this.bossY = e.y
+      return
+    }
+    if (this.broodBirth && e.pattern === 3 && this.stage === 20) {
+      this.flyBroodBirth(e)
       this.bossX = e.x
       this.bossY = e.y
       return
@@ -4140,6 +4309,7 @@ export class Game {
       this.bossY = e.y
       if (t < 3.7) return
       this.eruptPlayed = true
+      this.bossMercy = 1.7
       e.t = 1
       e.x = W / 2
       e.y = 34
@@ -4152,6 +4322,12 @@ export class Game {
       e.y = lerp(-28, deck, k)
       this.bossPose = "idle"
       e.open = false
+      if (e.pattern === 5 && !e.shotB && e.t > 0.42) {
+        e.shotB = true
+        this.sfx.phoenixCry()
+        this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.06 : 0.42))
+        this.say(`[PHOENIX] cry`)
+      }
       return
     }
     if (!this.bossEntered) {
@@ -4173,8 +4349,9 @@ export class Game {
       e.x = clamp(e.x, 36, W - 36)
       e.y = clamp(e.y, 72, 78)
     } else {
-      e.x = clamp(e.x, e.pattern === 5 ? 78 : wing ? 60 : 18, e.pattern === 5 ? W - 78 : wing ? W - 60 : W - 18)
-      e.y = clamp(e.y, e.pattern === 5 ? 84 : e.pattern === 4 ? 46 : wing ? 56 : 20, e.pattern === 5 ? 88 : 150)
+      const diving = e.pattern === 5 && this.bossAct === "swoop"
+      e.x = clamp(e.x, e.pattern === 5 ? (diving ? 48 : 52) : wing ? 60 : 18, e.pattern === 5 ? (diving ? W - 48 : W - 52) : wing ? W - 60 : W - 18)
+      e.y = clamp(e.y, e.pattern === 5 ? (diving ? 76 : 84) : e.pattern === 4 ? 46 : wing ? 56 : 20, e.pattern === 5 ? (diving ? 128 : 88) : 150)
     }
     this.bossX = e.x
     this.bossY = e.y
@@ -4196,7 +4373,7 @@ export class Game {
       const mid: BossMove[] = ["ice", "feint", "reposition", "center", "cross"]
       const end: BossMove[] = ["ice", "dive", "feint", "reposition", "center"]
       const bag = tier >= 3 ? end : tier === 2 ? mid : learn
-      return [...bag, "ice", "glaze"]
+      return [...bag, "ice", "shard", "glacier", "breath"]
     }
     if (pattern === 6) {
       const learn: BossMove[] = ["center", "sweep", "reposition"]
@@ -4251,8 +4428,20 @@ export class Game {
           : ["hover", "cannons", "dive", "meteor", "overload"]
       pick = script[this.bossTick % script.length] ?? "hover"
     } else if (e.pattern === 5) {
-      const script: BossMove[] = ["hover", "flare", "barrage", "nova"]
+      const script: BossMove[] = ["hover", "flare", "barrage", "nova", "hover", "solar", "hover", "ring", "hover", "swoop"]
+      const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
+      const hurt = ratio <= 0.3
       pick = script[this.bossTick % script.length] ?? "hover"
+      if (hurt && pick === "hover") {
+        this.bossTick += 1
+        pick = script[this.bossTick % script.length] ?? "flare"
+        if (pick === "hover") {
+          this.bossTick += 1
+          pick = script[this.bossTick % script.length] ?? "flare"
+        }
+      }
+      if (pick === "ring" && ratio > 0.75) pick = hurt ? "flare" : "hover"
+      if (pick === "swoop" && ratio > 0.5) pick = hurt ? "nova" : "hover"
     } else if (e.pattern === 6) {
       const script: BossMove[] = ["sweep", "beam", "cross", "feint"]
       pick = script[this.bossTick % script.length] ?? "sweep"
@@ -4322,6 +4511,9 @@ export class Game {
     this.wingBeamHot = false
     this.wingBeamHit = false
     this.glazeHit = false
+    this.frostHit = false
+    this.swoopHit = false
+    this.swoopBurst = false
     this.cannonWave = 0
     let goRight = lane > e.x
     e.diveSide = goRight ? 1 : -1
@@ -4334,12 +4526,24 @@ export class Game {
   }
 
   private stepBossAct(e: Enemy, dt: number) {
+    if (this.bossMercy > 0 && (this.stage === 10 || this.stage === 30)) {
+      this.bossMercy = Math.max(0, this.bossMercy - dt)
+      this.bossPose = "idle"
+      e.open = false
+      e.shotA = false
+      e.shotB = false
+      return
+    }
     const wasOpen = e.open
     if (this.bossActT <= 0) {
       this.pickBossAct(e)
       const tier = this.bossPhase(e)
-      const pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75 }
+      let pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
+      if (e.pattern === 5 && tier >= 2) {
+        if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
+        else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
+      }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4 }
       this.bossActDur = table[this.bossAct] * pace
       this.bossActT = this.bossActDur
     }
@@ -4373,6 +4577,9 @@ export class Game {
       else this.runCross(e, k, tier)
     } else if (this.bossAct === "reposition") this.runReposition(e, k, tier)
     else if (this.bossAct === "feint") this.runFeint(e, k, tier)
+    else if (this.bossAct === "solar" && e.pattern === 5) this.runSolarFeathers(e, k)
+    else if (this.bossAct === "ring" && e.pattern === 5) this.runSolarRings(e, k)
+    else if (this.bossAct === "swoop" && e.pattern === 5) this.runPhoenixDive(e, k)
     else if (this.bossAct === "flare") this.runFlare(e, k, tier)
     else if (this.bossAct === "nova") this.runNova(e, k, tier)
     else if (this.bossAct === "rift") this.runRift(e, k, tier)
@@ -4382,6 +4589,10 @@ export class Game {
     else if (this.bossAct === "hover") this.runHover(e, k)
     else if (this.bossAct === "meteor") this.runMeteor(e, k)
     else if (this.bossAct === "ice") this.runIce(e, k, tier)
+    else if (this.bossAct === "shard" && e.pattern === 4) this.runCrystalVolley(e, k)
+    else if (this.bossAct === "glacier" && e.pattern === 4) this.runGlacier(e, k)
+    else if (this.bossAct === "breath" && e.pattern === 4) this.runFrostBreath(e, k)
+    else if (this.bossAct === "surge" && e.pattern === 4) this.runFrozenSurge(e, k)
     else if (this.bossAct === "glaze") this.runGlaze(e, k)
     else this.runSweep(e, k, tier)
     if (e.pattern === 6 && this.twinWeapon === "lance" && this.bossAct !== "beam" && this.bossAct !== "cross" && this.bossAct !== "feint") {
@@ -4397,7 +4608,7 @@ export class Game {
       }
     }
     const tail = tier === 1 ? 0.78 : tier === 2 ? 0.88 : 0.96
-    if (this.bossAct !== "flare" && this.bossAct !== "ice" && this.bossAct !== "glaze" && this.bossAct !== "nova" && this.bossAct !== "rift" && this.bossAct !== "cannons" && this.bossAct !== "barrage" && this.bossAct !== "overload" && this.bossAct !== "hover" && this.bossAct !== "drones" && this.bossAct !== "meteor" && k > tail) e.open = true
+    if (this.bossAct !== "flare" && this.bossAct !== "ice" && this.bossAct !== "glaze" && this.bossAct !== "nova" && this.bossAct !== "rift" && this.bossAct !== "cannons" && this.bossAct !== "barrage" && this.bossAct !== "overload" && this.bossAct !== "hover" && this.bossAct !== "drones" && this.bossAct !== "meteor" && this.bossAct !== "solar" && this.bossAct !== "ring" && this.bossAct !== "swoop" && k > tail) e.open = true
     if (e.pattern === 4) e.open = false
     if (e.open && !wasOpen) this.sfx.coreOpen()
   }
@@ -4533,39 +4744,53 @@ export class Game {
     }
   }
 
-  private flyVoidBirth(e: Enemy) {
-    const rise = 2.45
-    const k = clamp(e.t / rise, 0, 1)
+  private flyVoidBirth(e: Enemy, dt: number) {
+    const rise = 2.15
+    this.voidClock = Math.min(rise, this.voidClock + Math.min(dt, 0.034))
+    const k = this.voidClock / rise
+    const u = k
     this.bossPose = "idle"
     e.open = false
-    e.x = HOLE_X + Math.sin(k * Math.PI) * 4
-    if (k < 0.34) {
-      e.y = HOLE_Y
-      this.voidScale = 0.16 + (k / 0.34) * 0.24
-    } else if (k < 0.76) {
-      const u = easeInOut((k - 0.34) / 0.42)
-      e.y = lerp(HOLE_Y, 76, u)
-      this.voidScale = lerp(0.4, 1, u)
-      if (!this.bossEntered && u > 0.58) this.markVoidClear()
-    } else {
-      const u = easeInOut((k - 0.76) / 0.24)
-      e.y = lerp(76, 74, u)
-      this.voidScale = 1
-      if (!this.bossEntered) this.markVoidClear()
-    }
+    e.x = HOLE_X
+    this.voidScale = lerp(0.22, 1, u)
+    e.y = lerp(HOLE_Y - 4, 74, u)
+    if (!this.bossEntered && u > 0.82) this.markVoidClear()
     if (k >= 1) {
       this.voidBirth = false
       this.voidScale = 1
       e.x = HOLE_X
       e.y = 74
       e.t = 1
+      this.bossMercy = 1.7
+    }
+  }
+
+  private flyBroodBirth(e: Enemy) {
+    const rise = 1.05
+    const k = clamp(e.t / rise, 0, 1)
+    this.bossPose = "idle"
+    e.open = false
+    const u = easeInOut(k)
+    e.x = W / 2 + Math.sin(u * Math.PI) * 10
+    e.y = lerp(-8, 40, u)
+    if (k >= 1) {
+      this.broodBirth = false
+      e.x = W / 2
+      e.y = 40
+      e.t = 1
+      if (!this.bossEntered) {
+        this.bossEntered = true
+        this.bump(0.45)
+        this.sfx.swarm()
+        this.sfx.screech()
+        this.bossState = "BOSS_ACTIVE"
+      }
     }
   }
 
   private markVoidClear() {
     this.bossEntered = true
     this.bump(0.45)
-    this.burst(HOLE_X, HOLE_Y - 14, "#fff6d0", 12)
     this.sfx.screech()
     this.bossState = "BOSS_ACTIVE"
   }
@@ -4583,18 +4808,6 @@ export class Game {
       ctx.drawImage(spr, ox - Math.round(w / 2), oy - Math.round(h / 2), w, h)
     }
     ctx.restore()
-  }
-
-  private drawHoleFlare(ctx: CanvasRenderingContext2D) {
-    const pulse = 0.55 + 0.45 * Math.sin(this.time * 16)
-    const rad = 16 + (1 - clamp(this.voidScale, 0, 1)) * 8 * pulse
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 + this.time * 2.2
-      const x = Math.round(HOLE_X + Math.cos(a) * rad)
-      const y = Math.round(HOLE_Y + Math.sin(a) * rad * 0.7)
-      ctx.fillStyle = pulse > 0.75 ? "#fff6d0" : i % 2 === 0 ? "#ffb040" : "#ff4018"
-      ctx.fillRect(x, y, 1, 1)
-    }
   }
 
   private runVoidWalk(e: Enemy, k: number) {
@@ -4659,7 +4872,7 @@ export class Game {
       }
       return
     }
-    this.voidGaze = -1
+    this.voidGaze = k < 0.96 ? lock : -1
     this.voidGazeHot = false
     this.bossPose = "idle"
     e.open = true
@@ -5105,6 +5318,140 @@ export class Game {
     e.y = 30
   }
 
+  private leviMouth(x: number, y: number) {
+    const flipped = this.bossAct === "breath" ? this.frostFace : x < W * 0.45
+    return { x: x + (flipped ? 16 : -16), y: y + 20 }
+  }
+
+  private frostMouth(x = this.bossX, y = this.bossY) {
+    const flipped = this.frostFace
+    return { x: x + (flipped ? 2 : -2), y: y + 13 }
+  }
+
+  private breathCone(mouthX: number, mouthY: number, y: number) {
+    const reach = Math.max(28, H - 18 - mouthY)
+    const t = clamp((y - mouthY) / reach, 0, 1)
+    const half = 2 + Math.round(t * 14)
+    const wobble = Math.round(Math.sin(this.time * 8 + (y - mouthY) * 0.31) * (1 + t))
+    return { half, cx: mouthX + wobble, t }
+  }
+
+  private runFrostBreath(e: Enemy, k: number) {
+    if (k < 0.06) {
+      this.frostHit = false
+      this.frostFace = e.x < W * 0.45
+      const goRight = e.x < W / 2
+      this.frostFrom = goRight ? 40 : 120
+      this.frostTo = goRight ? 120 : 40
+    }
+    const y = Math.max(this.bossFromY, 46)
+    if (k < 0.26) {
+      const d = easeInOut(clamp(k / 0.2, 0, 1))
+      e.x = lerp(this.bossFromX, this.frostFrom, d)
+      e.y = y
+      this.bossPose = "attack"
+      this.bossWind = Math.max(this.bossWind, 0.4)
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.iceCharge()
+      }
+      return
+    }
+    if (k < 0.78) {
+      const d = (k - 0.26) / 0.52
+      const eased = d * d * (3 - 2 * d)
+      e.x = lerp(this.frostFrom, this.frostTo, eased)
+      e.y = y
+      this.bossPose = "attack"
+      this.bossWind = Math.max(this.bossWind, 0.45)
+      if (!e.shotA) {
+        e.shotA = true
+        this.sfx.ice()
+      }
+      const mouth = this.frostMouth(e.x, e.y)
+      const cone = this.breathCone(mouth.x, mouth.y, this.player.y)
+      const touching = this.player.y > mouth.y + 10 && Math.abs(this.player.x - cone.cx) <= cone.half
+      if (touching) {
+        if (!this.frostHit) {
+          this.frostHit = true
+          this.nickFrost()
+        }
+      } else this.frostHit = false
+      if (!this.reduced && Math.floor(this.time * 14) % 2 === 0) {
+        const fall = 18 + (Math.floor(this.time * 14) % 5) * 16
+        const at = this.breathCone(mouth.x, mouth.y, mouth.y + fall)
+        this.mote(at.cx + (Math.floor(this.time * 9) % 2 === 0 ? at.half : -at.half), mouth.y + fall, "#d8f4ff")
+      }
+      return
+    }
+    this.frostHit = false
+    this.bossPose = "idle"
+    e.x = this.frostTo
+    e.y = y
+  }
+
+  private runCrystalVolley(e: Enemy, k: number) {
+    e.x = this.bossFromX
+    e.y = this.bossFromY
+    if (k < 0.16) {
+      this.bossPose = "idle"
+      return
+    }
+    if (k < 0.42) {
+      this.bossPose = "attack"
+      this.bossWind = Math.max(this.bossWind, 0.36)
+      if (!e.shotB) {
+        e.shotB = true
+        this.bossAimX = clamp(this.player.x, 18, W - 18)
+        this.sfx.iceCharge()
+      }
+      if (!this.reduced && Math.floor(this.time * 16) % 2 === 0) {
+        const mouth = this.leviMouth(e.x, e.y)
+        const side = (Math.floor(this.time * 16) % 5) - 2
+        this.mote(mouth.x + side * 2, mouth.y + 3, side % 2 === 0 ? "#d8f4ff" : "#7ee8ff")
+      }
+      return
+    }
+    this.bossPose = "attack"
+    if (!e.shotA) {
+      e.shotA = true
+      this.fireCrystalVolley(e)
+      this.sfx.ice()
+    }
+  }
+
+  private fireCrystalVolley(e: Enemy) {
+    const mouth = this.leviMouth(e.x, e.y)
+    const dy = 166 - mouth.y
+    const base = Math.atan2(dy, this.bossAimX - mouth.x)
+    const spread = [-0.7, -0.46, -0.23, 0, 0.23, 0.46, 0.7]
+    const speed = 46
+    for (let i = 0; i < spread.length; i++) {
+      const a = base + (spread[i] ?? 0)
+      this.armShard(mouth.x, mouth.y + 2, Math.cos(a) * speed, Math.sin(a) * speed, a, i)
+    }
+  }
+
+  private armShard(x: number, y: number, vx: number, vy: number, spin: number, kind: number) {
+    let shards = 0
+    for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "shard") shards++
+    if (shards >= 7) return
+    const b = this.allocBullet()
+    if (!b) return
+    b.alive = true
+    b.friendly = false
+    b.pierce = false
+    b.style = "shard"
+    b.hits.length = 0
+    b.hunt = 0
+    b.arc = spin
+    b.wide = kind
+    b.x = x
+    b.y = y
+    b.vx = vx
+    b.vy = vy
+  }
+
   private runGlaze(e: Enemy, k: number) {
     if (k < 0.2) {
       this.bossPose = "move"
@@ -5154,8 +5501,149 @@ export class Game {
     e.y = 30
   }
 
+  private surgeCrests() {
+    return [4, 8, 13, 7, 17, 11, 21, 9, 16, 23, 12, 19, 8, 15, 22, 10, 6, 14, 5, 3]
+  }
+
+  private surgeCols(b: Bullet) {
+    const crests = this.surgeCrests()
+    const dir = b.vx < 0 ? -1 : 1
+    const base = Math.round(b.y)
+    const origin = Math.round(b.x)
+    const n = crests.length
+    return crests.map((h, i) => {
+      const x = origin + (dir > 0 ? i - (n - 1) : n - 1 - i) * 2
+      return { x, top: base - h, base }
+    })
+  }
+
+  private runFrozenSurge(e: Enemy, k: number) {
+    if (k < 0.06) this.surgeDir = e.x < W / 2 ? 1 : -1
+    const dip = k < 0.36 ? clamp(k / 0.2, 0, 1) : clamp((0.92 - k) / 0.28, 0, 1)
+    const eased = 0.5 - 0.5 * Math.cos(Math.PI * dip)
+    e.x = this.bossFromX
+    e.y = lerp(this.bossFromY, Math.min(this.bossFromY + 18, 56), eased)
+    if (k < 0.36) {
+      this.bossPose = "attack"
+      this.bossWind = Math.max(this.bossWind, 0.32)
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.iceCharge()
+      }
+      return
+    }
+    this.bossPose = "attack"
+    const laneBusy = this.bullets.some((b) => b.alive && !b.friendly && (b.style === "ice" || b.style === "shard" || b.style === "glacier"))
+    if (!e.shotA && laneBusy) {
+      this.bossActT = Math.max(this.bossActT, this.bossActDur * 0.66)
+      return
+    }
+    if (!e.shotA) {
+      e.shotA = true
+      this.armSurge(this.surgeDir)
+      this.sfx.ice()
+    }
+    if (k > 0.78) this.bossPose = "idle"
+    if (this.bullets.some((b) => b.alive && !b.friendly && b.style === "surge") && this.bossActT < 0.5) this.bossActT = 0.5
+  }
+
+  private armSurge(dir: number) {
+    for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "surge") return
+    const b = this.allocBullet()
+    if (!b) return
+    b.alive = true
+    b.friendly = false
+    b.pierce = false
+    b.style = "surge"
+    b.hits.length = 0
+    b.hunt = 0
+    b.arc = dir
+    b.wide = 0
+    b.x = dir > 0 ? -16 : W + 16
+    b.y = 168
+    b.vx = dir * 44
+    b.vy = 0
+  }
+
   private iceCols() {
     return [22, 54, 86, 118, 146]
+  }
+
+  private glacierLanes() {
+    return [22, 50, 80, 110, 138]
+  }
+
+  private runGlacier(e: Enemy, k: number) {
+    e.x = this.bossFromX
+    e.y = this.bossFromY
+    if (k < 0.08) {
+      this.glacierMask = 0
+      this.bossPose = "idle"
+      return
+    }
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.28)
+    if (!e.shotB) {
+      e.shotB = true
+      this.sfx.iceCharge()
+    }
+    if (k < 0.36) return
+    const born = Math.min(5, Math.floor((k - 0.36) / 0.07) + 1)
+    const lanes = this.glacierLanes()
+    for (let i = 0; i < born; i++) {
+      if (this.glacierMask & (1 << i)) continue
+      this.glacierMask |= 1 << i
+      const x = lanes[i] ?? 80
+      this.armGlacier(x, i)
+    }
+  }
+
+  private armGlacier(x: number, kind: number) {
+    let n = 0
+    for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "glacier") n++
+    if (n >= 5) return
+    const b = this.allocBullet()
+    if (!b) return
+    b.alive = true
+    b.friendly = false
+    b.pierce = false
+    b.style = "glacier"
+    b.hits.length = 0
+    b.hunt = 0
+    b.arc = kind * 1.3
+    b.wide = kind
+    b.x = x
+    b.y = 4
+    b.vx = 0
+    b.vy = 70
+  }
+
+  private glacierImpact(x: number, y: number) {
+    const colors = ["#f4fcff", "#d8f4ff", "#7ee8ff", "#2f5fd0", "#16306a"]
+    for (let i = 0; i < 7; i++) {
+      const p = this.allocParticle()
+      if (!p) break
+      const a = (Math.PI * 2 * i) / 7
+      const sp = 18 + (i % 3) * 10
+      p.alive = true
+      p.kind = i === 0 ? "spark" : "ember"
+      p.x = x
+      p.y = y
+      p.px = x
+      p.py = y
+      p.vx = Math.cos(a) * sp
+      p.vy = Math.sin(a) * sp * 0.65 - 8
+      p.life = 0.28 + (i % 3) * 0.06
+      p.max = p.life
+      p.color = colors[i % colors.length] ?? "#d8f4ff"
+      p.burst = p.color
+      p.big = i < 2
+      p.morph = false
+      p.form = 0
+      p.tx = 0
+      p.ty = 0
+    }
+    this.sfx.iceShatter()
   }
 
   private nickFrost() {
@@ -5217,15 +5705,20 @@ export class Game {
     this.bossPose = "idle"
     const burst = Math.min(1, k / 0.4)
     const d = 0.5 - 0.5 * Math.cos(Math.PI * burst)
-    const bob = Math.sin(this.time * 2.2) * 2
+    const bob = Math.sin(this.time * 2.2) * 1.2
     e.x = lerp(this.bossFromX, this.bossLane, d)
-    e.y = 50
+    e.y = 86 + bob
   }
 
   private runDragonBreath(e: Enemy, k: number) {
-    e.x = 80
-    e.y = 50
-    if (k < 0.32) {
+    const side = this.phoenixSide()
+    e.diveSide = side
+    const perch = side > 0 ? W - 58 : 58
+    const glide = clamp(k / 0.3, 0, 1)
+    const d = 0.5 - 0.5 * Math.cos(Math.PI * glide)
+    e.x = lerp(this.bossFromX, perch, d)
+    e.y = 86
+    if (k < 0.26) {
       this.bossPose = "idle"
       if (!e.shotB) {
         e.shotB = true
@@ -5235,15 +5728,16 @@ export class Game {
     }
     this.bossPose = "attack"
     this.bossWind = Math.max(this.bossWind, 0.35)
-    if (k >= 0.4 && this.cannonWave < 1) {
-      this.cannonWave = 1
-      this.sfx.flame()
-    }
-    if (k > 0.42) {
+    const step = 1 + Math.floor((k - 0.28) / 0.1)
+    if (k > 0.28 && step > this.cannonWave && step <= 4) {
+      this.cannonWave = step
       const flame = this.dragonFlame(e, k)
-      if (flame.depth > 0.7 && Math.abs(this.player.x - flame.lane) <= flame.half && this.player.y >= flame.y0 - 4 && this.player.y <= flame.y1 + 4) {
-        this.nickMaw(flame.lane, flame.half)
-      }
+      const lane = clamp(flame.lane, 28, W - 28)
+      const left = this.phoenixWing(e, -1)
+      const right = this.phoenixWing(e, 1)
+      this.launchBreath(left.x, left.y + 4, clamp(lane - 18, 16, W - 16))
+      this.launchBreath(right.x, right.y + 4, clamp(lane + 18, 16, W - 16))
+      if (step === 1) this.sfx.flame()
     }
     if (k > 0.84) {
       this.bossPose = "idle"
@@ -5334,10 +5828,17 @@ export class Game {
     this.killPlayer()
   }
 
+  private launchBreath(x: number, y: number, aimX: number) {
+    const dx = aimX - x
+    const dy = 168 - y
+    const len = Math.hypot(dx, dy) || 1
+    this.armFoe(x, y, (dx / len) * 15, (dy / len) * 66, 1, "orb")
+  }
+
   private runDragonBarrage(e: Enemy, k: number) {
-    e.x = 80
-    e.y = 50
-    if (k < 0.34) {
+    e.x = this.bossFromX
+    e.y = 86
+    if (k < 0.26) {
       this.bossPose = "idle"
       if (!e.shotB) {
         e.shotB = true
@@ -5350,15 +5851,590 @@ export class Game {
     this.bossWind = Math.max(this.bossWind, 0.3)
     if (!e.shotA) {
       e.shotA = true
-      const aim = clamp(this.bossAimX, 36, W - 36)
-      this.armFoe(36, 84, clamp((aim - 36) * 0.12, -18, -6), 28, 0.9, "orb")
-      this.armFoe(80, 96, clamp((aim - 80) * 0.1, -8, 8), 24, 0.9, "orb")
-      this.armFoe(124, 84, clamp((aim - 124) * 0.12, 6, 18), 30, 0.9, "orb")
+      const aim = clamp(this.bossAimX, 28, W - 28)
+      const left = this.phoenixWing(e, -1)
+      const right = this.phoenixWing(e, 1)
+      const mouth = this.dragonMouth(e)
+      this.launchBreath(left.x, left.y, aim - 22)
+      this.launchBreath(mouth.x, mouth.y + 4, aim)
+      this.launchBreath(right.x, right.y, aim + 22)
       this.sfx.flame()
     }
     if (k > 0.82) {
       this.bossPose = "idle"
       e.open = true
+    }
+  }
+
+  private runSolarFeathers(e: Enemy, k: number) {
+    e.x = this.bossFromX
+    e.y = 86
+    if (this.bossFall > 0 || !e.alive || e.hp <= 0) {
+      for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "quill") b.alive = false
+      return
+    }
+    if (k < 0.4) {
+      this.bossPose = "idle"
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.novaCharge()
+      }
+      return
+    }
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.28)
+    if (!e.shotA && this.mode === "playing") {
+      e.shotA = true
+      this.bossAimX = clamp(this.player.x, 24, W - 24)
+      this.launchSolarFeathers(e)
+      this.sfx.flame()
+    }
+    if (k > 0.78) {
+      this.bossPose = "idle"
+      e.open = true
+    }
+  }
+
+  private launchSolarFeathers(e: Enemy) {
+    const tier = this.bossPhase(e)
+    const speed = tier >= 3 ? 58 : tier >= 2 ? 52 : 46
+    const wide = tier >= 3 ? 1.18 : tier >= 2 ? 1.08 : 1
+    const aim = clamp(this.bossAimX, 36, W - 36)
+    const lane: Record<number, number> = { [-4]: 18, [-3]: 40, [-2]: 58, [-1]: 76, 1: 100, 2: 118, 3: 136, 4: 148 }
+    for (const slot of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) {
+      const mag = Math.abs(slot)
+      const side = Math.sign(slot)
+      const ox = slot === 0 ? 0 : side * (18 + mag * 8)
+      const oy = slot === 0 ? -4 : -40 + (4 - mag) * 8
+      const x = clamp(e.x + ox, 10, W - 10)
+      const y = e.y + oy
+      const spread = slot === 0 ? aim : 80 + (lane[slot]! - 80) * wide
+      const land = clamp(spread, 12, W - 12)
+      const drop = mag === 0 || mag === 4 ? speed : mag === 2 ? speed * 0.9 : speed * 0.8
+      const dx = land - x
+      const dy = 172 - y
+      const len = Math.hypot(dx, dy) || 1
+      const scale = drop / (dy / len)
+      this.armFoe(x, y, (dx / len) * scale, (dy / len) * scale, 1, "quill")
+    }
+  }
+
+  private runSolarRings(e: Enemy, k: number) {
+    e.x = this.bossFromX
+    e.y = 86
+    if (this.bossFall > 0 || !e.alive || e.hp <= 0) {
+      for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "ring") b.alive = false
+      return
+    }
+    if (k < 0.24) {
+      this.bossPose = "idle"
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.novaCharge()
+      }
+      return
+    }
+    this.bossPose = "idle"
+    const marks = [0.24, 0.38, 0.52]
+    if (this.mode === "playing" && this.cannonWave < 3 && k >= marks[this.cannonWave]!) {
+      this.launchSolarRing(e, this.cannonWave)
+      this.cannonWave += 1
+      this.sfx.flame()
+    }
+    if (k > 0.72) e.open = true
+  }
+
+  private launchSolarRing(e: Enemy, index: number) {
+    const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
+    const pace = ratio <= 0.3 ? 1.22 : ratio <= 0.5 ? 1.12 : 1
+    const order = ratio <= 0.3 ? [1, 2, 0] : ratio <= 0.5 ? [2, 0, 1] : [0, 1, 2]
+    const slot = order[index] ?? 0
+    const aims = [clamp(e.x - 32, 28, W - 28), clamp(e.x + 32, 28, W - 28), clamp(e.x, 28, W - 28)]
+    const aim = aims[slot] ?? e.x
+    const y0 = e.y - 2
+    const arc = Math.atan2((166 - y0) / 0.92, aim - e.x)
+    let rings = 0
+    for (const b of this.bullets) if (b.alive && !b.friendly && b.style === "ring") rings++
+    if (rings >= 3) return
+    const b = this.allocBullet()
+    if (!b) return
+    b.alive = true
+    b.friendly = false
+    b.pierce = false
+    b.style = "ring"
+    b.hits.length = 0
+    b.hunt = 14
+    b.arc = arc
+    b.wide = 0.42
+    b.x = e.x
+    b.y = y0
+    b.vx = 42 * pace
+    b.vy = 8 * pace
+  }
+
+  private ringHitsPlayer(b: Bullet, phw: number) {
+    const rx = b.hunt
+    if (rx < 8) return false
+    const samples: [number, number][] = [
+      [-phw, 0],
+      [0, 0],
+      [phw, 0],
+      [0, -5],
+      [0, 5],
+    ]
+    for (const [ox, oy] of samples) {
+      const dx = this.player.x + ox - b.x
+      const sy = (this.player.y + oy - b.y) / 0.92
+      const dist = Math.hypot(dx, sy)
+      if (Math.abs(dist - rx) > 3.2) continue
+      const a = Math.atan2(sy, dx)
+      const d = Math.atan2(Math.sin(a - b.arc), Math.cos(a - b.arc))
+      if (Math.abs(d) >= b.wide) return true
+    }
+    return false
+  }
+
+  private phoenixDiveMarks(ratio: number) {
+    return ratio <= 0.25
+      ? { commit: 0.18, strike: 0.27, pause: 0.36, unfold: 0.5 }
+      : { commit: 0.24, strike: 0.33, pause: 0.42, unfold: 0.56 }
+  }
+
+  private phoenixDiveFold(k: number, marks: { commit: number; pause: number; unfold: number }) {
+    const full = 0.7
+    if (k < marks.commit) return (k / Math.max(0.05, marks.commit)) * full
+    if (k < marks.pause) return full
+    if (k < marks.unfold) return full * (1 - (k - marks.pause) / Math.max(0.04, marks.unfold - marks.pause))
+    return 0
+  }
+
+  private phoenixDiveBank(k: number, marks: { commit: number; unfold: number }) {
+    const aim = k < marks.commit ? this.bossAimX : this.swoopX
+    let bank = clamp((aim - this.bossFromX) / 78, -0.34, 0.34)
+    if (k >= marks.unfold) bank *= 1 - clamp((k - marks.unfold) / 0.16, 0, 1)
+    return bank
+  }
+
+  private phoenixWingAngle(x: number, y: number, fold: number) {
+    if (fold < 0.015) return 0
+    const vert = clamp((78 - y) / 12, 0, 1)
+    if (vert <= 0) return 0
+    const v = vert * vert * (3 - 2 * vert)
+    const t = x < 60 ? clamp((48 - x) / 32, 0, 1) : clamp((x - 72) / 32, 0, 1)
+    if (t <= 0) return 0
+    return fold * (t * t * (3 - 2 * t)) * v
+  }
+
+  private swoopFolded(x: number, y: number, fold: number) {
+    const mag = this.phoenixWingAngle(x, y, fold)
+    if (mag <= 0.0008) return { x, y, mag }
+    const left = x < 60
+    const ox = left ? 50 : 70
+    const oy = 50
+    const c = Math.cos(mag)
+    const s = Math.sin(mag)
+    const dx = x - ox
+    const dy = y - oy
+    if (left) return { x: ox + dx * c - dy * s, y: oy + dx * s + dy * c, mag }
+    return { x: ox + dx * c + dy * s, y: oy - dx * s + dy * c, mag }
+  }
+
+  private swoopForward(x: number, y: number, fold: number, bank: number) {
+    const folded = this.swoopFolded(x, y, fold)
+    let px = folded.x
+    let py = folded.y
+    if (Math.abs(bank) > 0.01) {
+      const c = Math.cos(bank)
+      const s = Math.sin(bank)
+      const dx = px - 60
+      const dy = py - 54
+      px = 60 + dx * c - dy * s
+      py = 54 + dx * s + dy * c
+    }
+    return { x: px, y: py }
+  }
+
+  private swoopBridge(
+    data: Uint8ClampedArray,
+    bw: number,
+    bh: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    si: number,
+    src: Uint8ClampedArray,
+    pad: number,
+  ) {
+    let x = Math.round(x0) + pad
+    let y = Math.round(y0) + pad
+    const bx = Math.round(x1) + pad
+    const by = Math.round(y1) + pad
+    const dx = Math.abs(bx - x)
+    const dy = Math.abs(by - y)
+    const sx = bx >= x ? 1 : -1
+    const sy = by >= y ? 1 : -1
+    let err = dx - dy
+    for (let steps = 0; steps < 6; steps++) {
+      if (x >= 0 && y >= 0 && x < bw && y < bh) {
+        const di = (y * bw + x) * 4
+        if (data[di + 3] < 16) {
+          data[di] = src[si]
+          data[di + 1] = src[si + 1]
+          data[di + 2] = src[si + 2]
+          data[di + 3] = src[si + 3]
+        }
+      }
+      if (x === bx && y === by) break
+      const e2 = 2 * err
+      if (e2 > -dy) {
+        err -= dy
+        x += sx
+      }
+      if (e2 < dx) {
+        err += dx
+        y += sy
+      }
+    }
+  }
+
+  private swoopThreat(e: Enemy) {
+    if (this.bossAct !== "swoop" || this.swoopHit || this.bossFall > 0) return false
+    const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
+    const marks = this.phoenixDiveMarks(ratio)
+    const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
+    if (k < marks.commit || k > marks.pause) return false
+    const fold = this.phoenixDiveFold(k, marks)
+    const bank = this.phoenixDiveBank(k, marks)
+    const phw = this.player.dual ? 13 : 6
+    const spots: [number, number, number][] = [
+      [60, 98, 8],
+      [60, 108, 6],
+    ]
+    for (const [sx, sy, r] of spots) {
+      const p = this.swoopForward(sx, sy, fold, bank)
+      const wx = e.x - 60 + p.x
+      const wy = e.y - 60 + p.y
+      if (Math.abs(wx - this.player.x) <= phw + r && Math.abs(wy - this.player.y) <= 5 + r * 0.4) return true
+    }
+    return false
+  }
+
+  private runPhoenixDive(e: Enemy, k: number) {
+    const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
+    const marks = this.phoenixDiveMarks(ratio)
+    const homeX = this.bossFromX
+    const homeY = 86
+    if (this.bossFall > 0 || !e.alive || e.hp <= 0) return
+    if (k < marks.commit) {
+      this.bossPose = "idle"
+      e.x = homeX
+      e.y = homeY
+      this.bossAimX = clamp(this.player.alive ? this.player.x : this.bossAimX, 28, W - 28)
+      if (!e.shotB) {
+        e.shotB = true
+        this.sfx.novaCharge()
+      }
+      return
+    }
+    if (!e.shotA) {
+      e.shotA = true
+      const aim = clamp(this.player.alive ? this.player.x : this.bossAimX, 28, W - 28)
+      this.bossAimX = aim
+      this.swoopX = clamp(homeX + clamp(aim - homeX, -58, 58), 50, W - 50)
+      this.swoopY = 122
+      this.swoopHit = false
+      this.sfx.flame()
+      this.bump(0.28)
+    }
+    if (k < marks.strike) {
+      this.bossPose = "attack"
+      const u = clamp((k - marks.commit) / Math.max(0.04, marks.strike - marks.commit), 0, 1)
+      const ease = 1 - (1 - u) * (1 - u)
+      e.x = lerp(homeX, this.swoopX, ease)
+      e.y = lerp(homeY, this.swoopY, ease)
+      return
+    }
+    if (k < marks.unfold) {
+      e.x = this.swoopX
+      e.y = this.swoopY
+      this.bossPose = "idle"
+      if (!this.swoopBurst) {
+        this.swoopBurst = true
+        this.burst(e.x, e.y + 28, "#ffd24a", 8)
+        this.burst(e.x, e.y + 36, "#ff6a18", 6)
+      }
+      return
+    }
+    this.bossPose = "move"
+    const u = clamp((k - marks.unfold) / Math.max(0.08, 1 - marks.unfold), 0, 1)
+    const ease = u * u * (3 - 2 * u)
+    e.x = lerp(this.swoopX, homeX, ease)
+    e.y = lerp(this.swoopY, homeY, ease)
+    if (k > 0.86) e.open = true
+  }
+
+  private drawPhoenixStoop(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, hurt: boolean) {
+    const base = this.phoenix
+    if (!base) return
+    const e = this.enemies.find((en) => en.alive && en.pattern === 5)
+    const ratio = e && e.hpMax > 0 ? e.hp / e.hpMax : 1
+    const marks = this.phoenixDiveMarks(ratio)
+    const fold = this.phoenixDiveFold(k, marks)
+    const bank = this.phoenixDiveBank(k, marks)
+    const sheet = this.trimPhoenixSkirt(base)
+    const src = sheet.canvas
+    const sw = src.width
+    const sh = src.height
+    const pad = 16
+    const bw = sw + pad * 2
+    const bh = sh + pad * 2
+    if (!this.swoopBuf || this.swoopBuf.width !== bw || !this.swoopPix) {
+      const buf = document.createElement("canvas")
+      buf.width = bw
+      buf.height = bh
+      this.swoopBuf = buf
+      const g = buf.getContext("2d")
+      this.swoopPix = g ? g.createImageData(bw, bh) : null
+    }
+    const buf = this.swoopBuf
+    const pix = this.swoopPix
+    const sg = src.getContext("2d")
+    const bg = buf?.getContext("2d")
+    if (!buf || !pix || !sg || !bg) {
+      ctx.drawImage(src, Math.round(x), Math.round(y))
+      return
+    }
+    if (this.swoopSrcCanvas !== src || !this.swoopSrcSnap || this.swoopSrcSnap.width !== sw || this.swoopSrcSnap.height !== sh) {
+      this.swoopSrcCanvas = src
+      this.swoopSrcSnap = sg.getImageData(0, 0, sw, sh)
+    }
+    const s = this.swoopSrcSnap.data
+    const d = pix.data
+    if (!this.swoopFold || this.swoopFold.width !== bw || this.swoopFold.height !== bh) this.swoopFold = bg.createImageData(bw, bh)
+    const fd = this.swoopFold.data
+    fd.fill(0)
+    const need = sw * sh * 2
+    if (!this.swoopPts || this.swoopPts.length !== need) this.swoopPts = new Float32Array(need)
+    const pts = this.swoopPts
+    const wings = this.swoopWingIds
+    wings.length = 0
+    const plot = (ix: number, iy: number, si: number) => {
+      if (ix < 0 || iy < 0 || ix >= bw || iy >= bh) return
+      const di = (iy * bw + ix) * 4
+      fd[di] = s[si]
+      fd[di + 1] = s[si + 1]
+      fd[di + 2] = s[si + 2]
+      fd[di + 3] = s[si + 3]
+    }
+    for (let sy = 0; sy < sh; sy++) {
+      for (let sx = 0; sx < sw; sx++) {
+        const id = sy * sw + sx
+        const si = id * 4
+        if (s[si + 3] < 16) {
+          pts[id * 2] = Number.NaN
+          continue
+        }
+        const folded = this.swoopFolded(sx, sy, fold)
+        pts[id * 2] = folded.x
+        pts[id * 2 + 1] = folded.y
+        if (folded.mag > 0.0008) wings.push(id)
+        else plot(Math.round(folded.x) + pad, Math.round(folded.y) + pad, si)
+      }
+    }
+    for (const id of wings) plot(Math.round(pts[id * 2]) + pad, Math.round(pts[id * 2 + 1]) + pad, id * 4)
+    for (let sy = 0; sy < sh; sy++) {
+      for (let sx = 0; sx < sw; sx++) {
+        const id = sy * sw + sx
+        const px = pts[id * 2]
+        if (Number.isNaN(px)) continue
+        const py = pts[id * 2 + 1]
+        const si = id * 4
+        if (sx + 1 < sw) {
+          const nx = pts[(id + 1) * 2]
+          if (!Number.isNaN(nx)) {
+            const ny = pts[(id + 1) * 2 + 1]
+            if ((px - nx) * (px - nx) + (py - ny) * (py - ny) > 1.82) this.swoopBridge(fd, bw, bh, px, py, nx, ny, si, s, pad)
+          }
+        }
+        if (sy + 1 < sh) {
+          const nx = pts[(id + sw) * 2]
+          if (!Number.isNaN(nx)) {
+            const ny = pts[(id + sw) * 2 + 1]
+            if ((px - nx) * (px - nx) + (py - ny) * (py - ny) > 1.82) this.swoopBridge(fd, bw, bh, px, py, nx, ny, si, s, pad)
+          }
+        }
+      }
+    }
+    d.fill(0)
+    const bankOn = Math.abs(bank) > 0.01
+    const bc = Math.cos(-bank)
+    const bs = Math.sin(-bank)
+    for (let py = 0; py < bh; py++) {
+      for (let px = 0; px < bw; px++) {
+        let lx = px - pad
+        let ly = py - pad
+        if (bankOn) {
+          const dx = lx - 60
+          const dy = ly - 54
+          lx = 60 + dx * bc - dy * bs
+          ly = 54 + dx * bs + dy * bc
+        }
+        const ix = Math.round(lx) + pad
+        const iy = Math.round(ly) + pad
+        if (ix < 0 || iy < 0 || ix >= bw || iy >= bh) continue
+        const si = (iy * bw + ix) * 4
+        if (fd[si + 3] < 16) continue
+        const di = (py * bw + px) * 4
+        d[di] = fd[si]
+        d[di + 1] = fd[si + 1]
+        d[di + 2] = fd[si + 2]
+        d[di + 3] = fd[si + 3]
+      }
+    }
+    bg.putImageData(pix, 0, 0)
+    const ox = Math.round(x - pad)
+    const oy = Math.round(y - pad)
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (hurt) ctx.filter = "brightness(1.7)"
+    ctx.drawImage(buf, ox, oy)
+    ctx.filter = "none"
+    ctx.restore()
+    const world = (sx: number, sy: number) => {
+      const p = this.swoopForward(sx, sy, fold, bank)
+      return { x: Math.round(x + p.x), y: Math.round(y + p.y) }
+    }
+    for (const tip of sheet.tips) {
+      const p = world(tip.x, tip.y)
+      const on = Math.sin(this.time * 9 + tip.seed) > 0.1
+      ctx.fillStyle = tip.hot ? "#fffef2" : "#ffe566"
+      ctx.fillRect(p.x, p.y, 1, 1)
+      if (tip.hot && on) {
+        ctx.fillStyle = "#ffd24a"
+        ctx.fillRect(p.x + tip.dx, p.y + tip.dy, 1, 1)
+      }
+      if (k >= marks.unfold && tip.hot && on) {
+        ctx.fillStyle = "#fffef2"
+        ctx.fillRect(p.x + tip.dx * 2, p.y + tip.dy * 2, 1, 1)
+      }
+    }
+    const eyes = [
+      [42, 39],
+      [77, 39],
+    ]
+    const glow = k < marks.unfold
+    for (const eye of eyes) {
+      const p = world(eye[0], eye[1])
+      ctx.fillStyle = glow ? "#fffef2" : "#ffd24a"
+      ctx.fillRect(p.x, p.y, 2, 1)
+      if (glow) {
+        ctx.fillStyle = "#ffe566"
+        ctx.fillRect(p.x - 1, p.y, 1, 1)
+        ctx.fillRect(p.x + 2, p.y, 1, 1)
+      }
+    }
+    const chest = world(60, 54)
+    const flash = k > marks.commit - 0.045 && k < marks.commit + 0.02
+    ctx.fillStyle = flash ? "#fffef2" : k < marks.unfold ? "#ffe566" : "#ffc040"
+    ctx.fillRect(chest.x - 1, chest.y, 3, 2)
+    ctx.fillStyle = "#ff9a1e"
+    ctx.fillRect(chest.x - 2, chest.y + 1, 5, 1)
+    if (flash) {
+      ctx.fillStyle = "#fff6c8"
+      ctx.fillRect(chest.x - 7, chest.y, 3, 1)
+      ctx.fillRect(chest.x + 5, chest.y, 3, 1)
+      ctx.fillRect(chest.x, chest.y - 6, 1, 3)
+      ctx.fillRect(chest.x, chest.y + 4, 1, 3)
+    }
+    this.drawPhoenixDiveFx(ctx, x, y, k, marks, fold, bank)
+    if (k >= marks.strike && k < marks.strike + 0.07) {
+      const nose = world(60, 108)
+      const age = (k - marks.strike) / 0.07
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2
+        const rad = 3 + age * 8
+        ctx.fillStyle = i % 3 === 0 ? "#fffef2" : i % 3 === 1 ? "#ffd24a" : "#ff9a1e"
+        ctx.fillRect(Math.round(nose.x + Math.cos(a) * rad), Math.round(nose.y + Math.sin(a) * rad * 0.72), 1, 1)
+      }
+    }
+  }
+
+  private drawPhoenixDiveFx(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    k: number,
+    marks: { commit: number; strike: number; pause: number },
+    fold: number,
+    bank: number,
+  ) {
+    const world = (sx: number, sy: number) => {
+      const p = this.swoopForward(sx, sy, fold, bank)
+      return { x: x + p.x, y: y + p.y }
+    }
+    if (k < marks.commit) {
+      const chest = world(60, 54)
+      const aimX = this.bossAimX - (x + 60) + chest.x
+      const aimY = chest.y + 36
+      for (let i = 2; i <= 6; i++) {
+        if ((i + Math.floor(this.time * 12)) % 2 === 0) continue
+        const t = i / 8
+        ctx.fillStyle = i % 2 === 0 ? "#fff6c8" : "#ffd24a"
+        ctx.fillRect(Math.round(chest.x + (aimX - chest.x) * t), Math.round(chest.y + (aimY - chest.y) * t), 1, 1)
+      }
+      return
+    }
+    if (k > marks.pause + 0.04) return
+    const crown = world(60, 14)
+    const left = world(16, 28)
+    const right = world(104, 28)
+    const dx = this.swoopX - this.bossFromX
+    const dy = this.swoopY - 86
+    const len = Math.hypot(dx, dy) || 1
+    const ux = dx / len
+    const uy = dy / len
+    const px = -uy
+    const py = ux
+    const tick = Math.floor(this.time * 16)
+    const wake = (sx: number, sy: number, out: number) => {
+      const streak = [4, 6, 8]
+      for (const i of streak) {
+        ctx.fillStyle = i < 5 ? "#fffef2" : i < 7 ? "#ffe566" : "#ffd24a"
+        ctx.fillRect(Math.round(sx - ux * i + px * out), Math.round(sy - uy * i + py * out), 1, 1)
+      }
+      const along = 5 + ((tick + Math.abs(out)) % 4)
+      const side = out === 0 ? (tick % 2 === 0 ? 2 : -2) : out * 2
+      ctx.fillStyle = tick % 3 === 0 ? "#fffef2" : tick % 3 === 1 ? "#ffd24a" : "#ff9a1e"
+      ctx.fillRect(Math.round(sx - ux * along + px * side), Math.round(sy - uy * along + py * side), 1, 1)
+    }
+    wake(crown.x, crown.y, 0)
+    wake(left.x, left.y, -2)
+    wake(right.x, right.y, 2)
+    if (tick % 3 === 0) {
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(Math.round(crown.x - ux * 6 + px * 3), Math.round(crown.y - uy * 6 + py * 3), 1, 1)
+      ctx.fillStyle = "#ffe566"
+      ctx.fillRect(Math.round(crown.x - ux * 7 + px * 4), Math.round(crown.y - uy * 7 + py * 4), 1, 1)
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(Math.round(crown.x - ux * 7 + px * 3), Math.round(crown.y - uy * 7 + py * 3), 1, 1)
+    }
+    const ghost = (sx: number, sy: number, back: number, out: number, hot: string) => {
+      const gx = sx - ux * back + px * out
+      const gy = sy - uy * back + py * out
+      ctx.fillStyle = hot
+      ctx.fillRect(Math.round(gx), Math.round(gy), 1, 1)
+      ctx.fillStyle = "#ffd24a"
+      ctx.fillRect(Math.round(gx - ux + px), Math.round(gy - uy + py), 1, 1)
+      ctx.fillRect(Math.round(gx - ux - px), Math.round(gy - uy - py), 1, 1)
+      ctx.fillStyle = "#ff9a1e"
+      ctx.fillRect(Math.round(gx - ux * 2), Math.round(gy - uy * 2), 1, 1)
+    }
+    ghost(left.x, left.y, 9, -5, "#fffef2")
+    ghost(right.x, right.y, 9, 5, "#fffef2")
+    if (k < marks.strike) {
+      ghost(left.x, left.y, 13, -6, "#ffe566")
+      ghost(right.x, right.y, 13, 6, "#ffe566")
     }
   }
 
@@ -5648,9 +6724,9 @@ export class Game {
   }
 
   private runDragonBeam(e: Enemy, k: number) {
-    e.x = 80
-    e.y = 50
-    if (k < 0.36) {
+    e.x = this.bossFromX
+    e.y = 86
+    if (k < 0.28) {
       this.bossPose = "idle"
       if (!e.shotB) {
         e.shotB = true
@@ -5666,8 +6742,12 @@ export class Game {
     if (!e.shotA) {
       e.shotA = true
       this.sfx.novaBlast()
+      const mouth = this.dragonMouth(e)
+      const x = this.bossAimX
+      this.launchBreath(mouth.x, mouth.y + 4, x)
+      this.launchBreath(mouth.x - 4, mouth.y + 8, x - 22)
+      this.launchBreath(mouth.x + 4, mouth.y + 8, x + 22)
     }
-    this.touchNovaBeams()
     if (k > 0.84) {
       this.bossPose = "idle"
       e.open = true
@@ -5738,22 +6818,6 @@ export class Game {
       }
     })
     this.novaSkip = skip
-  }
-
-  private touchNovaBeams() {
-    if (this.bossActDur <= 0) return
-    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
-    if (k < 0.58 || k > 0.78) return
-    const cols = this.novaCols()
-    for (let i = 0; i < cols.length; i++) {
-      if (i === this.novaSkip) continue
-      const x = cols[i]
-      if (x === undefined) continue
-      if (Math.abs(this.player.x - x) <= 8) {
-        this.nickMaw(x, 8)
-        return
-      }
-    }
   }
 
   private fireNova(e: Enemy) {
@@ -5920,8 +6984,13 @@ export class Game {
 
   private armFoe(x: number, y: number, vx: number, vy: number, drag = 1, style: Weapon = "pulse", hunt = 0) {
     let count = 0
-    for (const b of this.bullets) if (b.alive && !b.friendly) count++
-    if (count >= 8) return
+    let quills = 0
+    for (const b of this.bullets) {
+      if (!b.alive || b.friendly) continue
+      if (b.style === "quill") quills++
+      else count++
+    }
+    if (style === "quill" ? quills >= 9 : count >= 8) return
     const b = this.allocBullet()
     if (!b) return
     b.alive = true
@@ -6093,7 +7162,7 @@ export class Game {
     if (this.wave !== "swarm") return false
     let diving = 0
     for (const e of this.enemies) if (e.alive && e.state === "dive") diving++
-    if (diving >= 3) return false
+    if (diving >= this.diveCap()) return false
     const docked = this.enemies.filter((e) => e.alive && e.state === "docked" && e.fuse < 0)
     if (!docked.length) return false
     const bosses = docked.filter((e) => e.kind === "boss")
@@ -6105,17 +7174,17 @@ export class Game {
       const boss = bosses[Math.floor(Math.random() * bosses.length)]
       if (!boss) return false
       const held = this.enemies.some((e) => e.alive && e.holding) || !!this.rescue?.alive
-      const capture = !this.player.dual && !held && !boss.holding && (scripted || Math.random() < 0.6)
+      const capture = this.stage >= 8 && !this.player.dual && !held && !boss.holding && (scripted || Math.random() < 0.6)
       if (capture && scripted) this.twinPhase = "approach"
       this.launchDive(boss, capture, 0, 0)
-      const escorts = [...grunts].sort(() => Math.random() - 0.5).slice(0, Math.min(2, 3 - diving - 1))
+      const escorts = this.stage <= 4 ? [] : [...grunts].sort(() => Math.random() - 0.5).slice(0, Math.min(this.stage <= 8 ? 1 : 2, this.diveCap() - diving - 1))
       escorts.forEach((e, i) => this.launchDive(e, false, 0.22 + i * 0.16, 0))
       return true
     }
     if (!grunts.length) return false
-    const room = 3 - diving
+    const room = this.diveCap() - diving
     const settling = this.enemies.some((e) => e.alive && (e.state === "wait" || e.state === "enter"))
-    if (!this.swept && !settling && room >= 3 && grunts.length >= 3) {
+    if (this.stage >= 8 && !this.swept && !settling && room >= 3 && grunts.length >= 3) {
       const frontRow = Math.min(...grunts.map((g) => g.row))
       const front = grunts.filter((e) => e.row === frontRow).slice(0, 3)
       if (front.length >= 2) {
@@ -6127,7 +7196,7 @@ export class Game {
         return true
       }
     }
-    if (room >= 2 && grunts.length >= 2) {
+    if (this.stage >= 4 && room >= 2 && grunts.length >= 2) {
       const sorted = [...grunts].sort((a, b) => a.col - b.col || a.row - b.row)
       const left = sorted[0]
       const right = sorted[sorted.length - 1]
@@ -6185,11 +7254,12 @@ export class Game {
     e.shotA = false
     e.shotB = false
     e.diveSide = e.x < this.player.x ? 1 : -1
-    const shrink = Math.min(0.7, Math.max(0, this.stage - 1) * 0.08)
-    if (e.kind === "bee") e.diveDur = Math.max(1.45, 2.45 - shrink)
-    else if (e.kind === "butterfly") e.diveDur = Math.max(2.2, 3.25 - shrink * 0.5)
-    else if (e.kind === "pod") e.diveDur = Math.max(1.7, 2.7 - shrink)
-    else e.diveDur = Math.max(2.1, 3.35 - shrink)
+    const shrink = Math.min(0.55, Math.max(0, this.stage - 1) * 0.05)
+    const calm = this.calm()
+    if (e.kind === "bee") e.diveDur = Math.max(1.7, 2.7 - shrink) * calm
+    else if (e.kind === "butterfly") e.diveDur = Math.max(2.5, 3.5 - shrink * 0.5) * calm
+    else if (e.kind === "pod") e.diveDur = Math.max(2, 2.9 - shrink) * calm
+    else e.diveDur = Math.max(2.4, 3.6 - shrink) * calm
     e.originX = s.x
     e.originY = s.y
     e.aimX = clamp(this.player.x, 18, W - 18)
@@ -6197,8 +7267,23 @@ export class Game {
     e.y = s.y
   }
 
+  private calm() {
+    if (this.stage <= 3) return 1.55
+    if (this.stage <= 6) return 1.3
+    if (this.stage <= 10) return 1.14
+    return 1.06
+  }
+
+  private diveCap() {
+    if (this.stage <= 3) return 1
+    if (this.stage <= 7) return 2
+    return 3
+  }
+
   private diveInterval() {
-    if (this.stage <= 4) return 3.05 - (this.stage - 1) * 0.1
+    if (this.stage <= 2) return 2.5
+    if (this.stage <= 4) return 2.3
+    if (this.stage <= 8) return 2.8
     return Math.max(1.7, 2.7 - (this.stage - 5) * 0.05)
   }
 
@@ -6641,7 +7726,7 @@ export class Game {
   }
 
   private blankBullet(): Bullet {
-    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0 }
+    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0, arc: 0, wide: 0 }
   }
 
   private blankParticle(): Particle {
@@ -6715,7 +7800,6 @@ export class Game {
       if (this.mode === "warp" && this.landing) this.drawLanding(ctx)
       if (!plated || (this.mode === "warp" && !skipOval) || this.mode === "victory") this.drawStars(ctx)
       if (this.mode !== "title" && this.envId === "stars" && !plated) paintDecor(ctx, this.decor, this.envId, this.time)
-      if (this.mode !== "title" && this.mode !== "warp" && this.mode !== "victory") this.drawContrast(ctx)
       if (this.mode === "title") this.drawTitleWorld(ctx)
       else if (this.mode === "victory") this.drawEnding(ctx)
       else this.drawPlayWorld(ctx)
@@ -6988,9 +8072,6 @@ export class Game {
     take("/phoenix-up.png?v=3", (canvas) => {
       this.phoenixUp = canvas
     })
-    take("/phoenix-down.png?v=3", (canvas) => {
-      this.phoenixDown = canvas
-    })
     take("/phoenix-open.png?v=1", (canvas) => {
       this.phoenixOpen = canvas
     })
@@ -7009,16 +8090,34 @@ export class Game {
     let spr = base
     const charging = (pose.act === "flare" && pose.k < 0.4) || (pose.act === "nova" && pose.k < 0.4) || (pose.act === "barrage" && pose.k < 0.34)
     const calm = this.mode === "down" || this.mode === "ready" || this.mode === "paused"
+    const solar = pose.act === "solar" && !pose.defeat && !calm
+    const ring = pose.act === "ring" && !pose.defeat && !calm
+    const swoop = pose.act === "swoop" && !pose.defeat && !calm
+    if (swoop) {
+      try {
+        this.drawPhoenixStoop(ctx, x, y, pose.k, pose.hurt)
+      } catch {
+        ctx.drawImage(base, Math.round(x), Math.round(y))
+      }
+      return
+    }
     if (pose.defeat || calm) spr = base
+    else if (solar && pose.k < 0.34) spr = base
+    else if (solar) spr = up
+    else if (ring && pose.k < 0.88) spr = base
     else if (charging || pose.act === "flare" || pose.act === "nova" || (phase >= 0.4 && phase < 0.68)) spr = up
     else if (pose.act === "barrage") spr = base
-    const dw = spr.width
-    const dh = spr.height
+    const sheet = this.trimPhoenixSkirt(spr)
+    const rx = Math.round(x)
+    const ry = Math.round(y)
     ctx.save()
     ctx.imageSmoothingEnabled = false
     if (pose.hurt) ctx.filter = "brightness(1.7)"
-    ctx.drawImage(spr, Math.round(x), Math.round(y), dw, dh)
+    ctx.drawImage(sheet.canvas, rx, ry)
     ctx.filter = "none"
+    this.flickerFeatherTips(ctx, rx, ry, sheet.tips, spr === up)
+    if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, sheet.tips)
+    if (ring && pose.k < 0.3) this.drawSolarCore(ctx, rx, ry, pose.k)
     const open = pose.open || pose.defeat
     const pulse = 0.45 + 0.55 * Math.sin(this.phoenixClock * 5)
     const heart = open ? 1 : pulse
@@ -7027,7 +8126,7 @@ export class Game {
     const hx = Math.round(x + 58)
     const hy = Math.round(y + 52)
     ctx.fillRect(hx, hy, 4, 3)
-    ctx.fillStyle = "#ff6a18"
+    ctx.fillStyle = "#ff9a1e"
     ctx.fillRect(hx - 1, hy + 1, 6, 2)
     ctx.globalAlpha = 1
     if (pose.hurt) {
@@ -7037,27 +8136,36 @@ export class Game {
       ctx.fillStyle = "#ff6a18"
       ctx.fillRect(hx - 6, hy + 3, 1, 1)
     }
-    const embers = pose.hurt || charging ? 14 : open ? 10 : 6
-    for (let i = 0; i < embers; i++) {
-      const life = (this.phoenixClock * 0.32 + i * 0.13) % 1
-      const ex = Math.round(x + 30 + ((i * 17) % 60) + Math.sin(this.phoenixClock * 2 + i))
-      const ey = Math.round(y + 78 - life * 36)
-      ctx.globalAlpha = 1 - life
-      ctx.fillStyle = i % 2 === 0 ? "#ffc040" : "#ff6a18"
+    const sparks = pose.hurt ? 5 : charging ? 4 : 3
+    const beat = Math.floor(this.phoenixClock * 9)
+    for (let i = 0; i < sparks; i++) {
+      if ((beat + i) % 3 === 0) continue
+      const side = i % 2 === 0 ? -1 : 1
+      const along = 30 + ((i * 13) % 16)
+      const ex = Math.round(x + 60 + side * along)
+      const ey = Math.round(y + 44 - ((beat + i) % 4))
+      ctx.fillStyle = i % 3 === 0 ? "#fffef2" : i % 3 === 1 ? "#ffd24a" : "#ff9a1e"
       ctx.fillRect(ex, ey, 1, 1)
     }
-    ctx.globalAlpha = 1
+    if (spr === up && beat % 2 === 0) {
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(Math.round(x + 18), Math.round(y + 36), 1, 1)
+      ctx.fillRect(Math.round(x + 102), Math.round(y + 36), 1, 1)
+      ctx.fillStyle = "#ffd24a"
+      ctx.fillRect(Math.round(x + 16), Math.round(y + 34), 1, 1)
+      ctx.fillRect(Math.round(x + 104), Math.round(y + 34), 1, 1)
+    }
     ctx.restore()
   }
 
   private loadPlates() {
     const files: [string, string][] = [
-      ["planets", "/plates/planets.png"],
+      ["planets", "/plates/planets.png?v=7"],
       ["rocks", "/plates/rocks.png?v=6"],
       ["war", "/plates/war.png"],
       ["grave", "/plates/grave.png"],
-      ["frost", "/plates/frost.png?v=2"],
-      ["sun", "/plates/sun.png"],
+      ["frost", "/plates/frost.png?v=7"],
+      ["sun", "/plates/sun.png?v=7"],
       ["magma", "/plates/magma.png?v=6"],
     ]
     for (const [env, src] of files) {
@@ -7150,26 +8258,6 @@ export class Game {
       }
     }
     ctx.imageSmoothingEnabled = false
-  }
-
-  private drawContrast(ctx: CanvasRenderingContext2D) {
-    let x0 = -1
-    let x1 = -1
-    if (this.envId === "frost" || this.envId === "planets") {
-      x0 = 92
-      x1 = W
-    } else if (this.envId === "sun") {
-      x0 = 0
-      x1 = 70
-    }
-    if (x0 < 0) return
-    ctx.fillStyle = "#07060c"
-    ctx.globalAlpha = 0.55
-    for (let y = 18; y < H - 14; y += 3) {
-      const shift = (y / 3) % 2
-      for (let x = x0 + shift; x < x1; x += 4) ctx.fillRect(x, y, 1, 1)
-    }
-    ctx.globalAlpha = 1
   }
 
   private inkOf(spr: HTMLCanvasElement) {
@@ -7978,14 +9066,14 @@ export class Game {
     this.drawBeams(ctx)
     this.drawBossDeath(ctx)
     this.drawFlare(ctx)
-    this.drawNova(ctx)
     this.drawDragonTell(ctx)
     this.drawRift(ctx)
     this.drawCoreFire(ctx)
     this.drawFrostAim(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
-      if (e.y < -40 || e.y > H + 24) continue
+      const broodDrop = e.kind === "mega" && e.pattern === 3 && this.broodBirth
+      if (!broodDrop && (e.y < -40 || e.y > H + 24)) continue
       if (e.kind === "dancer") {
         ctx.globalAlpha = 0.4
         ctx.fillStyle = e.tint === "red" ? "#ff4040" : "#4a74ff"
@@ -8071,13 +9159,20 @@ export class Game {
             gap: this.coreGap,
           })
         } else if (e.kind === "mega" && e.pattern === 1 && this.stage === 10) {
-          if (this.voidBirth && e.y > 76) {
-            this.drawVoidBorn(ctx, e.x, e.y, this.voidScale)
-            coverHoleMouth(ctx)
-            this.drawHoleFlare(ctx)
+          const born = this.voidBirth
+          if (born) {
+            const s = clamp(this.voidScale, 0.16, 1)
+            const ox = Math.round(e.x)
+            const oy = Math.round(e.y)
+            ctx.save()
+            ctx.imageSmoothingEnabled = false
+            ctx.translate(ox, oy)
+            ctx.scale(s, s)
+            ctx.translate(-ox, -oy)
+            this.drawVoid(ctx, e.x, e.y, false, e.hurt > 0 || this.bossFlash > 0, false, true)
+            ctx.restore()
           } else {
             this.drawVoid(ctx, e.x, e.y, e.open, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0)
-            if (this.voidBirth) this.drawHoleFlare(ctx)
           }
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
@@ -8105,17 +9200,11 @@ export class Game {
         ctx.fillRect(Math.round(e.x) - 8, 12, 16, 3)
       }
       if (e.kind === "mega" && e.pattern === 5 && !dragonHide) {
-        if (this.bossPhase(e) >= 3) {
-          ctx.fillStyle = Math.floor(this.time * 14) % 2 === 0 ? "#fff6d2" : "#ff5a12"
-          ctx.fillRect(Math.round(e.x) - 10, dy + 10, 2, 2)
-          ctx.fillRect(Math.round(e.x) + 8, dy + 10, 2, 2)
-        }
         if (e.hurt > 0) {
           ctx.fillStyle = "#fff6d2"
           ctx.fillRect(Math.round(e.x) + face * 10, Math.round(e.y) - 4, 1, 1)
           ctx.fillRect(Math.round(e.x) - face * 8, Math.round(e.y) + 2, 1, 1)
         }
-        this.drawDragonBody(ctx, e, face, dx, dy, dw)
       }
       if (e.kind === "mega" && e.pattern === 7 && this.stage !== 30 && this.stage !== 5) {
         const fire = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
@@ -8271,6 +9360,7 @@ export class Game {
       }
     }
     this.drawGlazeBeam(ctx)
+    this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
@@ -8296,6 +9386,12 @@ export class Game {
         }
       } else if (b.style === "ice") {
         this.drawIceShard(ctx, b.x, b.y, b.vx)
+      } else if (b.style === "shard") {
+        this.drawCrystalShard(ctx, b)
+      } else if (b.style === "glacier") {
+        this.drawGlacierSpike(ctx, b)
+      } else if (b.style === "surge") {
+        this.drawSurge(ctx, b)
       } else if (b.style === "lance") {
         const twinShot = this.wave === "boss" && this.bossPattern === 6
         this.shot(ctx, (b.x - 1) | 0, b.y | 0, 3, 10, twinShot ? "#ff2a6a" : "#3ee0ff")
@@ -8318,20 +9414,11 @@ export class Game {
         ctx.fillStyle = "#ffb024"
         ctx.fillRect(b.x | 0, (b.y - 4) | 0, 1, 8)
       } else if (b.style === "orb" && this.wave === "boss" && this.bossPattern === 5) {
-        const lean = b.vx < -6 ? -1 : b.vx > 6 ? 1 : 0
-        const px = (b.x | 0) + lean
-        const py = b.y | 0
-        ctx.fillStyle = "#4a1020"
-        ctx.fillRect(px - 1, py - 4, 3, 8)
-        ctx.fillStyle = "#e0232a"
-        ctx.fillRect(px, py - 3, 1, 6)
-        ctx.fillStyle = "#ff6a18"
-        ctx.fillRect(px - 2, py - 1, 2, 3)
-        ctx.fillRect(px + 1, py, 2, 2)
-        ctx.fillStyle = "#ffc040"
-        ctx.fillRect(px, py - 4, 1, 2)
-        ctx.fillStyle = "#fff6d2"
-        ctx.fillRect(px, py + 3, 1, 2)
+        this.drawSolarBolt(ctx, b.x, b.y, b.vx, b.vy)
+      } else if (b.style === "quill") {
+        this.drawQuill(ctx, b.x, b.y, b.vx, b.vy)
+      } else if (b.style === "ring") {
+        this.drawSolarRing(ctx, b)
       } else if (b.style === "orb") {
         ctx.fillStyle = "#1a0c08"
         ctx.fillRect((b.x - 3) | 0, (b.y - 3) | 0, 7, 7)
@@ -8465,6 +9552,7 @@ export class Game {
       this.drawShip(ctx, sx, sy, this.player.dual, this.weapon)
     }
     if (this.player.alive && this.mode !== "capture" && this.mode !== "victory") this.drawShield(ctx, this.player.x, this.player.y)
+    this.drawPhoenixBreath(ctx)
     for (const p of this.particles) {
       if (!p.alive) continue
       if (p.kind === "shell") {
@@ -8718,11 +9806,19 @@ export class Game {
     ctx.restore()
   }
 
+  private phoenixSide() {
+    return this.bossAimX >= W / 2 ? 1 : -1
+  }
+
+  private phoenixWing(e: Enemy, side: number) {
+    return { x: e.x + side * 46, y: e.y - 18 }
+  }
+
   private dragonMouth(e: Enemy) {
     if (this.phoenix) {
-      const chest = this.bossAct === "nova"
-      const head = 60
-      const sy = chest ? 62 : 38
+      const chest = this.bossAct === "nova" || this.bossAct === "barrage"
+      const head = chest ? 58 : 60
+      const sy = chest ? 54 : 40
       return { x: e.x + head - 60, y: e.y + sy - 60, aim: 0 }
     }
     const chest = this.bossAct === "nova"
@@ -8734,13 +9830,374 @@ export class Game {
   }
 
   private dragonFlame(e: Enemy, k: number) {
-    const mouth = this.dragonMouth(e)
-    const sweep = k < 0.32 ? 0 : clamp((k - 0.32) / 0.4, 0, 1)
-    const lane = clamp(mouth.x + sweep * 36, 28, W - 56)
-    const depth = k < 0.32 ? 0 : clamp((k - 0.32) / 0.16, 0, 1)
-    const y0 = mouth.y
-    const y1 = y0 + depth * (176 - y0)
-    return { lane, half: 10, y0, y1, depth, dir: 1, safe: W - 36 }
+    const side = this.phoenixSide()
+    const tip = this.phoenixWing(e, side)
+    const sweep = k < 0.32 ? 0 : clamp((k - 0.32) / 0.42, 0, 1)
+    const lane = lerp(tip.x + side * 10, clamp(this.bossAimX, 18, W - 18), 0.35 + sweep * 0.65)
+    return { lane, half: 8, y0: tip.y, y1: 176, depth: sweep, dir: side, safe: side > 0 ? 24 : W - 24 }
+  }
+
+  private trimPhoenixSkirt(spr: HTMLCanvasElement) {
+    const hit = this.phoenixFeathers.get(spr)
+    if (hit) return hit
+    const w = spr.width
+    const h = spr.height
+    const g = spr.getContext("2d")
+    const blank = { canvas: spr, tips: [] as { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }
+    if (!g || w < 8) {
+      this.phoenixFeathers.set(spr, blank)
+      return blank
+    }
+    const src = g.getImageData(0, 0, w, h)
+    const data = src.data
+    const opaque = (x: number, y: number) => data[(y * w + x) * 4 + 3] > 20
+    const raised = spr === this.phoenixUp
+    const ycut = raised ? 68 : 72
+    const yskirt = raised ? 74 : 76
+    const tailLo = 44
+    const tailHi = 75
+    const lows: number[] = []
+    for (let x = 0; x < w; x++) {
+      let last = 0
+      for (let y = 0; y < ycut; y++) if (opaque(x, y)) last = y
+      lows.push(last)
+    }
+    const hem = lows.slice()
+    for (let x = 0; x < w; x++) {
+      const window: number[] = []
+      for (let i = Math.max(0, x - 2); i < Math.min(w, x + 3); i++) window.push(lows[i])
+      window.sort((a, b) => a - b)
+      hem[x] = window[window.length >> 1]
+    }
+    const out = document.createElement("canvas")
+    out.width = w
+    out.height = h
+    const og = out.getContext("2d")
+    if (!og) return blank
+    og.imageSmoothingEnabled = false
+    const img = og.createImageData(w, h)
+    const dst = img.data
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        if (data[i + 3] < 16) continue
+        if (y >= ycut - 6 && y < yskirt && (x < tailLo - 4 || x > tailHi + 4) && y > hem[x] + 1) continue
+        dst[i] = data[i]
+        dst[i + 1] = data[i + 1]
+        dst[i + 2] = data[i + 2]
+        dst[i + 3] = data[i + 3]
+      }
+    }
+    const raw: { x: number; y: number }[] = []
+    for (let x = 2; x < w - 2; x++) {
+      if (x >= 40 && x <= 80) continue
+      const y = hem[x]
+      if (y < hem[x - 1] || y < hem[x + 1] || y <= hem[x - 2] || y < hem[x + 2] - 1) continue
+      raw.push({ x, y })
+    }
+    const tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] = []
+    for (const point of raw) {
+      const prev = tips[tips.length - 1]
+      if (prev && Math.abs(prev.x - point.x) < 4) {
+        if (point.y > prev.y) tips[tips.length - 1] = { ...prev, x: point.x, y: point.y }
+        continue
+      }
+      const side = point.x < 60 ? -1 : 1
+      const outward = hem[Math.min(w - 1, Math.max(0, point.x + side * 2))]
+      const dy = outward < point.y - 1 ? -1 : outward > point.y + 1 ? 1 : 0
+      const hot = Math.abs(point.x - 60) > 36
+      tips.push({ x: point.x, y: point.y, dx: side, dy, len: 1, hot, seed: point.x * 0.17 + point.y * 0.05 })
+    }
+    og.putImageData(img, 0, 0)
+    const packed = { canvas: out, tips }
+    this.phoenixFeathers.set(spr, packed)
+    return packed
+  }
+
+  private drawSolarCharge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    k: number,
+    tips: { x: number; y: number; dx: number; dy: number; seed: number }[],
+  ) {
+    const glow = k / 0.4
+    for (const tip of tips) {
+      const hot = Math.floor(this.time * 14 + tip.seed) % 2 === 0
+      ctx.fillStyle = hot ? "#fffef2" : "#ffe566"
+      ctx.fillRect(x + tip.x, y + tip.y, 1, 1)
+      ctx.fillRect(x + tip.x + Math.round(tip.dx * 2), y + tip.y + Math.round(tip.dy * 2), 1, 1)
+      ctx.fillStyle = "#ff9a1e"
+      ctx.fillRect(x + tip.x + Math.round(tip.dx), y + tip.y + Math.round(tip.dy), 1, 1)
+    }
+    for (let i = 0; i < 7; i++) {
+      for (const side of [-1, 1]) {
+        const tipX = x + 60 + side * 46
+        const tipY = y + 42
+        const ang = i * 1.35 + side
+        const rad = (1 - Math.min(1, glow)) * (8 + (i % 3) * 5)
+        const ex = Math.round(tipX + Math.cos(ang + this.time * 2) * rad)
+        const ey = Math.round(tipY + Math.sin(ang) * rad * 0.55 + (1 - glow) * 8)
+        ctx.globalAlpha = 0.35 + glow * 0.65
+        ctx.fillStyle = i % 2 === 0 ? "#fff3b0" : "#ff9a1e"
+        ctx.fillRect(ex, ey, 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  private drawSolarBolt(ctx: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number) {
+    const len = Math.hypot(vx, vy) || 1
+    const ux = vx / len
+    const uy = vy / len
+    const px = -uy
+    const py = ux
+    const fx = Math.round(x)
+    const fy = Math.round(y)
+    const put = (s: number, o: number, color: string) => {
+      ctx.fillStyle = color
+      ctx.fillRect(fx + Math.round(ux * s + px * o), fy + Math.round(uy * s + py * o), 1, 1)
+    }
+    put(-5, 0, "#9a1810")
+    put(-4, 0, "#ff6a18")
+    put(-3, -1, "#ff9a1e")
+    put(-3, 0, "#ffd24a")
+    put(-3, 1, "#ff9a1e")
+    put(-2, -2, "#c42812")
+    put(-2, -1, "#ffd24a")
+    put(-2, 0, "#ffe566")
+    put(-2, 1, "#ffd24a")
+    put(-2, 2, "#c42812")
+    put(-1, -2, "#ff9a1e")
+    put(-1, -1, "#ffe566")
+    put(-1, 0, "#fffef2")
+    put(-1, 1, "#ffe566")
+    put(-1, 2, "#ff9a1e")
+    put(0, -3, "#ff6a18")
+    put(0, -2, "#ffd24a")
+    put(0, -1, "#fffef2")
+    put(0, 0, "#fffef2")
+    put(0, 1, "#fffef2")
+    put(0, 2, "#ffd24a")
+    put(0, 3, "#ff6a18")
+    put(1, -2, "#ff9a1e")
+    put(1, -1, "#ffe566")
+    put(1, 0, "#fffef2")
+    put(1, 1, "#ffe566")
+    put(1, 2, "#ff9a1e")
+    put(2, -1, "#ffd24a")
+    put(2, 0, "#ffe566")
+    put(2, 1, "#ffd24a")
+    put(3, 0, "#fffef2")
+  }
+
+  private drawQuill(ctx: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number) {
+    const len = Math.hypot(vx, vy) || 1
+    const ux = vx / len
+    const uy = vy / len
+    const px = -uy
+    const py = ux
+    const fx = Math.round(x)
+    const fy = Math.round(y)
+    const flick = Math.floor(this.time * 12 + fx) % 2
+    const put = (s: number, o: number, color: string) => {
+      ctx.fillStyle = color
+      ctx.fillRect(fx + Math.round(ux * s + px * o), fy + Math.round(uy * s + py * o), 1, 1)
+    }
+    put(-7, 0, flick ? "#6a100c" : "#3a0808")
+    put(-6, 0, "#9a1810")
+    put(-5, flick ? 1 : -1, "#c42812")
+    put(-4, 0, "#ff6a18")
+    put(-3, 0, "#9a1810")
+    put(-2, -1, "#c42812")
+    put(-2, 0, "#ff6a18")
+    put(-2, 1, "#c42812")
+    put(-1, -1, "#ff6a18")
+    put(-1, 0, "#ff9a1e")
+    put(-1, 1, "#ff6a18")
+    put(0, -2, "#9a1810")
+    put(0, -1, "#ff6a18")
+    put(0, 0, "#ffd24a")
+    put(0, 1, "#ff6a18")
+    put(0, 2, "#9a1810")
+    put(1, -2, "#c42812")
+    put(1, -1, "#ff9a1e")
+    put(1, 0, "#fff3b0")
+    put(1, 1, "#ff9a1e")
+    put(1, 2, "#c42812")
+    put(2, -2, "#9a1810")
+    put(2, -1, "#ff6a18")
+    put(2, 0, "#ffd24a")
+    put(2, 1, "#ff6a18")
+    put(2, 2, "#9a1810")
+    put(3, -1, "#ff9a1e")
+    put(3, 0, "#fff6c8")
+    put(3, 1, "#ff9a1e")
+    put(4, 0, "#fff3b0")
+    put(5, 0, "#fffef2")
+    if (flick) put(-6, 2, "#ffc83a")
+  }
+
+  private drawSolarCore(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+    const grow = clamp(k / 0.2, 0, 1)
+    const flash = k > 0.16
+    const cx = x + 60
+    const cy = y + 58
+    const rings = [8, 12, 16]
+    for (const rad of rings) {
+      if (grow < (rad - 6) / 12) continue
+      const n = rad * 2
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + this.time * 1.6
+        if (i % 2 === 0) continue
+        ctx.fillStyle = i % 4 === 1 ? "#fff6c8" : "#ffc83a"
+        ctx.fillRect(Math.round(cx + Math.cos(a) * rad), Math.round(cy + Math.sin(a) * rad * 0.72), 1, 1)
+      }
+    }
+    const rad = 3 + Math.round(grow * 3)
+    for (let oy = -rad; oy <= rad; oy++) {
+      for (let ox = -rad; ox <= rad; ox++) {
+        const d = Math.hypot(ox, oy)
+        if (d > rad) continue
+        ctx.fillStyle = flash || d < 1.4 ? "#fffef2" : d < rad * 0.65 ? "#ffe566" : "#ff9a1e"
+        ctx.fillRect(cx + ox, cy + oy, 1, 1)
+      }
+    }
+    if (flash) {
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(cx - 8, cy, 3, 1)
+      ctx.fillRect(cx + 6, cy, 3, 1)
+      ctx.fillRect(cx, cy - 7, 1, 3)
+      ctx.fillRect(cx, cy + 5, 1, 3)
+      ctx.fillStyle = "#fff6c8"
+      ctx.fillRect(cx - 2, cy - 1, 5, 3)
+    }
+  }
+
+  private drawSolarRing(ctx: CanvasRenderingContext2D, b: Bullet) {
+    const rx = b.hunt
+    if (rx < 4) return
+    const scale = 0.92
+    const circ = Math.max(48, Math.ceil(Math.PI * 2 * rx))
+    const tick = Math.floor(this.time * 9)
+    for (let i = 0; i < circ; i++) {
+      const a = (i / circ) * Math.PI * 2
+      const d = Math.atan2(Math.sin(a - b.arc), Math.cos(a - b.arc))
+      const ad = Math.abs(d)
+      if (ad < b.wide) continue
+      const lip = ad < b.wide + 0.12
+      const c = Math.cos(a)
+      const s = Math.sin(a)
+      const n = (i * 17 + tick * 3) % 7
+      const put = (rad: number, color: string) => {
+        ctx.fillStyle = color
+        ctx.fillRect(Math.round(b.x + c * rad), Math.round(b.y + s * rad * scale), 1, 1)
+      }
+      if (lip) {
+        put(rx - 2, "#fffef2")
+        put(rx - 1, "#fff6c8")
+        put(rx, "#fffef2")
+        put(rx + 1, "#ffe566")
+        put(rx + 2, "#fff6c8")
+        continue
+      }
+      put(rx - 2, n === 0 ? "#fffef2" : "#ffe566")
+      put(rx - 1, "#ffd24a")
+      put(rx, n % 2 === 0 ? "#ff9a1e" : "#ff6a18")
+      put(rx + 1, "#c42812")
+      if (n !== 1 && n !== 4) put(rx + 2, n > 4 ? "#ff6a18" : "#9a1810")
+      if (n === 2) put(rx + 4, "#fff3b0")
+    }
+  }
+
+  private flickerFeatherTips(
+    ctx: CanvasRenderingContext2D,
+    ox: number,
+    oy: number,
+    tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[],
+    spread: boolean,
+  ) {
+    const tick = Math.floor(this.time * 10)
+    for (const tip of tips) {
+      const on = Math.sin(this.time * 9 + tip.seed) > 0.05
+      if (!on && !tip.hot) continue
+      const x = Math.round(ox + tip.x)
+      const y = Math.round(oy + tip.y)
+      ctx.fillStyle = tip.hot ? "#fffef2" : "#ffe566"
+      ctx.fillRect(x, y, 1, 1)
+      if (tip.hot && on) {
+        ctx.fillStyle = "#ffd24a"
+        ctx.fillRect(x + tip.dx, y + tip.dy, 1, 1)
+      }
+      if (!spread || !tip.hot || tick % 3 !== Math.abs(Math.round(tip.seed * 2)) % 3) continue
+      ctx.fillStyle = tick % 2 === 0 ? "#fffef2" : "#ff9a1e"
+      ctx.fillRect(x + tip.dx * 2, y + tip.dy * 2, 1, 1)
+    }
+  }
+
+  private phoenixBeak(e: Enemy) {
+    return { x: e.x, y: e.y - 12 }
+  }
+
+  private paintBeakWarn(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+    const ix = Math.round(x)
+    const iy = Math.round(y)
+    const tick = Math.floor(this.time * 18)
+    const tip = 2 + (k > 0.18 ? 1 : 0)
+    ctx.fillStyle = "#fffef2"
+    ctx.fillRect(ix, iy, 1, 1)
+    ctx.fillStyle = "#ffe566"
+    ctx.fillRect(ix - 1, iy + 1, 1, 1)
+    ctx.fillRect(ix + 1, iy + 1, 1, 1)
+    ctx.fillStyle = "#ffd24a"
+    ctx.fillRect(ix, iy + 1, 1, 1)
+    ctx.fillStyle = tick % 2 === 0 ? "#fffef2" : "#ff9a1e"
+    ctx.fillRect(ix, iy + tip, 1, 1)
+    if (tick % 3 !== 0) return
+    ctx.fillStyle = "#ffd24a"
+    ctx.fillRect(ix - 2, iy, 1, 1)
+    ctx.fillRect(ix + 2, iy, 1, 1)
+  }
+
+  private drawPhoenixBreath(ctx: CanvasRenderingContext2D) {
+    if (this.bossPattern !== 5 || this.wave !== "boss") return
+    const e = this.enemies.find((en) => en.alive && en.pattern === 5)
+    const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
+    if (!e || this.mode !== "playing" || this.bossActDur <= 0 || this.bossFall > 0) return
+    const charging =
+      (this.bossAct === "flare" && k > 0.08 && k < 0.28) ||
+      (this.bossAct === "nova" && k > 0.08 && k < 0.28) ||
+      (this.bossAct === "barrage" && k > 0.08 && k < 0.26)
+    if (!charging) return
+    if (this.bossAct === "flare") {
+      this.paintWingSolar(ctx, e, -1)
+      this.paintWingSolar(ctx, e, 1)
+      return
+    }
+    this.paintBeakWarn(ctx, this.phoenixBeak(e).x, this.phoenixBeak(e).y, k)
+    if (this.bossAct !== "barrage") return
+    this.paintWingSolar(ctx, e, -1)
+    this.paintWingSolar(ctx, e, 1)
+  }
+
+  private paintWingSolar(ctx: CanvasRenderingContext2D, e: Enemy, side: number) {
+    const tip = this.phoenixWing(e, side)
+    const tick = Math.floor(this.time * 14)
+    const x = Math.round(tip.x)
+    const y = Math.round(tip.y)
+    ctx.fillStyle = "#fffef2"
+    ctx.fillRect(x, y, 1, 1)
+    ctx.fillStyle = "#ffd24a"
+    ctx.fillRect(x + side, y + 1, 1, 1)
+    if (tick % 2 === 0) {
+      ctx.fillStyle = "#ffe566"
+      ctx.fillRect(x + side * 2, y, 1, 1)
+    }
+    if (tick % 4 !== 0) return
+    ctx.fillStyle = "#fffef2"
+    ctx.fillRect(x + side, y - 2, 1, 1)
+    ctx.fillStyle = "#ff9a1e"
+    ctx.fillRect(x - side, y + 2, 1, 1)
   }
 
   private dragonJaw(e: Enemy, k: number) {
@@ -8755,91 +10212,8 @@ export class Game {
     }
   }
 
-  private paintBeakFlame(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, reach: number) {
-    const flick = this.time * 14
-    const dx = x1 - x0
-    const dy = y1 - y0
-    const dist = Math.hypot(dx, dy) || 1
-    const ux = dx / dist
-    const uy = dy / dist
-    const nx = -uy
-    const ny = ux
-    const travel = dist * Math.min(1, Math.max(0.05, reach))
-    const puffs = Math.max(6, Math.round(travel / 5))
-    for (let i = 0; i < puffs; i++) {
-      const t = ((i + 0.35) / puffs) * Math.min(1, reach)
-      const along = t / Math.max(0.08, reach)
-      const wave = Math.sin(flick * 0.45 + i * 0.85) * (1.5 + along * 5)
-      const px = x0 + ux * dist * t + nx * wave
-      const py = y0 + uy * dist * t + ny * wave * 0.2
-      const bulge = along < 0.18 ? 3 : along < 0.62 ? 5 : along < 0.85 ? 4 : 2
-      const rad = Math.max(2, bulge + ((i + Math.floor(this.time * 8)) % 3 === 0 ? 1 : 0))
-      this.flamePuff(ctx, px, py, rad, along)
-      if (i % 2 === 1 && along > 0.12 && along < 0.78) {
-        const side = Math.sin(flick + i * 1.3) > 0 ? 1 : -1
-        const bite = 2 + (along > 0.45 ? 2 : 0)
-        this.flamePuff(ctx, px + nx * side * (rad + 1), py + uy * 2, bite, Math.min(0.95, along + 0.25))
-      }
-    }
-    for (let n = 0; n < 6; n++) {
-      const life = (this.time * 0.9 + n * 0.19) % 1
-      if (life > reach) continue
-      const side = (n % 2 === 0 ? 1 : -1) * (7 + (n % 3) * 2)
-      const px = x0 + ux * dist * life + nx * (side + Math.sin(flick + n) * 2)
-      const py = y0 + uy * dist * life
-      ctx.globalAlpha = 1 - life * 0.85
-      ctx.fillStyle = n % 2 === 0 ? "#ffc040" : "#ff5a12"
-      ctx.fillRect(Math.round(px), Math.round(py), 1, 1)
-      ctx.globalAlpha = 1
-    }
-  }
-
-  private flamePuff(ctx: CanvasRenderingContext2D, x: number, y: number, rad: number, heat: number) {
-    const cx = Math.round(x)
-    const cy = Math.round(y)
-    const edge = heat > 0.8 ? "#ff5a12" : "#3a080c"
-    const body = heat < 0.28 ? "#ffc040" : heat < 0.6 ? "#ff6a18" : "#ff3a10"
-    const hot = heat < 0.22 ? "#fff6d2" : "#ffb000"
-    for (let oy = -rad - 1; oy <= rad + 1; oy++) {
-      const span = Math.round(Math.sqrt(Math.max(0, (rad + 1) * (rad + 1) - oy * oy)))
-      if (span <= 0) continue
-      ctx.fillStyle = edge
-      ctx.fillRect(cx - span, cy + oy, span * 2 + 1, 1)
-      const inner = Math.round(Math.sqrt(Math.max(0, rad * rad - oy * oy)))
-      if (inner <= 0) continue
-      ctx.fillStyle = body
-      ctx.fillRect(cx - inner, cy + oy, inner * 2 + 1, 1)
-      if (heat < 0.55) {
-        const core = Math.round(Math.sqrt(Math.max(0, (rad * 0.45) * (rad * 0.45) - oy * oy)))
-        if (core > 0) {
-          ctx.fillStyle = hot
-          ctx.fillRect(cx - core, cy + oy, core * 2 + 1, 1)
-        }
-      }
-    }
-  }
-
-  private drawDragonBody(ctx: CanvasRenderingContext2D, e: Enemy, face: number, dx: number, dy: number, dw: number) {
-    if (this.bossActDur <= 0 || this.mode !== "playing") return
-    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
-    const mouth = this.dragonMouth(e)
-    if (this.bossAct === "flare" && k >= 0.3) {
-      const flame = this.dragonFlame(e, k)
-      this.paintBeakFlame(ctx, mouth.x, mouth.y, flame.lane, flame.y1, flame.depth)
-    }
-    if (this.bossAct === "nova" && k >= 0.36) {
-      this.paintBeakFlame(ctx, mouth.x, mouth.y, this.bossAimX, 176, 1)
-    }
-  }
-
-  private drawDragonTell(ctx: CanvasRenderingContext2D) {
-    if (this.bossPattern !== 5 || this.wave !== "boss" || this.bossFall > 0 || this.mode !== "playing" || this.bossActDur <= 0) return
-    const dragon = this.enemies.find((e) => e.alive && e.pattern === 5)
-    if (dragon && this.bossPhase(dragon) >= 2) {
-      ctx.fillStyle = Math.floor(this.time * 8) % 2 === 0 ? "#ff6a18" : "#8e1424"
-      ctx.fillRect(40, 20, 2, 1)
-      ctx.fillRect(118, 20, 2, 1)
-    }
+  private drawDragonTell(_ctx: CanvasRenderingContext2D) {
+    return
   }
 
   private drawFlare(ctx: CanvasRenderingContext2D) {
@@ -8974,19 +10348,6 @@ export class Game {
     })
   }
 
-  private drawNova(ctx: CanvasRenderingContext2D) {
-    if (!this.isFinalStage() || this.wave !== "boss" || this.bossAct !== "nova" || this.bossActDur <= 0) return
-    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
-    if (k < 0.4 || k > 0.78) return
-    const cols = this.novaCols()
-    const hot = k >= 0.58
-    cols.forEach((x, i) => {
-      if (i === this.novaSkip) return
-      ctx.fillStyle = hot ? "#ff6030" : Math.floor(this.time * 12) % 2 === 0 ? "#ffb000" : "#6a3010"
-      ctx.fillRect(x, 36, 1, 128)
-    })
-  }
-
   private drawLeviathan(
     ctx: CanvasRenderingContext2D,
     hx: number,
@@ -9005,93 +10366,18 @@ export class Game {
       const x0 = -headX + sway
       ctx.save()
       ctx.imageSmoothingEnabled = false
-      if (flags.hurt && live) ctx.filter = "brightness(1.75)"
+      if (flags.hurt && live) ctx.globalAlpha = 0.92
       if (shatter > 0.72) ctx.globalAlpha = 0.35
       ctx.translate(Math.round(hx), 0)
-      if (hx < W * 0.45) ctx.scale(-1, 1)
-      const src = this.leviPixels
-      const w = spr.width
-      const h = spr.height
-      let sheet: CanvasImageSource = spr
-      if (src && live) {
-        let frame = this.leviFrame
-        if (!frame || frame.width !== w || frame.height !== h) {
-          frame = document.createElement("canvas")
-          frame.width = w
-          frame.height = h
-          this.leviFrame = frame
-          this.leviScratch = null
-        }
-        const fg = frame.getContext("2d")
-        if (fg) {
-          if (!this.leviScratch || this.leviScratch.width !== w || this.leviScratch.height !== h) this.leviScratch = fg.createImageData(w, h)
-          const dst = this.leviScratch
-          const s = src.data
-          const d = dst.data
-          d.fill(0)
-          const neck = 100
-          let prev = 0
-          for (let y = 0; y < h; y++) {
-            const along = y / Math.max(1, h - 1)
-            let wave = Math.round(Math.sin(this.leviClock * 1.35 - along * 5.2) * along * 2.4)
-            if (wave > prev + 1) wave = prev + 1
-            if (wave < prev - 1) wave = prev - 1
-            prev = wave
-            const row = y * w
-            for (let x = 0; x < neck; x++) {
-              const dx = x + wave
-              if (dx < 0 || dx >= w) continue
-              const si = (row + x) * 4
-              const di = (row + dx) * 4
-              d[di] = s[si] ?? 0
-              d[di + 1] = s[si + 1] ?? 0
-              d[di + 2] = s[si + 2] ?? 0
-              d[di + 3] = s[si + 3] ?? 0
-            }
-            if (wave < 0) {
-              const si = (row + neck) * 4
-              for (let dx = neck + wave; dx < neck; dx++) {
-                if (dx < 0) continue
-                const di = (row + dx) * 4
-                if ((d[di + 3] ?? 0) > 0) continue
-                d[di] = s[si] ?? 0
-                d[di + 1] = s[si + 1] ?? 0
-                d[di + 2] = s[si + 2] ?? 0
-                d[di + 3] = s[si + 3] ?? 0
-              }
-            }
-            for (let x = neck; x < w; x++) {
-              const si = (row + x) * 4
-              const di = si
-              d[di] = s[si] ?? 0
-              d[di + 1] = s[si + 1] ?? 0
-              d[di + 2] = s[si + 2] ?? 0
-              d[di + 3] = s[si + 3] ?? 0
-            }
-          }
-          fg.putImageData(dst, 0, 0)
-          sheet = frame
-        }
-      }
-      ctx.drawImage(sheet, x0, y0)
-      if (live) {
-        const flick = Math.sin(this.leviClock * 1.15)
-        const hang = flags.jaw || this.bossAct === "glaze" || this.bossAct === "ice" ? 12 : 7 + Math.round((flick + 1) * 2)
-        for (let i = 0; i < hang; i++) {
-          const t = i / Math.max(1, hang - 1)
-          const x = Math.round(120 + Math.sin(t * 1.15) * 8)
-          const y = 47 + i
-          const wide = t < 0.25 ? 6 : t < 0.72 ? 5 : 4
-          ctx.fillStyle = "#a02868"
-          ctx.fillRect(x0 + x, y0 + y, wide, 2)
-          ctx.fillStyle = "#ff9ad0"
-          ctx.fillRect(x0 + x + 1, y0 + y, wide - 2, 1)
-        }
-        const tipX = x0 + Math.round(120 + Math.sin(1.15) * 8)
-        const tipY = y0 + 47 + hang
-        ctx.fillStyle = "#ff9ad0"
-        ctx.fillRect(tipX - 1, tipY, 2, 3)
-        ctx.fillRect(tipX + 3, tipY, 2, 3)
+      const flip = this.bossAct === "breath" ? this.frostFace : hx < W * 0.45
+      if (flip) ctx.scale(-1, 1)
+      ctx.drawImage(spr, x0, y0)
+      if (live && flags.jaw) {
+        ctx.fillStyle = "#d8f4ff"
+        ctx.fillRect(x0 + 122, y0 + 46, 2, 2)
+        ctx.fillStyle = "#7ee8ff"
+        ctx.fillRect(x0 + 121, y0 + 48, 1, 1)
+        ctx.fillRect(x0 + 124, y0 + 48, 1, 1)
       }
       const ex = x0 + 119
       const ey = y0 + 29
@@ -9100,8 +10386,13 @@ export class Game {
         ctx.fillRect(ex, ey, 3, 2)
       } else if (live) {
         const pulse = 0.5 + 0.5 * Math.sin(this.leviClock * 2.2)
-        ctx.fillStyle = pulse > 0.72 ? "#f4fcff" : "#3ad4ff"
-        ctx.fillRect(ex, ey, 2, 2)
+        const charging = (this.bossAct === "shard" || this.bossAct === "glacier" || this.bossAct === "breath" || this.bossAct === "surge") && this.bossPose === "attack"
+        ctx.fillStyle = charging || pulse > 0.72 ? "#f4fcff" : "#3ad4ff"
+        ctx.fillRect(ex, ey, charging ? 3 : 2, 2)
+        if (charging) {
+          ctx.fillStyle = "#7ee8ff"
+          ctx.fillRect(ex - 1, ey + 2, 4, 1)
+        }
       }
       const glints: [number, number][] = [
         [36, 18],
@@ -9309,8 +10600,51 @@ export class Game {
       for (const x of this.iceCols()) {
         if (Math.abs(x - this.iceGap) < 20) continue
         this.drawIceShard(ctx, x, 48, 0)
-        ctx.fillStyle = blink ? "#9ee7ff" : "#16306a"
-        ctx.fillRect(x, 54, 1, 4)
+      }
+      return
+    }
+    if (this.bossAct === "shard" && k >= 0.16 && k < 0.42) {
+      const mouth = this.leviMouth(this.bossX, this.bossY)
+      const mx = Math.round(mouth.x)
+      const my = Math.round(mouth.y)
+      ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      ctx.fillRect(mx, my, 1, 1)
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(mx - 1, my + 1, 3, 1)
+      ctx.fillStyle = blink ? "#7ee8ff" : "#2f5fd0"
+      ctx.fillRect(mx - 2, my + 2, 1, 1)
+      ctx.fillRect(mx + 2, my + 2, 1, 1)
+      ctx.fillRect(mx, my + 3, 1, 1)
+      return
+    }
+    if (this.bossAct === "glacier") {
+      const lanes = this.glacierLanes()
+      ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      for (let i = 0; i < lanes.length; i++) {
+        if (this.glacierMask & (1 << i)) continue
+        const x = lanes[i] ?? 80
+        ctx.fillRect(x - 2, 16, 5, 1)
+        ctx.fillRect(x, 17, 1, 3)
+        ctx.fillStyle = "#2f5fd0"
+        ctx.fillRect(x - 1, 18, 1, 1)
+        ctx.fillRect(x + 1, 18, 1, 1)
+        ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      }
+      return
+    }
+    if (this.bossAct === "surge" && k < 0.36) {
+      const mouth = this.leviMouth(this.bossX, this.bossY)
+      ctx.fillStyle = blink ? "#f4fcff" : "#7ee8ff"
+      ctx.fillRect(Math.round(mouth.x), Math.round(mouth.y), 2, 1)
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(Math.round(mouth.x) - 2, Math.round(mouth.y) + 1, 5, 1)
+      const side = this.surgeDir
+      const floor = H - 24
+      ctx.fillStyle = blink ? "#f4fcff" : "#2f5fd0"
+      for (let i = 0; i < 5; i++) {
+        const x = side > 0 ? 10 + i * 5 : W - 12 - i * 5
+        ctx.fillRect(x, floor - (i % 2), 2, 1)
+        ctx.fillRect(x + 1, floor - 2 - (i % 3), 1, 1)
       }
       return
     }
@@ -9326,6 +10660,46 @@ export class Game {
       return
     }
     if (this.glazeX < 0) return
+  }
+
+  private drawFrostBreath(ctx: CanvasRenderingContext2D) {
+    if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossAct !== "breath" || this.bossActDur <= 0) return
+    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
+    const mouth = this.frostMouth()
+    const mx = Math.round(mouth.x)
+    const my = Math.round(mouth.y)
+    const tick = Math.floor(this.time * 12)
+    if (k < 0.26) {
+      const grow = 1 + Math.round(clamp(k / 0.26, 0, 1) * 3)
+      ctx.fillStyle = tick % 2 === 0 ? "#f4fcff" : "#d8f4ff"
+      ctx.fillRect(mx, my, 1, 1)
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(mx - grow, my + 1, grow * 2 + 1, 1)
+      ctx.fillStyle = "#2f5fd0"
+      ctx.fillRect(mx - 1, my + 2, 1, 1)
+      ctx.fillRect(mx + 1, my + 2, 1, 1)
+      if (tick % 2 === 0) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(mx - 3, my - 1, 1, 1)
+        ctx.fillRect(mx + 3, my, 1, 1)
+      }
+      return
+    }
+    if (k >= 0.78) return
+    const reach = Math.max(28, H - 18 - my)
+    for (let i = 0; i <= reach; i++) {
+      const y = my + i
+      const cone = this.breathCone(mx, my, y)
+      for (let o = -cone.half; o <= cone.half; o++) {
+        const band = Math.abs(o) / Math.max(1, cone.half)
+        const edge = Math.abs(o) >= cone.half - 1
+        const body = band < 0.62 && (i + Math.abs(o)) % 2 === 0
+        const flake = (i * 3 + o * 5 + tick) % 5 === 0
+        if (!edge && !body && !flake) continue
+        ctx.fillStyle = edge ? (tick % 2 === 0 ? "#9ee7ff" : "#1d4e9c") : band < 0.25 && i % 3 === 0 ? "#f4fcff" : "#7ee8ff"
+        ctx.fillRect(cone.cx + o, y, 1, 1)
+      }
+    }
   }
 
   private drawGlazeBeam(ctx: CanvasRenderingContext2D) {
@@ -9392,18 +10766,216 @@ export class Game {
   }
 
   private drawIceShard(ctx: CanvasRenderingContext2D, x: number, y: number, vx: number) {
-    const px = x | 0
-    const py = y | 0
+    const px = Math.round(x)
+    const py = Math.round(y)
     const lean = vx < -6 ? -1 : vx > 6 ? 1 : 0
     const ox = px + lean
-    ctx.fillStyle = "#061018"
-    ctx.fillRect(ox - 2, py - 4, 5, 9)
-    ctx.fillStyle = "#7ee8ff"
-    ctx.fillRect(ox - 1, py - 3, 3, 7)
-    ctx.fillStyle = "#f4fcff"
-    ctx.fillRect(ox, py - 2, 1, 4)
-    ctx.fillStyle = "#d8f4ff"
-    ctx.fillRect(ox - 1, py - 1, 1, 1)
+    const bits: [number, number, string][] = [
+      [0, -5, "#f4fcff"],
+      [-1, -4, "#1d4e9c"],
+      [0, -4, "#d8f4ff"],
+      [1, -4, "#7ee8ff"],
+      [-1, -3, "#16306a"],
+      [0, -3, "#f4fcff"],
+      [1, -3, "#d8f4ff"],
+      [-2, -2, "#1d4e9c"],
+      [-1, -2, "#7ee8ff"],
+      [0, -2, "#d8f4ff"],
+      [1, -2, "#f4fcff"],
+      [-1, -1, "#16306a"],
+      [0, -1, "#f4fcff"],
+      [1, -1, "#7ee8ff"],
+      [-1, 0, "#7ee8ff"],
+      [0, 0, "#d8f4ff"],
+      [1, 0, "#1d4e9c"],
+      [0, 1, "#d8f4ff"],
+      [1, 1, "#16306a"],
+      [-1, 2, "#1d4e9c"],
+      [0, 2, "#7ee8ff"],
+      [0, 3, "#d8f4ff"],
+      [0, 4, "#f4fcff"],
+    ]
+    for (const [dx, dy, color] of bits) {
+      ctx.fillStyle = color
+      ctx.fillRect(ox + dx, py + dy, 1, 1)
+    }
+  }
+
+  private drawCrystalShard(ctx: CanvasRenderingContext2D, b: Bullet) {
+    const spin = b.arc + this.time * 0.9
+    const c = Math.cos(spin)
+    const s = Math.sin(spin)
+    const hot = "#f4fcff"
+    const pale = "#d8f4ff"
+    const ice = "#7ee8ff"
+    const edge = "#1d4e9c"
+    const deep = "#16306a"
+    const shapes: [number, number, string][][] = [
+      [
+        [0, -4, hot],
+        [0, -3, pale],
+        [-1, -2, edge],
+        [0, -2, hot],
+        [1, -2, ice],
+        [-1, -1, deep],
+        [0, -1, pale],
+        [1, 0, edge],
+        [0, 0, ice],
+        [-1, 1, pale],
+        [0, 1, hot],
+        [1, 2, deep],
+        [0, 2, ice],
+        [-1, 3, edge],
+        [0, 4, pale],
+      ],
+      [
+        [0, -4, pale],
+        [1, -3, hot],
+        [0, -3, ice],
+        [-1, -2, deep],
+        [0, -2, pale],
+        [1, -1, ice],
+        [0, -1, hot],
+        [-1, 0, edge],
+        [0, 0, pale],
+        [1, 1, deep],
+        [0, 1, ice],
+        [-1, 2, ice],
+        [0, 3, pale],
+        [1, 3, edge],
+        [0, 4, deep],
+      ],
+      [
+        [-1, -3, edge],
+        [0, -4, hot],
+        [0, -3, pale],
+        [1, -2, ice],
+        [0, -2, hot],
+        [-1, -1, deep],
+        [0, -1, ice],
+        [1, 0, pale],
+        [0, 0, pale],
+        [-1, 1, edge],
+        [0, 2, ice],
+        [1, 2, deep],
+        [0, 3, pale],
+        [-1, 4, edge],
+      ],
+    ]
+    const shape = shapes[Math.abs(b.wide) % shapes.length] ?? shapes[0]!
+    for (const [lx, ly, color] of shape) {
+      const rx = Math.round(b.x + lx * c - ly * s)
+      const ry = Math.round(b.y + lx * s + ly * c)
+      ctx.fillStyle = color
+      ctx.fillRect(rx, ry, 1, 1)
+    }
+    if (Math.floor(this.time * 12 + b.wide) % 2 === 0) {
+      const rx = Math.round(b.x + 2 * c)
+      const ry = Math.round(b.y + 2 * s)
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(rx, ry, 1, 1)
+    }
+  }
+
+  private drawSurge(ctx: CanvasRenderingContext2D, b: Bullet) {
+    const dir = b.vx < 0 ? -1 : 1
+    const tick = Math.floor(this.time * 10)
+    const cols = this.surgeCols(b)
+    cols.forEach((col, i) => {
+      const h = col.base - col.top
+      const along = i / Math.max(1, cols.length - 1)
+      ctx.fillStyle = "#16306a"
+      ctx.fillRect(col.x, col.top + 2, 2, Math.max(1, h - 2))
+      ctx.fillStyle = along > 0.5 ? "#2f5fd0" : "#1d4e9c"
+      ctx.fillRect(col.x, col.top + 1, 1, Math.max(1, h - 1))
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(col.x, col.top, 1, Math.max(2, h >> 1))
+      if (h >= 12) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(col.x, col.top, 1, 2)
+        ctx.fillRect(col.x + dir, col.top + 1, 1, 1)
+      } else if (h >= 8) {
+        ctx.fillStyle = "#d8f4ff"
+        ctx.fillRect(col.x, col.top, 1, 1)
+      }
+      if (i % 3 === 1) {
+        ctx.fillStyle = "#041028"
+        ctx.fillRect(col.x, col.top + 3, 1, 1)
+      }
+    })
+    const lead = cols[cols.length - 1]
+    const tail = cols[0]
+    if (lead && tail) {
+      ctx.fillStyle = tick % 2 === 0 ? "#d8f4ff" : "#7ee8ff"
+      ctx.fillRect(tail.x - dir * 3, tail.base - 3, 1, 1)
+      ctx.fillRect(tail.x - dir * 5, tail.base - 7, 1, 1)
+      ctx.fillStyle = "#2f5fd0"
+      ctx.fillRect(tail.x - dir * 2, tail.base - 1, 1, 2)
+      ctx.fillStyle = "#f4fcff"
+      ctx.fillRect(lead.x + dir, lead.top + 2, 1, 1)
+    }
+  }
+
+  private drawGlacierSpike(ctx: CanvasRenderingContext2D, b: Bullet) {
+    const rock = Math.sin(this.time * 1.4 + b.arc) * 0.18
+    const c = Math.cos(rock)
+    const s = Math.sin(rock)
+    const hot = "#f4fcff"
+    const pale = "#d8f4ff"
+    const ice = "#7ee8ff"
+    const edge = "#1d4e9c"
+    const deep = "#16306a"
+    const shapes: [number, number, string][][] = [
+      [
+        [0, -6, pale],
+        [-1, -5, edge],
+        [0, -5, hot],
+        [1, -5, ice],
+        [-2, -3, deep],
+        [-1, -3, ice],
+        [0, -3, pale],
+        [1, -3, hot],
+        [2, -3, edge],
+        [-2, -1, edge],
+        [0, -1, hot],
+        [1, -1, pale],
+        [2, 0, deep],
+        [-1, 1, ice],
+        [0, 1, pale],
+        [1, 2, edge],
+        [-1, 3, deep],
+        [0, 4, ice],
+        [0, 6, hot],
+        [0, 8, pale],
+      ],
+      [
+        [0, -6, hot],
+        [1, -5, pale],
+        [0, -4, ice],
+        [-1, -4, deep],
+        [-2, -2, edge],
+        [-1, -2, pale],
+        [0, -2, hot],
+        [1, -2, ice],
+        [2, -1, deep],
+        [-1, 0, edge],
+        [0, 0, pale],
+        [1, 1, ice],
+        [-2, 2, deep],
+        [0, 3, hot],
+        [1, 4, edge],
+        [0, 6, ice],
+        [-1, 7, deep],
+        [0, 8, pale],
+      ],
+    ]
+    const shape = shapes[Math.abs(b.wide) % shapes.length] ?? shapes[0]!
+    for (const [lx, ly, color] of shape) {
+      const rx = Math.round(b.x + lx * c - ly * s)
+      const ry = Math.round(b.y + lx * s + ly * c)
+      ctx.fillStyle = color
+      ctx.fillRect(rx, ry, 1, 1)
+    }
   }
 
   private spawnTitanRocks(x: number) {
@@ -9484,11 +11056,11 @@ export class Game {
     ]
     for (const [dy0, half] of profile) {
       const outer = half > 28
-      const dy = dy0 + (outer ? flex : 0)
+      const dy = dy0
       const reach = half + (outer ? split : 0)
       const hooked = half >= 46
       const body = hooked ? reach - 8 : reach
-      px(-body, dy, body * 2, 2, outer ? hull : plate)
+      px(-body, dy, body * 2, 3, outer ? hull : plate)
       const inner = Math.max(3, body - 5)
       px(-inner, dy, inner * 2, 2, belly)
       px(-body, dy + 1, 3, 1, edge)
@@ -9547,11 +11119,11 @@ export class Game {
     }
   }
 
-  private drawVoid(ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean) {
+  private drawVoid(ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean, emerge = false) {
     const spr = hurt && this.voidFlash ? this.voidFlash : this.voidCore
-    const hover = Math.round(Math.sin(this.time * 1.3))
+    const hover = emerge ? 0 : Math.round(Math.sin(this.time * 1.3))
     const ox = Math.round(x)
-    const oy = Math.max(74, Math.round(y) + hover)
+    const oy = emerge ? Math.round(y) : Math.max(74, Math.round(y) + hover)
     const t = this.time
     const jitter = hurt ? (Math.floor(t * 24) % 2 === 0 ? 2 : -2) : 0
     const put = (px: number, py: number, color: string) => {
@@ -9673,26 +11245,95 @@ export class Game {
       ctx.fillStyle = open || this.voidGazeHot ? "#f4f8ff" : "#d8f4ff"
       ctx.fillRect(px - 1, py - 1, 1, 1)
     }
-    if (this.voidGaze >= 0) {
-      const bx = Math.round(this.voidGaze)
-      const top = ey + 18
-      const h = H - 18 - top
-      if (h > 0) {
-        const blinkOn = Math.floor(t * 16) % 2 === 0
-        if (!this.voidGazeHot) {
-          ctx.fillStyle = blinkOn ? "#ff4ad0" : "#3a1458"
-          ctx.fillRect(bx - 1, top, 3, h)
-        } else {
-          ctx.fillStyle = "#3a0830"
-          ctx.fillRect(bx - 12, top, 25, h)
-          ctx.fillStyle = "#ff2a8a"
-          ctx.fillRect(bx - 8, top, 17, h)
-          ctx.fillStyle = blinkOn ? "#f4f8ff" : "#3ad4ff"
-          ctx.fillRect(bx - 3, top, 7, h)
+    if (this.voidGaze >= 0) this.drawEyeLaser(ctx, ox, oy)
+    ctx.restore()
+  }
+
+  private eyePupil(ox: number, oy: number) {
+    const spr = this.voidCore
+    const left = ox - Math.round((spr?.width ?? 84) / 2)
+    const top = oy - Math.round((spr?.height ?? 85) / 2)
+    return { x: left + 39, y: top + 35 }
+  }
+
+  private drawEyeLaser(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
+    if (this.voidGaze < 0 || this.bossActDur <= 0) return
+    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
+    const phase = this.voidGazeHot ? "fire" : k >= 0.78 ? "collapse" : "charge"
+    const pupil = this.eyePupil(ox, oy)
+    const t = this.time
+    const charge = phase === "charge" ? clamp((k - 0.22) / 0.28, 0, 1) : 1
+    const fade = phase === "collapse" ? clamp(1 - (k - 0.78) / 0.18, 0, 1) : 1
+    const pix = (x: number, y: number, color: string) => {
+      const px = Math.round(x)
+      const py = Math.round(y)
+      if (py < 16 || py > H - 12 || px < 2 || px > W - 3) return
+      ctx.fillStyle = color
+      ctx.fillRect(px, py, 1, 1)
+    }
+    const glow = phase === "fire" ? 8 : 3 + Math.round(charge * 3)
+    for (let dy = -glow; dy <= glow; dy++) {
+      const span = Math.round(Math.sqrt(Math.max(0, glow * glow - dy * dy)))
+      if (span < 2) continue
+      pix(pupil.x - span, pupil.y + dy, dy % 2 === 0 ? "#7af6ff" : "#c060ff")
+      pix(pupil.x + span, pupil.y + dy, dy % 2 === 0 ? "#f4ffff" : "#3ad4ff")
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = t * (phase === "fire" ? 12 : 7) + i
+      const rad = 2 + (i % 2) + charge
+      pix(pupil.x + Math.cos(a) * rad, pupil.y + Math.sin(a) * rad, i % 2 === 0 ? "#ffffff" : "#e8a8ff")
+    }
+    pix(pupil.x, pupil.y, "#ffffff")
+    pix(pupil.x - 1, pupil.y, "#f4ffff")
+    pix(pupil.x + 1, pupil.y, "#f4ffff")
+    if (phase === "charge") return
+    const y0 = pupil.y
+    const y1 = H - 18
+    const span = Math.max(1, y1 - y0)
+    const yEnd = Math.round(y0 + span * fade)
+    const x = Math.round(pupil.x)
+    const pulse = Math.floor(t * 24)
+    for (let y = y0; y <= yEnd; y++) {
+      const hot = (y + pulse) % 10 < 3
+      ctx.fillStyle = (y + pulse) % 3 === 0 ? "#1a3058" : "#100820"
+      ctx.fillRect(x - 7, y, 1, 1)
+      ctx.fillRect(x + 7, y, 1, 1)
+      ctx.fillStyle = hot ? "#7af6ff" : "#143050"
+      ctx.fillRect(x - 6, y, 1, 1)
+      ctx.fillRect(x + 6, y, 1, 1)
+      ctx.fillStyle = hot ? "#e8a8ff" : "#4a1870"
+      ctx.fillRect(x - 5, y, 1, 1)
+      ctx.fillRect(x + 5, y, 1, 1)
+      ctx.fillStyle = hot ? "#ffffff" : "#7af6ff"
+      ctx.fillRect(x - 4, y, 2, 1)
+      ctx.fillRect(x + 3, y, 2, 1)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(x - 2, y, 5, 1)
+      if ((y + pulse) % 11 === 0) {
+        let ax = x + 6
+        let bx = x - 6
+        for (let s = 0; s < 5; s++) {
+          const jag = s % 2 === 0 ? 1 : 0
+          pix(ax + jag, y + s, s < 2 ? "#ffffff" : "#7af6ff")
+          pix(bx - jag, y + s, s < 2 ? "#e8a8ff" : "#c060ff")
+          ax += 1
+          bx -= 1
         }
       }
     }
-    ctx.restore()
+    if (phase === "fire") {
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(x - 4, y1 - 2, 9, 3)
+      ctx.fillStyle = "#7af6ff"
+      ctx.fillRect(x - 8, y1 + 1, 17, 1)
+      ctx.fillStyle = "#c060ff"
+      ctx.fillRect(x - 12, y1 + 2, 5, 1)
+      ctx.fillRect(x + 8, y1 + 2, 5, 1)
+      pix(x - 10, y1 - 4, "#ffffff")
+      pix(x + 10, y1 - 3, "#7af6ff")
+      pix(x - 6, y1 - 6, "#e8a8ff")
+      pix(x + 7, y1 - 5, "#ffffff")
+    }
   }
 
   private drawEvilClone(ctx: CanvasRenderingContext2D, x: number, y: number, hurt: boolean, attack: boolean, side: number) {
@@ -9735,10 +11376,10 @@ export class Game {
       paintBroodQueen(ctx, this.time, x, y, { open, hurt, attack })
       return
     }
-    const hover = Math.round(Math.sin(this.time * 1.6))
+    const hover = this.broodBirth ? 0 : Math.round(Math.sin(this.time * 1.6))
     const dx = Math.round(x - spr.width / 2)
     let dy = Math.round(y - 18) + hover
-    if (dy < 22) dy = 22
+    if (!this.broodBirth && dy < 22) dy = 22
     const beat = this.time * (attack ? 5.5 : 2.6)
     const lift = Math.round(Math.sin(beat) * 9)
     const hind = Math.round(Math.sin(beat - 0.5) * 6)
@@ -10001,7 +11642,9 @@ export class Game {
     if (this.mode === "paused" || this.mode === "gameover" || this.mode === "capture") return "off"
     if (this.stage === 15 && this.bossDefeatProcessed && this.pendingStage === 16) return "grave"
     if (this.mode === "warp") return this.landing ? "grave" : "hyper"
-    if (this.wave === "boss" && (this.mode === "playing" || this.mode === "ready" || this.mode === "finale" || this.mode === "down")) return "boss"
+    if (this.wave === "boss" && (this.mode === "playing" || this.mode === "ready" || this.mode === "finale" || this.mode === "down")) {
+      return this.isFinalStage() ? "phoenix" : "boss"
+    }
     if (this.mode === "title") return "off"
     if (this.envId === "rocks") return "rocks"
     if (this.envId === "war") return "war"
@@ -10038,7 +11681,7 @@ export class Game {
       ctx.fillStyle = color
       ctx.fillRect(x, y, Math.max(1, Math.round(24 * amount)), 2)
     }
-    if (this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weaponT > 0) {
+    if (this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weapon !== "quill" && this.weapon !== "ring" && this.weapon !== "shard" && this.weapon !== "glacier" && this.weapon !== "surge" && this.weaponT > 0) {
       const label = this.weapon === "spread" ? "SPR" : this.weapon === "lance" ? "LNC" : "RPD"
       const color = this.gemColor(this.weapon)
       drawText(ctx, label, W / 2, 182, color, "center")
@@ -10049,7 +11692,7 @@ export class Game {
       drawText(ctx, "TRC", W / 2, 182, "#4a74ff", "center")
     }
     if (this.shieldT > 0) {
-      const onWeapon = this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weaponT > 0
+      const onWeapon = this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weapon !== "quill" && this.weapon !== "ring" && this.weapon !== "shard" && this.weapon !== "glacier" && this.weapon !== "surge" && this.weaponT > 0
       meter(this.shieldFlash > 0 ? "#f4f4f4" : "#7ee8ff", this.shieldT / SHIELD_TIME, onWeapon ? 173 : 178)
     }
   }
@@ -10057,25 +11700,25 @@ export class Game {
   private drawBanner(ctx: CanvasRenderingContext2D) {
     if (this.mode === "ready") {
       if (this.revive) {
-        drawText(ctx, "READY", W / 2, 84, "#ffb000", "center", 2)
+        drawText(ctx, "READY", W / 2, 28, "#ffb000", "center", 2)
       } else {
         const bossHere = this.enemies.some((e) => e.alive && e.kind === "mega")
         if (this.wave === "boss" && bossHere && this.bannerT > 1.05) {
           const blink = Math.floor(this.time * 8) % 2 === 0
-          drawText(ctx, "WARNING", W / 2, 78, blink ? "#ff4040" : "#6a2020", "center")
-          drawText(ctx, "BOSS INCOMING", W / 2, 90, "#f4f4f4", "center")
+          drawText(ctx, "WARNING", W / 2, 24, blink ? "#ff4040" : "#6a2020", "center")
+          drawText(ctx, "BOSS INCOMING", W / 2, 36, "#f4f4f4", "center")
         } else if (this.wave === "boss" && bossHere) {
-          drawText(ctx, "BOSS INCOMING", W / 2, 82, "#f4f4f4", "center")
-          if (this.bossPattern !== 6) drawText(ctx, this.bossName, W / 2, 94, "#ffb000", "center")
+          drawText(ctx, "BOSS INCOMING", W / 2, 24, "#f4f4f4", "center")
+          if (this.bossPattern !== 6) drawText(ctx, this.bossName, W / 2, 36, "#ffb000", "center")
         } else {
           const top = this.wave === "dance" ? "BONUS" : `STAGE ${String(this.stage).padStart(2, "0")}`
           const sub = this.wave === "dance" ? "DANCE" : "READY"
-          this.ink(ctx, top, W / 2, 86, "#f4f4f4")
-          this.ink(ctx, sub, W / 2, 98, "#ffb000")
+          this.ink(ctx, top, W / 2, 24, "#f4f4f4")
+          this.ink(ctx, sub, W / 2, 36, "#ffb000")
         }
       }
     } else if (this.mode === "down" && this.lives > 0 && this.bannerT < 1.85) {
-      drawText(ctx, "READY", W / 2, 84, "#ffb000", "center", 2)
+      drawText(ctx, "READY", W / 2, 28, "#ffb000", "center", 2)
     } else if (this.mode === "bonus") {
       drawText(ctx, this.bannerTop, W / 2, 86, "#f4f4f4", "center")
       drawText(ctx, this.bannerSub, W / 2, 98, "#ffb000", "center")
@@ -10088,7 +11731,7 @@ export class Game {
       drawText(ctx, "ARRIVED", W / 2, 78, "#f4f4f4", "center")
       drawText(ctx, info.title, W / 2, 92, "#3ee0ff", "center")
     } else if (this.mode === "playing" && this.wave === "boss") {
-      const mega = this.enemies.find((e) => e.alive && e.kind === "mega" && e.open && e.pattern !== 4)
+      const mega = this.enemies.find((e) => e.alive && e.kind === "mega" && e.open && e.pattern !== 4 && e.pattern !== 3 && !(e.pattern === 1 && this.stage === 10))
       if (mega) this.ink(ctx, "CORE EXPOSED", W / 2, mega.pattern === 7 ? 124 : 150, "#ffb000")
     } else if (this.mode === "victory") {
       this.drawVictory(ctx)

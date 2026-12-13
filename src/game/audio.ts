@@ -1,18 +1,19 @@
 type Theme = "ode" | "reef" | "swing" | "grand" | "minuet" | "off"
 
-export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grave" | "sun" | "magma" | "boss" | "hyper"
+export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grave" | "sun" | "magma" | "boss" | "phoenix" | "hyper"
 
-const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean }> = {
-  intro: { src: "/music/intro.mp3", loop: true },
-  combat: { src: "/music/combat.mp3", loop: true },
-  rocks: { src: "/music/Event%20Horizon.mp3", loop: true },
-  war: { src: "/music/Atmospheric%20Descent.mp3", loop: true },
-  frost: { src: "/music/frost.mp3", loop: true },
-  grave: { src: "/music/Worlds%20Below.mp3", loop: true },
-  sun: { src: "/music/Solar%20Furnace.mp3", loop: true },
-  magma: { src: "/music/MAGMA%20RIFT.mp3", loop: true },
-  boss: { src: "/music/boss.mp3", loop: true },
-  hyper: { src: "/music/hyper.mp3", loop: false },
+const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean; level: number }> = {
+  intro: { src: "/music/intro.mp3", loop: true, level: 1 },
+  combat: { src: "/music/combat.mp3?v=2", loop: true, level: 0.48 },
+  rocks: { src: "/music/Event%20Horizon.mp3", loop: true, level: 0.48 },
+  war: { src: "/music/Atmospheric%20Descent.mp3", loop: true, level: 0.48 },
+  frost: { src: "/music/frost.mp3?v=3", loop: true, level: 0.48 },
+  grave: { src: "/music/Worlds%20Below.mp3", loop: true, level: 0.48 },
+  sun: { src: "/music/Solar%20Furnace.mp3?v=3", loop: true, level: 0.48 },
+  magma: { src: "/music/MAGMA%20RIFT.mp3?v=3", loop: true, level: 0.48 },
+  boss: { src: "/music/boss-assault.mp3", loop: true, level: 0.48 },
+  phoenix: { src: "/music/phoenix.mp3?v=3", loop: true, level: 0.48 },
+  hyper: { src: "/music/hyper.mp3", loop: false, level: 1 },
 }
 
 const NOTE: Record<string, number> = {
@@ -204,7 +205,6 @@ export class Sfx {
   private bed: Bed = "off"
   private loadedBed: Bed = "off"
   private player: HTMLAudioElement | null = null
-  private routed = false
   private heard = false
   private nextKick = 0
   sfxOn = true
@@ -219,7 +219,7 @@ export class Sfx {
         const sfx = ctx.createGain()
         master.gain.value = 0.9
         music.gain.value = 0.68
-        sfx.gain.value = 1
+        sfx.gain.value = 1.35
         music.connect(master)
         sfx.connect(master)
         master.connect(ctx.destination)
@@ -252,20 +252,6 @@ export class Sfx {
 
   prime(next: Bed) {
     this.bed = next
-  }
-
-  private bossPlayer: HTMLAudioElement | null = null
-
-  private ensureBoss() {
-    if (this.bossPlayer) return this.bossPlayer
-    const audio = new Audio()
-    audio.preload = "auto"
-    audio.loop = true
-    audio.crossOrigin = "anonymous"
-    audio.src = "/music/boss.mp3"
-    audio.playbackRate = 1
-    this.bossPlayer = audio
-    return audio
   }
 
   private titleAudio: HTMLAudioElement | null = null
@@ -310,15 +296,15 @@ export class Sfx {
     }
   }
 
-  readyBoss() {
-    this.ensureBoss()
-  }
-
   setSfx(on: boolean) {
     this.sfxOn = on
     if (!this.ctx || !this.sfx) return
-    this.sfx.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.02)
+    this.sfx.gain.setTargetAtTime(on ? 1.35 : 0, this.ctx.currentTime, 0.02)
   }
+
+  private dip = 1
+  private dipClock = 0
+  private waitingBed: Bed | null = null
 
   setMusic(on: boolean) {
     this.musicOn = on
@@ -326,32 +312,50 @@ export class Sfx {
   }
 
   setBed(next: Bed) {
-    if (next === this.bed) return
+    if (next === this.bed && !this.waitingBed) return
+    if (this.waitingBed === next) return
+    const from = this.bed
     this.bed = next
+    const playing = !!(this.player && this.heard && this.musicOn && !this.player.paused && this.player.src !== "")
+    if (playing && from !== "off" && next !== "off") {
+      this.waitingBed = next
+      return
+    }
+    this.waitingBed = null
+    if (next !== "off") this.dip = 0
     this.applyBed()
+    this.setMusicLevel(0)
   }
 
   private ensurePlayer() {
     if (this.player) return this.player
     const audio = new Audio()
     audio.preload = "auto"
-    audio.crossOrigin = "anonymous"
     audio.volume = 1
     audio.addEventListener("error", () => {
+      const err = audio.error
+      if (!err || err.code === 1) return
       const failed = this.bed
       if (failed === "off" || failed === "combat") return
       const info = BEDS[failed]
       if (!info) return
       const src = audio.currentSrc || audio.src || ""
-      const file = info.src.split("/").pop() ?? ""
-      const plain = decodeURIComponent(file)
-      if (!src.includes(file) && !src.includes(plain)) return
+      if (!src.includes(info.src)) return
       this.loadedBed = "off"
       this.bed = "combat"
       this.applyBed()
     })
     this.player = audio
     return audio
+  }
+
+  private liveBed(): Exclude<Bed, "off"> | "off" {
+    return this.waitingBed ? this.loadedBed : this.bed
+  }
+
+  private setMusicLevel(amount: number) {
+    if (!this.player || !this.musicOn) return
+    this.player.volume = Math.max(0, Math.min(1, amount))
   }
 
   private applyBed() {
@@ -362,27 +366,10 @@ export class Sfx {
       return
     }
     try {
-      audio.playbackRate = 1
+      if (audio.playbackRate !== 1) audio.playbackRate = 1
     } catch {
       /* a track that is not ready yet still plays at normal speed */
     }
-    const boss = this.bed === "boss" ? this.ensureBoss() : this.bossPlayer
-    if (this.bed === "boss" && this.musicOn && this.heard && boss) {
-      if (boss) {
-        try {
-          boss.playbackRate = 1
-        } catch {
-          /* keep the stage track at normal speed */
-        }
-        if (boss.paused) {
-          const pending = boss.play()
-          if (pending && typeof pending.catch === "function") void pending.catch(() => {})
-        }
-      }
-      if (!audio.paused) audio.pause()
-      return
-    }
-    if (boss && !boss.paused) boss.pause()
     if (!this.musicOn || !this.heard || this.bed === "off") {
       audio.pause()
       return
@@ -398,7 +385,7 @@ export class Sfx {
       }
       audio.loop = info.loop
       this.loadedBed = this.bed
-      if (this.bed === "hyper") {
+      if (this.bed === "hyper" || this.bed === "boss" || this.bed === "phoenix") {
         try {
           audio.currentTime = 0
         } catch {
@@ -416,35 +403,21 @@ export class Sfx {
       const pending = audio.play()
       if (pending && typeof pending.catch === "function") {
         void pending.catch(() => {
-          this.nextKick = (this.ctx?.currentTime ?? 0) + 0.45
+          this.nextKick = performance.now() + 450
         })
       }
     } catch {
-      this.nextKick = (this.ctx?.currentTime ?? 0) + 0.45
+      this.nextKick = performance.now() + 450
     }
   }
 
   private kick() {
-    if (this.bed === "boss") {
-      const boss = this.bossPlayer
-      if (!boss || !this.musicOn || !this.heard || !boss.paused) return
-      const now = this.ctx?.currentTime ?? 0
-      if (now < this.nextKick) return
-      this.nextKick = now + 0.7
-      try {
-        boss.playbackRate = 1
-      } catch {
-        /* keep the boss track at normal speed */
-      }
-      const pending = boss.play()
-      if (pending && typeof pending.catch === "function") void pending.catch(() => {})
-      return
-    }
+    if (this.waitingBed) return
     const audio = this.player
     if (!audio || !this.musicOn || !this.heard || this.bed === "off" || !audio.paused) return
-    const now = this.ctx?.currentTime ?? 0
+    const now = performance.now()
     if (now < this.nextKick) return
-    this.nextKick = now + 0.7
+    this.nextKick = now + 700
     this.playNow()
   }
 
@@ -458,11 +431,6 @@ export class Sfx {
       this.player.pause()
       this.player.src = ""
       this.player = null
-    }
-    if (this.bossPlayer) {
-      this.bossPlayer.pause()
-      this.bossPlayer.src = ""
-      this.bossPlayer = null
     }
     const ctx = this.ctx
     this.ctx = null
@@ -556,7 +524,8 @@ export class Sfx {
     if (t < this.shotEar) return
     this.shotEar = t + 0.045
     const f = 1180 + Math.random() * 160
-    this.blip(f, t, 0.032, "square", 0.11, this.sfx, f * 0.45)
+    this.blip(f, t, 0.032, "square", 0.16, this.sfx, f * 0.45)
+    this.pulseMusic(0.76, 0.14)
   }
 
   lance() {
@@ -564,6 +533,7 @@ export class Sfx {
     const t = this.now()
     this.blip(220, t, 0.09, "sawtooth", 0.04, this.sfx, 90)
     this.blip(880, t, 0.06, "square", 0.05, this.sfx, 1760)
+    this.pulseMusic(0.78, 0.16)
   }
 
   enemyShot() {
@@ -797,6 +767,32 @@ export class Sfx {
       o2.disconnect()
       g2.disconnect()
     }
+  }
+
+  phoenixCry() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const voice = (type: OscillatorType, from: number, to: number, dur: number, vol: number) => {
+      const o = this.ctx!.createOscillator()
+      o.type = type
+      o.frequency.setValueAtTime(from, t)
+      o.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + dur)
+      const g = this.ctx!.createGain()
+      g.gain.setValueAtTime(vol, t)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+      o.connect(g)
+      g.connect(this.sfx!)
+      o.start(t)
+      o.stop(t + dur + 0.02)
+      o.onended = () => {
+        o.disconnect()
+        g.disconnect()
+      }
+    }
+    voice("sawtooth", 980, 160, 0.7, 0.085)
+    voice("square", 740, 210, 0.52, 0.04)
+    voice("sawtooth", 92, 46, 0.78, 0.065)
+    this.hiss(t, 0.55, 0.09, 0.55)
   }
 
   say(name: string) {
@@ -1310,18 +1306,29 @@ export class Sfx {
     const pulse = now < this.duckUntil ? this.musicGoal : 1
     const target = Math.min(this.duckPin, pulse)
     this.musicLevel += (target - this.musicLevel) * 0.14
-    const level = Math.max(0, Math.min(1, this.musicBase * this.musicLevel))
-    try {
-      if (this.player) this.player.playbackRate = 1
-      if (this.bossPlayer) this.bossPlayer.playbackRate = 1
-    } catch {
-      /* a track that is not ready yet still plays at normal speed */
+    const level = Math.max(0, Math.min(1, this.musicBase * this.musicLevel * this.bedLevel()))
+    const clock = performance.now() / 1000
+    const dt = this.dipClock ? Math.min(0.05, clock - this.dipClock) : 0.016
+    this.dipClock = clock
+    if (this.waitingBed) {
+      this.dip = Math.max(0, this.dip - dt / 0.72)
+      this.setMusicLevel(level * this.dip)
+      if (this.dip <= 0) {
+        this.setMusicLevel(0)
+        this.waitingBed = null
+        this.applyBed()
+      }
+      return
     }
-    if (this.routed && this.music) this.music.gain.value = this.musicOn ? level : 0
-    else if (this.musicOn) {
-      if (this.bed === "boss" && this.bossPlayer) this.bossPlayer.volume = level
-      else if (this.player) this.player.volume = level
-    }
+    if (this.dip < 1) this.dip = Math.min(1, this.dip + dt / 0.95)
+    this.setMusicLevel(level * this.dip)
+    if (this.sfx && this.sfxOn && this.sfx.gain.value < 1.3) this.sfx.gain.value = 1.35
     this.kick()
+  }
+
+  private bedLevel() {
+    const live = this.liveBed()
+    if (live === "off") return 1
+    return BEDS[live]?.level ?? 1
   }
 }

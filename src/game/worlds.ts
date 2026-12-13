@@ -438,17 +438,12 @@ export function paintEntryLife(ctx: CanvasRenderingContext2D, stage: number, tim
   }
 }
 
-export function paintSurfaceLife(ctx: CanvasRenderingContext2D, time: number, boss: boolean) {
+export function paintSurfaceLife(ctx: CanvasRenderingContext2D, time: number, _boss: boolean) {
   for (let i = 0; i < 4; i++) {
     const x = i % 2 === 0 ? 8 + ((i * 4) % 18) : 138
     const y = Math.round((time * 14 + i * 40) % H)
     ctx.fillStyle = "#e8f4ff"
     ctx.fillRect(x, y, 1, 1)
-  }
-  if (boss && Math.floor(time * 2) % 5 === 0) {
-    ctx.fillStyle = "#fff0a0"
-    ctx.fillRect(8, 48, 1, 8)
-    ctx.fillRect(150, 72, 1, 6)
   }
 }
 
