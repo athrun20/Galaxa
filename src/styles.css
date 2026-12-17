@@ -557,7 +557,6 @@ a.pxbtn {
 
 @media (hover: hover) and (pointer: fine) {
   .dock {
-    flex: 0 0 auto;
     min-height: 3.4rem;
     gap: 0.5rem;
     padding: 0.35rem 0.55rem;
@@ -573,6 +572,8 @@ a.pxbtn {
 
   .key-hint {
     display: block;
+    padding: 0 0.6rem;
+    text-align: center;
     color: #7ef6ff;
     font-size: 0.62rem;
     line-height: 1.6;
