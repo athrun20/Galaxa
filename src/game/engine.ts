@@ -743,7 +743,21 @@ export class Game {
       this.releaseHolds()
     }
     this.onVis = () => {
-      if (!document.hidden) this.sfx.resume()
+      if (!document.hidden) {
+        this.sfx.resume()
+        return
+      }
+      this.keys.clear()
+      this.releaseHolds()
+      if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus") {
+        this.togglePause()
+        try {
+          this.sfx.setBed(this.musicBed())
+        } catch {
+          /* music must not block the pause */
+        }
+      }
+      this.sfx.suspend()
     }
     window.addEventListener("keydown", this.onKeyDown)
     window.addEventListener("keyup", this.onKeyUp)
@@ -761,7 +775,8 @@ export class Game {
     }
     window.addEventListener("pointerdown", this.onAttract)
 
-    const qa = import.meta.env.DEV || window.location.search.includes("qa=1")
+    // The test/cheat hooks below only exist in dev builds, never on the live site.
+    const qa = import.meta.env.DEV
     this.trace = qa
     if (qa) {
       window.__controlsTest = {
@@ -2357,7 +2372,7 @@ export class Game {
     const spin = e.diveSide < 0 ? 1 : -1
     let fromX = e.diveSide < 0 ? -22 : W + 22
     let fromY = slotY
-    let turns = style === "spiral" ? 2 : 1
+    const turns = style === "spiral" ? 2 : 1
     if (e.diveSide === 0) {
       fromX = slotX
       fromY = -24
@@ -4085,8 +4100,10 @@ export class Game {
       } else if (this.warpCue === 1) this.sfx.mission()
       else if (this.warpCue === 2) this.sfx.charge()
       else if (this.warpCue === 3 && !this.landing) this.sfx.hyperReady()
-      else if (this.warpCue === 4) this.landing ? this.sfx.charge() : this.sfx.warpJump()
-      else if (this.warpCue === 5) this.sfx.arrive()
+      else if (this.warpCue === 4) {
+        if (this.landing) this.sfx.charge()
+        else this.sfx.warpJump()
+      } else if (this.warpCue === 5) this.sfx.arrive()
       this.warpCue += 1
     }
     if (this.flow === "HYPERDRIVE_START" && this.warpT >= charge0) this.go("HYPERDRIVE_TRAVEL")
@@ -4515,7 +4532,7 @@ export class Game {
     this.swoopHit = false
     this.swoopBurst = false
     this.cannonWave = 0
-    let goRight = lane > e.x
+    const goRight = lane > e.x
     e.diveSide = goRight ? 1 : -1
     if (e.pattern === 7 && Math.abs(lane - e.x) < 2) {
       e.diveSide = e.x > W - 56 ? -1 : e.x < 56 ? 1 : this.bossTick % 2 === 0 ? 1 : -1
