@@ -1,19 +1,21 @@
+import { asset } from "./asset"
+
 type Theme = "ode" | "reef" | "swing" | "grand" | "minuet" | "off"
 
 export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grave" | "sun" | "magma" | "boss" | "phoenix" | "hyper"
 
 const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean; level: number }> = {
-  intro: { src: "/music/intro.mp3", loop: true, level: 1 },
-  combat: { src: "/music/combat.mp3?v=2", loop: true, level: 0.48 },
-  rocks: { src: "/music/event-horizon.mp3", loop: true, level: 0.48 },
-  war: { src: "/music/atmospheric-descent.mp3", loop: true, level: 0.48 },
-  frost: { src: "/music/frost.mp3?v=3", loop: true, level: 0.48 },
-  grave: { src: "/music/worlds-below.mp3", loop: true, level: 0.48 },
-  sun: { src: "/music/solar-furnace.mp3?v=3", loop: true, level: 0.48 },
-  magma: { src: "/music/magma-rift.mp3?v=3", loop: true, level: 0.48 },
-  boss: { src: "/music/boss-assault.mp3", loop: true, level: 0.48 },
-  phoenix: { src: "/music/phoenix.mp3?v=3", loop: true, level: 0.48 },
-  hyper: { src: "/music/hyper.mp3", loop: false, level: 1 },
+  intro: { src: asset("music/intro.mp3"), loop: true, level: 1 },
+  combat: { src: asset("music/combat.mp3?v=2"), loop: true, level: 0.48 },
+  rocks: { src: asset("music/event-horizon.mp3"), loop: true, level: 0.48 },
+  war: { src: asset("music/atmospheric-descent.mp3"), loop: true, level: 0.48 },
+  frost: { src: asset("music/frost.mp3?v=3"), loop: true, level: 0.48 },
+  grave: { src: asset("music/worlds-below.mp3"), loop: true, level: 0.48 },
+  sun: { src: asset("music/solar-furnace.mp3?v=3"), loop: true, level: 0.48 },
+  magma: { src: asset("music/magma-rift.mp3?v=3"), loop: true, level: 0.48 },
+  boss: { src: asset("music/boss-assault.mp3"), loop: true, level: 0.48 },
+  phoenix: { src: asset("music/phoenix.mp3?v=3"), loop: true, level: 0.48 },
+  hyper: { src: asset("music/hyper.mp3"), loop: false, level: 1 },
 }
 
 const NOTE: Record<string, number> = {
@@ -277,7 +279,7 @@ export class Sfx {
       const audio = new Audio()
       audio.preload = "auto"
       audio.loop = true
-      audio.src = "/music/intro.mp3"
+      audio.src = asset("music/intro.mp3")
       audio.volume = 0.62
       this.titleAudio = audio
     }
@@ -848,7 +850,7 @@ export class Sfx {
       for (const name of names) {
         if (this.voices.has(name)) continue
         try {
-          const res = await fetch(`/voice/${name}.mp3`)
+          const res = await fetch(asset(`voice/${name}.mp3`))
           if (!res.ok) continue
           const raw = await res.arrayBuffer()
           const buf = await ctx.decodeAudioData(raw.slice(0))
