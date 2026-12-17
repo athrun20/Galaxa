@@ -585,7 +585,7 @@ export class Game {
     } catch {
       /* sound must not block a new game */
     }
-    this.diveClock = this.stage <= 4 ? 2.6 : 1.35
+    this.diveClock = lerp(2.6, 1.35, this.ramp(4, 9))
     this.spawnWave()
     this.resetBossState()
     this.hyperdriveActive = false
@@ -616,7 +616,7 @@ export class Game {
     this.mode = "ready"
     this.bannerT = 1.05
     this.revive = true
-    this.diveClock = this.stage <= 4 ? 2.6 : 1.35
+    this.diveClock = lerp(2.6, 1.35, this.ramp(4, 9))
     this.say(`[CONTINUE] stage=${this.stage} resumed=${living}`)
     this.emit()
   }
@@ -1416,7 +1416,7 @@ export class Game {
         e.y = s.y
         if (e.kind === "boss" && !e.holding && !e.capture && this.player.alive && this.mode === "playing") {
           e.t += dt
-          const gap = this.stage <= 4 ? 3.2 : Math.max(1.15, 1.95 - this.stage * 0.035)
+          const gap = lerp(3.2, 1.15, this.ramp(4, 20))
           if (e.t >= gap) {
             e.t = 0
             this.enemyShoot(e)
@@ -1466,7 +1466,7 @@ export class Game {
         this.enemyShoot(e)
       }
       if (!fake && !e.shotB && e.t > 0.72) {
-        const second = e.kind === "boss" && this.stage >= 6 && !e.capture
+        const second = e.kind === "boss" && this.stage >= 9 && !e.capture
         if (second) {
           e.shotB = true
           this.enemyShoot(e)
@@ -1478,7 +1478,7 @@ export class Game {
   enemyShoot(e: Enemy) {
     let count = 0
     for (const b of this.bullets) if (b.alive && !b.friendly) count++
-    const cap = 2 + Math.min(2, Math.floor(this.stage / 5))
+    const cap = 2 + Math.min(2, Math.floor((this.stage - 1) / 6))
     const dockedGun = e.kind === "boss" && e.state === "docked"
     if (count >= cap + (dockedGun ? 1 : 0)) return
     const b = this.allocBullet()
@@ -1489,7 +1489,7 @@ export class Game {
     const dx = aim - e.x
     const dy = Math.max(20, this.player.y - e.y)
     const len = Math.hypot(dx, dy) || 1
-    const sp = this.stage <= 3 ? 16 : this.stage <= 6 ? 20 : this.stage <= 10 ? 26 : 30 + Math.min(5, Math.floor(this.stage / 2))
+    const sp = lerp(16, 35, this.ramp(3, 18))
     b.alive = true
     b.friendly = false
     b.pierce = false
@@ -1499,7 +1499,7 @@ export class Game {
     b.x = e.x
     b.y = e.y + 5
     b.vx = (dx / len) * sp * (e.kind === "boss" ? 0.35 : 0.45)
-    b.vy = Math.max(this.stage <= 3 ? 16 : this.stage <= 6 ? 22 : this.stage <= 10 ? 28 : 34, (dy / len) * sp)
+    b.vy = Math.max(lerp(16, 34, this.ramp(3, 18)), (dy / len) * sp)
     if (this.envId === "frost") {
       b.style = "ice"
       b.vx *= 0.55
@@ -1509,11 +1509,12 @@ export class Game {
       b.vx *= 0.35
       b.vy = Math.max(24, b.vy * 0.78)
     } else if (this.envId === "rocks") {
-      // Asteroid-world shots bend toward the ship. Stage 6, the first stage after the
-      // first boss, bends them gently; the full pull starts at stage 7.
-      b.vx += (b.x < this.player.x ? 1 : -1) * (this.stage <= 6 ? 6 : 16)
-      // Paired shots start at stage 7, so the first asteroid stage after the boss is a step, not a wall.
-      const mate = this.stage >= 7 ? this.allocBullet() : null
+      // Asteroid-world shots bend toward the ship, gently at first (stage 6) and
+      // fully by stage 10.
+      b.vx += (b.x < this.player.x ? 1 : -1) * lerp(6, 16, this.ramp(6, 10))
+      // Paired shots fade in across the asteroid world: about 1 in 3 shots at
+      // stage 8, 2 in 3 at stage 9, every shot from stage 10.
+      const mate = this.stage >= 8 && Math.random() < this.ramp(7, 10) ? this.allocBullet() : null
       if (mate) {
         mate.alive = true
         mate.friendly = false
@@ -2189,12 +2190,12 @@ export class Game {
           y: e.y,
           diveDelay: 0,
           diveSide: side,
-          // Early on the split bees dive slower and wider: they used to bracket the
-          // ship at full speed and caused most deaths in stages 2-3.
-          diveDur: Math.max(1.15, 1.6 - Math.min(0.35, this.stage * 0.015)) * (this.stage <= 4 ? 1.8 : 1),
+          // Split bees start slow and wide (they used to bracket the ship at full
+          // speed and caused most early deaths) and tighten up by stage 14.
+          diveDur: Math.max(1.15, 1.6 - Math.min(0.35, this.stage * 0.015)) * lerp(1.8, 1, this.ramp(4, 14)),
           originX: x,
           originY: e.y,
-          aimX: clamp(this.player.x + side * (this.stage <= 4 ? 34 : 18), 18, W - 18),
+          aimX: clamp(this.player.x + side * lerp(34, 18, this.ramp(4, 14)), 18, W - 18),
           pattern: 0,
           onePass: true,
           hp: 1,
@@ -3150,7 +3151,7 @@ export class Game {
 
   maybeRelief() {
     const plain = this.enterStyle === "column" || this.enterStyle === "pincer" || this.enterStyle === "drop" || this.enterStyle === "rise"
-    if (this.reliefSent || this.wave !== "swarm" || !plain || this.stage < 6) return
+    if (this.reliefSent || this.wave !== "swarm" || !plain || this.stage < 7) return
     const alive = this.enemies.filter((e) => e.alive && e.kind !== "mega")
     const diving = alive.filter((e) => e.state === "dive").length
     const holding = alive.filter((e) => e.state === "wait" || e.state === "enter" || e.state === "docked").length
@@ -3202,24 +3203,28 @@ export class Game {
     e.y = s.y
   }
 
+  // Difficulty ramp: 0 up to stage `from`, 1 from stage `to`, rising evenly in
+  // between. Settings below blend between their easy and hard values with it, so
+  // the game gets harder a little each stage instead of in big steps.
+  ramp(from: number, to: number) {
+    return clamp((this.stage - from) / (to - from), 0, 1)
+  }
+
+  // Slows dives down (higher = slower).
   calm() {
-    if (this.stage <= 3) return 1.55
-    if (this.stage <= 6) return 1.3
-    if (this.stage <= 10) return 1.14
-    return 1.06
+    return lerp(1.55, 1.06, this.ramp(3, 14))
   }
 
   diveCap() {
     if (this.stage <= 3) return 1
-    if (this.stage <= 7) return 2
+    if (this.stage <= 8) return 2
     return 3
   }
 
   diveInterval() {
     if (this.stage <= 2) return 2.5
-    if (this.stage <= 4) return 2.3
-    if (this.stage <= 8) return 2.8
-    return Math.max(1.7, 2.7 - (this.stage - 5) * 0.05)
+    if (this.stage <= 3) return 2.3
+    return lerp(2.8, 1.7, this.ramp(4, 25))
   }
 
   chainBonus() {
