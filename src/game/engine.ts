@@ -29,6 +29,7 @@ import { drawIceVoidBossesMethods, type DrawIceVoidBossesMethods } from "./engin
 import { drawHudMethods, type DrawHudMethods } from "./engine-parts/draw-hud"
 import { installDebugHooks } from "./engine-parts/debug-hooks"
 import { asset } from "./asset"
+import { SHIPS, type ShipId, shipById } from "./ships"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -58,6 +59,15 @@ export class Game {
   tipsSeen: string[] = []
   tip = ""
   tipT = 0
+  tipKind: "tip" | "unlock" = "tip"
+  // Ship designs: which one you fly, which you've unlocked, and progress toward the rest.
+  shipId: ShipId = "classic"
+  unlocked: ShipId[] = ["classic"]
+  bossesBeaten: number[] = []
+  runClears = 0
+  runGems: string[] = []
+  runScoreBase = 0
+  unlockCheckT = 0
   bannerT = 0
   diveClock = 1.4
   enterStyle: EnterStyle = "column"
@@ -414,6 +424,7 @@ export class Game {
     this.loadVoid()
     this.autoFire = window.matchMedia?.("(pointer: coarse)").matches ?? false
     this.load()
+    this.applyShip()
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     this.mq = window.matchMedia("(prefers-reduced-motion: reduce)")
     this.onMq = () => {
@@ -553,6 +564,7 @@ export class Game {
     this.player = { x: W / 2, y: 166, alive: true, dual: this.twin, invuln: 0 }
     this.score = 0
     this.kills = 0
+    this.resetRunProgress()
     this.bossesDown = 0
     this.ruinStep = 0
     this.runHigh = this.high
@@ -598,6 +610,8 @@ export class Game {
 
   continueRun() {
     if (this.nameOn) this.commitName()
+    // A continue counts as a new game for the one-game ship goals.
+    this.resetRunProgress()
     this.lives = 3
     this.player.alive = true
     this.player.dual = false
@@ -626,6 +640,7 @@ export class Game {
     this.resetSwallow()
     this.score = 0
     this.kills = 0
+    this.resetRunProgress()
     this.bossesDown = 0
     this.stage = 1
     this.lives = 3
@@ -712,7 +727,56 @@ export class Game {
     if (this.tipsSeen.includes(id) || this.mode === "title") return
     this.tipsSeen.push(id)
     this.tip = text
+    this.tipKind = "tip"
     this.tipT = 4.5
+    this.emit()
+    this.persist()
+  }
+
+  // Swaps the player's ship artwork for the chosen design (looks only; the hitbox is unchanged).
+  applyShip() {
+    const ship = shipById(this.shipId)
+    this.sprites.player = bake(ship.base, ship.pal)
+    this.sprites.spread = bake(ship.spread, ship.pal)
+    this.sprites.lance = bake(ship.lance, ship.pal)
+    this.sprites.rapid = bake(ship.rapid, ship.pal)
+  }
+
+  selectShip(id: string) {
+    const ship = shipById(id)
+    if (!this.unlocked.includes(ship.id) || this.mode !== "title") return
+    this.shipId = ship.id
+    this.applyShip()
+    this.emit()
+    this.persist()
+  }
+
+  resetRunProgress() {
+    this.runClears = 0
+    this.runGems = []
+    this.runScoreBase = this.score
+  }
+
+  checkUnlocks() {
+    const fresh: string[] = []
+    for (const ship of SHIPS) {
+      if (this.unlocked.includes(ship.id)) continue
+      const g = ship.goal
+      const met =
+        g.kind === "start" ||
+        (g.kind === "boss" && this.bossesBeaten.length >= g.count) ||
+        (g.kind === "score" && this.score - this.runScoreBase >= g.points) ||
+        (g.kind === "gems" && this.runGems.length >= g.count) ||
+        (g.kind === "clears" && this.runClears >= g.count)
+      if (!met) continue
+      this.unlocked.push(ship.id)
+      fresh.push(ship.name.toUpperCase())
+    }
+    if (!fresh.length) return
+    this.tip = `NEW SHIP UNLOCKED: ${fresh.join(" + ")}! Pick it from Ships on the title screen.`
+    this.tipKind = "unlock"
+    this.tipT = 5
+    this.sfx.extra()
     this.emit()
     this.persist()
   }
@@ -914,6 +978,11 @@ export class Game {
   }
 
   tick(dt: number) {
+    this.unlockCheckT -= dt
+    if (this.unlockCheckT <= 0 && this.mode === "playing") {
+      this.unlockCheckT = 0.5
+      this.checkUnlocks()
+    }
     if (this.tipT > 0 && this.mode !== "paused") {
       this.tipT -= dt
       if (this.tipT <= 0) {
@@ -1698,6 +1767,10 @@ export class Game {
   }
 
   takeGem(kind: GemKind) {
+    if (!this.runGems.includes(kind)) {
+      this.runGems.push(kind)
+      this.checkUnlocks()
+    }
     if (kind !== "tractor") this.tractorT = 0
     if (kind === "spread" || kind === "lance" || kind === "rapid") {
       this.weapon = kind
@@ -2104,6 +2177,9 @@ export class Game {
       }
       this.bossDefeatProcessed = true
       this.bossesDown += 1
+      if (!this.bossesBeaten.includes(this.stage)) this.bossesBeaten.push(this.stage)
+      this.runClears += 1
+      this.checkUnlocks()
       this.pendingStage = this.isFinalStage() ? null : this.stage + 1
       this.bossState = "BOSS_DEFEATED"
       this.say(`[BOSS DEFEATED] stage=${this.stage}`)
@@ -3036,6 +3112,8 @@ export class Game {
     }
     if (this.isBossStage(old)) return
     if (old >= 35) return
+    this.runClears += 1
+    this.checkUnlocks()
     this.stage = old + 1
     this.flow = "STAGE_ACTIVE"
     this.pendingStage = null
@@ -3527,16 +3605,11 @@ export class Game {
   }
 
   shipPoints(cx: number, cy: number) {
-    const rows = PLAYER
+    const ship = shipById(this.shipId)
+    const rows = ship.base
     const h = rows.length
     const w = rows[0]?.length ?? 0
-    const colors: Record<string, string> = {
-      R: "#ff4040",
-      W: "#f4f4f4",
-      C: "#3ee0ff",
-      Y: "#f8c820",
-      A: "#ffb000",
-    }
+    const colors = ship.pal
     const pts: { x: number; y: number; color: string }[] = []
     for (let r = 0; r < h; r++) {
       const row = rows[r] ?? ""
@@ -3918,7 +3991,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -3934,6 +4007,9 @@ export class Game {
       ships: this.twin ? 2 : 1,
       autoFire: this.autoFire,
       tip: this.tip,
+      tipKind: this.tipKind,
+      ship: this.shipId,
+      unlocked: [...this.unlocked],
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
   }
@@ -3952,6 +4028,9 @@ export class Game {
         music?: boolean
         autoFire?: boolean
         tips?: unknown
+        ship?: unknown
+        unlocked?: unknown
+        bosses?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -3983,6 +4062,14 @@ export class Game {
       }
       if (typeof data.autoFire === "boolean") this.autoFire = data.autoFire
       if (Array.isArray(data.tips)) this.tipsSeen = data.tips.filter((t): t is string => typeof t === "string")
+      if (Array.isArray(data.unlocked)) {
+        for (const id of data.unlocked) {
+          const ship = SHIPS.find((s) => s.id === id)
+          if (ship && !this.unlocked.includes(ship.id)) this.unlocked.push(ship.id)
+        }
+      }
+      if (Array.isArray(data.bosses)) this.bossesBeaten = data.bosses.filter((n): n is number => typeof n === "number" && n > 0)
+      if (typeof data.ship === "string" && this.unlocked.includes(shipById(data.ship).id)) this.shipId = shipById(data.ship).id
       if (typeof data.music === "boolean") {
         this.musicOn = data.music
         this.sfx.setMusic(this.musicOn)
@@ -3996,7 +4083,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten }),
       )
     } catch {
       /* private mode */

@@ -210,6 +210,14 @@
   animation: tip-in 0.25s ease-out;
 }
 
+.tip-unlock {
+  color: #ffffff;
+  background: rgba(40, 6, 40, 0.9);
+  box-shadow:
+    0 0 0 2px #05030c,
+    0 0 0 4px #ff2bd6;
+}
+
 @keyframes tip-in {
   from {
     opacity: 0;
@@ -243,6 +251,67 @@
   padding: 0.5rem 0.65rem calc(0.55rem + env(safe-area-inset-bottom));
   background: #07041a;
   box-shadow: inset 0 3px 0 #ff2bd6;
+}
+
+/* An odd last button in the menu grid spans both columns. */
+.menu-grid > :last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+
+/* Ship picker */
+.hangar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.bay {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.3rem;
+  min-height: 5.6rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  background: #0a0618;
+  color: #7ef6ff;
+  font-family: var(--font-retro);
+  box-shadow:
+    inset 0 0 0 2px #3a3550,
+    inset 0 0 0 4px #0a0618;
+}
+
+.bay img,
+.bay-pic {
+  width: 36px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.bay-on {
+  box-shadow:
+    inset 0 0 0 2px #ffb000,
+    inset 0 0 0 4px #0a0618,
+    inset 0 0 0 6px #ff2bd6;
+}
+
+.bay:disabled {
+  color: #6c6684;
+}
+
+.bay-name {
+  font-size: 0.5rem;
+}
+
+.bay-goal {
+  font-size: 0.4rem;
+  line-height: 1.5;
+  text-align: center;
+  color: #ffb000;
+}
+
+.bay:disabled .bay-goal {
+  color: #a49cc0;
 }
 
 .menu-grid {
