@@ -749,7 +749,7 @@ export class Game {
       }
       this.keys.clear()
       this.releaseHolds()
-      if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus") {
+      if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus" || this.mode === "down") {
         this.togglePause()
         try {
           this.sfx.setBed(this.musicBed())
@@ -1179,7 +1179,7 @@ export class Game {
     }
     if (this.mode === "paused") {
       this.mode = this.pausedFrom
-    } else if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus") {
+    } else if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus" || this.mode === "down") {
       this.pausedFrom = this.mode
       this.mode = "paused"
     }
@@ -1372,6 +1372,7 @@ export class Game {
         this.acc -= STEP
         guard++
       }
+      this.syncMusic()
       this.draw()
     } catch (err) {
       const msg = err instanceof Error ? err.message : "frame failed"
@@ -7833,6 +7834,11 @@ export class Game {
     if (this.mode === "title") this.drawTitleHud(ctx)
     else if (this.mode !== "gameover" && this.mode !== "victory") this.drawHud(ctx)
     this.drawBanner(ctx)
+  }
+
+  /* Picks the music for the current mode once per frame. Kept out of draw()
+     so drawing has no side effects. */
+  private syncMusic() {
     try {
       this.sfx.setBed(this.musicBed())
       this.sfx.updateMusic()

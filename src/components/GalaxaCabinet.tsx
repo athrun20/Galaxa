@@ -168,7 +168,7 @@ export function GalaxaCabinet() {
   }
 
   const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory"
-  const canPause = hud.mode === "playing" || hud.mode === "ready" || hud.mode === "bonus" || hud.mode === "paused" || hud.mode === "victory"
+  const canPause = hud.mode === "playing" || hud.mode === "ready" || hud.mode === "bonus" || hud.mode === "down" || hud.mode === "paused"
   const sector = sectorFor(hud.mode === "title" ? hud.pick : hud.stage)
   const ended = hud.mode === "gameover" || hud.mode === "victory"
 
@@ -312,7 +312,7 @@ export function GalaxaCabinet() {
                   <li>Waves change with the sector. Ships loop in from the sides, then peel off in shape.</li>
                   <li>Every 5th stage is a boss. After it dies, the ship flies the jump itself.</li>
                   <li>Pause is at the top left. Sound and music are in Options.</li>
-                  <li>On a keyboard, A and D move. Space fires.</li>
+                  <li>On a keyboard, A and D or the arrow keys move. Space fires. P or Esc pauses.</li>
                 </ul>
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
@@ -351,6 +351,9 @@ export function GalaxaCabinet() {
             >
               <span className="move-well">
                 <span className="finger-hint">Move</span>
+                <span className="key-hint">
+                  {hud.naming ? "A / D pick a letter · Space locks it" : ended ? "Enter to play again" : "A / D or ← → move · Space fires · P pauses"}
+                </span>
               </span>
             </div>
             {hud.naming ? (
