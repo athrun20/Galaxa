@@ -5,12 +5,12 @@ export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grav
 const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean; level: number }> = {
   intro: { src: "/music/intro.mp3", loop: true, level: 1 },
   combat: { src: "/music/combat.mp3?v=2", loop: true, level: 0.48 },
-  rocks: { src: "/music/Event%20Horizon.mp3", loop: true, level: 0.48 },
-  war: { src: "/music/Atmospheric%20Descent.mp3", loop: true, level: 0.48 },
+  rocks: { src: "/music/event-horizon.mp3", loop: true, level: 0.48 },
+  war: { src: "/music/atmospheric-descent.mp3", loop: true, level: 0.48 },
   frost: { src: "/music/frost.mp3?v=3", loop: true, level: 0.48 },
-  grave: { src: "/music/Worlds%20Below.mp3", loop: true, level: 0.48 },
-  sun: { src: "/music/Solar%20Furnace.mp3?v=3", loop: true, level: 0.48 },
-  magma: { src: "/music/MAGMA%20RIFT.mp3?v=3", loop: true, level: 0.48 },
+  grave: { src: "/music/worlds-below.mp3", loop: true, level: 0.48 },
+  sun: { src: "/music/solar-furnace.mp3?v=3", loop: true, level: 0.48 },
+  magma: { src: "/music/magma-rift.mp3?v=3", loop: true, level: 0.48 },
   boss: { src: "/music/boss-assault.mp3", loop: true, level: 0.48 },
   phoenix: { src: "/music/phoenix.mp3?v=3", loop: true, level: 0.48 },
   hyper: { src: "/music/hyper.mp3", loop: false, level: 1 },
@@ -204,6 +204,9 @@ export class Sfx {
   private iceEar = 0
   private bed: Bed = "off"
   private loadedBed: Bed = "off"
+  /* Tracks that failed to load. They are not requested again this session, so a
+     missing or blocked file cannot make the player refetch it every frame. */
+  private failedBeds = new Set<Bed>()
   private player: HTMLAudioElement | null = null
   private heard = false
   private nextKick = 0
@@ -248,6 +251,14 @@ export class Sfx {
   resume() {
     if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume()
     this.kick()
+  }
+
+  /* Silence everything while the page is hidden. The frame loop stops in a
+     background tab, so music would otherwise keep playing on its own. */
+  suspend() {
+    this.player?.pause()
+    this.titleAudio?.pause()
+    if (this.ctx && this.ctx.state === "running") void this.ctx.suspend()
   }
 
   prime(next: Bed) {
@@ -311,7 +322,8 @@ export class Sfx {
     this.applyBed()
   }
 
-  setBed(next: Bed) {
+  setBed(wanted: Bed) {
+    const next: Bed = this.failedBeds.has(wanted) ? (this.failedBeds.has("combat") ? "off" : "combat") : wanted
     if (next === this.bed && !this.waitingBed) return
     if (this.waitingBed === next) return
     const from = this.bed
@@ -341,6 +353,7 @@ export class Sfx {
       if (!info) return
       const src = audio.currentSrc || audio.src || ""
       if (!src.includes(info.src)) return
+      this.failedBeds.add(failed)
       this.loadedBed = "off"
       this.bed = "combat"
       this.applyBed()

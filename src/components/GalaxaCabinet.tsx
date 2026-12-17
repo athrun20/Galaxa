@@ -27,7 +27,8 @@ function statusLine(hud: Hud) {
   if (hud.mode === "gameover") return `Game over. Continue on stage ${hud.stage}. Score ${hud.score}.`
   if (hud.mode === "victory") return "Mission complete."
   if (hud.mode === "ready") return `Stage ${hud.stage}. Ready.`
-  return `Stage ${hud.stage}. ${hud.lives} ships left. Score ${hud.score}.`
+  // No score here: it changes on every hit and would make screen readers talk nonstop.
+  return `Stage ${hud.stage}. ${hud.lives} ships left.`
 }
 
 export function GalaxaCabinet() {
