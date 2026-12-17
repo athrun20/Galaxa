@@ -49,7 +49,10 @@ export class Game {
   lives = 3
   stage = 1
   pickStage = 1
-  nextLife = 20000
+  nextLife = 10000
+  firstGemDropped = false
+  // Fire without holding a button. Defaults to on for touch screens; saved in Options.
+  autoFire = false
   bannerT = 0
   diveClock = 1.4
   enterStyle: EnterStyle = "column"
@@ -404,6 +407,7 @@ export class Game {
     this.loadQueen()
     this.loadClone()
     this.loadVoid()
+    this.autoFire = window.matchMedia?.("(pointer: coarse)").matches ?? false
     this.load()
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     this.mq = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -554,7 +558,8 @@ export class Game {
     this.hyperdriveCompleted = false
     this.skyStage = this.pickStage
     this.syncSky()
-    this.nextLife = 20000
+    this.nextLife = 10000
+    this.firstGemDropped = false
     this.fireCd = 0
     this.muzzle = 0
     this.hitstop = 0
@@ -694,6 +699,12 @@ export class Game {
     this.sfx.unlock()
     this.sfxOn = !this.sfxOn
     this.sfx.setSfx(this.sfxOn)
+    this.emit()
+    this.persist()
+  }
+
+  toggleAutoFire() {
+    this.autoFire = !this.autoFire
     this.emit()
     this.persist()
   }
@@ -1108,7 +1119,7 @@ export class Game {
     this.player.x = clamp(this.player.x, half, W - half)
     this.vx = (this.player.x - prev) / dt
     if (this.fireCd > 0) this.fireCd -= dt
-    const fire = canFire && (this.down("Space") || this.down("KeyZ") || this.down("KeyJ") || this.touchF || this.padFire)
+    const fire = canFire && (this.autoFire || this.down("Space") || this.down("KeyZ") || this.down("KeyJ") || this.touchF || this.padFire)
     if (fire && this.fireCd <= 0 && this.player.alive) this.tryFire()
   }
 
@@ -1477,7 +1488,8 @@ export class Game {
       b.vy = Math.max(24, b.vy * 0.78)
     } else if (this.envId === "rocks") {
       b.vx += b.x < this.player.x ? 16 : -16
-      const mate = this.allocBullet()
+      // Paired shots start at stage 7, so the first asteroid stage after the boss is a step, not a wall.
+      const mate = this.stage >= 7 ? this.allocBullet() : null
       if (mate) {
         mate.alive = true
         mate.friendly = false
@@ -1729,8 +1741,13 @@ export class Game {
     if (e.holding) this.releaseHold(e)
   }
 
-  dropGem(x: number, y: number, _force: boolean) {
+  dropGem(x: number, y: number, _force: boolean, pick?: GemKind) {
     if (this.gem?.alive) return
+    if (pick) {
+      this.firstGemDropped = true
+      this.gem = { x, y, vx: 0, vy: 32, kind: pick, alive: true, t: 0 }
+      return
+    }
     const bossUp = this.wave === "boss" || this.enemies.some((e) => e.alive && e.kind === "mega")
     const bag = bossUp ? GEM_BAG.filter((item) => item !== "bomb") : GEM_BAG
     let kind = bag[Math.floor(Math.random() * bag.length)] ?? "spread"
@@ -1791,7 +1808,7 @@ export class Game {
       }
     }
     if (!this.player.alive || this.player.invuln > 0 || this.mode !== "playing") return
-    const phw = this.player.dual ? 13 : 6
+    const phw = this.player.dual ? 11 : 4
     const shielded = this.shieldT > 0
     for (const b of this.bullets) {
       if (!b.alive || b.friendly) continue
@@ -1910,7 +1927,7 @@ export class Game {
     for (const e of this.enemies) {
       if (!e.alive || e.fuse >= 0 || e.state !== "dive" || e.diveDelay > 0 || e.y < 130) continue
       if (this.twinScripted && e.capture) continue
-      const ew = e.kind === "boss" ? 7 : 5
+      const ew = e.kind === "boss" ? 5 : 3
       if (Math.abs(e.x - this.player.x) < phw + ew && Math.abs(e.y - this.player.y) < 8) {
         this.killEnemy(e, shielded)
         if (shielded) {
@@ -2032,7 +2049,11 @@ export class Game {
       this.addScore(gained)
       if (e.kind !== "mega") this.kills += 1
       this.popup(e.x, e.y - 2, String(gained))
-      if (e.kind === "boss" || e.kind === "mega" || (e.kind === "butterfly" && Math.random() < 0.62)) {
+      if (e.kind === "butterfly" && !this.firstGemDropped) {
+        // The first winged enemy shot down in a run always drops a spread gun,
+        // so new players see a power-up early. (If a gem is already falling, the next one does.)
+        this.dropGem(e.x, e.y, false, "spread")
+      } else if (e.kind === "boss" || e.kind === "mega" || (e.kind === "butterfly" && Math.random() < 0.62)) {
         this.dropGem(e.x, e.y, e.kind === "boss" || e.kind === "mega")
       }
     }
@@ -2139,10 +2160,12 @@ export class Game {
           y: e.y,
           diveDelay: 0,
           diveSide: side,
-          diveDur: Math.max(1.15, 1.6 - Math.min(0.35, this.stage * 0.015)),
+          // Early on the split bees dive slower and wider: they used to bracket the
+          // ship at full speed and caused most deaths in stages 2-3.
+          diveDur: Math.max(1.15, 1.6 - Math.min(0.35, this.stage * 0.015)) * (this.stage <= 4 ? 1.8 : 1),
           originX: x,
           originY: e.y,
-          aimX: clamp(this.player.x + side * 18, 18, W - 18),
+          aimX: clamp(this.player.x + side * (this.stage <= 4 ? 34 : 18), 18, W - 18),
           pattern: 0,
           onePass: true,
           hp: 1,
@@ -3865,7 +3888,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -3879,6 +3902,7 @@ export class Game {
       music: this.musicOn,
       naming: this.nameOn,
       ships: this.twin ? 2 : 1,
+      autoFire: this.autoFire,
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
   }
@@ -3895,6 +3919,7 @@ export class Game {
         warpSeen?: boolean
         sfx?: boolean
         music?: boolean
+        autoFire?: boolean
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -3924,6 +3949,7 @@ export class Game {
         this.sfxOn = data.sfx
         this.sfx.setSfx(this.sfxOn)
       }
+      if (typeof data.autoFire === "boolean") this.autoFire = data.autoFire
       if (typeof data.music === "boolean") {
         this.musicOn = data.music
         this.sfx.setMusic(this.musicOn)
@@ -3937,7 +3963,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire }),
       )
     } catch {
       /* private mode */

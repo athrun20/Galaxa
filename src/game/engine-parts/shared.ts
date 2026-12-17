@@ -44,6 +44,7 @@ export type Hud = {
   music: boolean
   naming: boolean
   ships: number
+  autoFire: boolean
   scores: { name: string; score: number }[]
 }
 

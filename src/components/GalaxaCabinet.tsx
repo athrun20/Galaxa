@@ -15,6 +15,7 @@ const INITIAL: Hud = {
   music: true,
   naming: false,
   ships: 1,
+  autoFire: false,
   scores: [],
 }
 
@@ -255,7 +256,7 @@ export function GalaxaCabinet() {
                   </button>
                 </div>
                 <ul className="menu-hints">
-                  <li>Slide on Move. Hold Fire.</li>
+                  <li>{hud.autoFire ? "Slide on Move. Your ship fires by itself." : "Slide on Move. Hold Fire."}</li>
                   <li>Red wings drop gems. Sealed bees split.</li>
                   <li>Every 5th stage is a boss.</li>
                 </ul>
@@ -306,7 +307,11 @@ export function GalaxaCabinet() {
                 <p className="panel-kicker">How to Play</p>
                 <ul className="help-list">
                   <li>Slide on Move. The ship glides with your thumb and does not jump.</li>
-                  <li>Hold Fire with your right thumb. You can steer while you shoot.</li>
+                  <li>
+                    {hud.autoFire
+                      ? "Auto Fire is on, so your ship shoots by itself. Turn it off in Options to fire with the Fire button."
+                      : "Hold Fire with your right thumb. You can steer while you shoot. Turn on Auto Fire in Options to shoot by itself."}
+                  </li>
                   <li>Grab falling gems. They change your gun, raise a shield, or pull pickups in.</li>
                   <li>Red wings loop wide and drop gems. Cyan ships shoot from the line, then dive to take you. The sealed bee splits into two bees.</li>
                   <li>Waves change with the sector. Ships loop in from the sides, then peel off in shape.</li>
@@ -327,6 +332,9 @@ export function GalaxaCabinet() {
                 </button>
                 <button type="button" className="pxbtn" aria-pressed={hud.music} onClick={() => gameRef.current?.toggleMusic()}>
                   Music {hud.music ? "On" : "Off"}
+                </button>
+                <button type="button" className="pxbtn" aria-pressed={hud.autoFire} onClick={() => gameRef.current?.toggleAutoFire()}>
+                  Auto Fire {hud.autoFire ? "On" : "Off"}
                 </button>
                 <button type="button" className="pxbtn" onClick={() => gameRef.current?.toggleShips()}>
                   {hud.ships === 2 ? "2 Ships" : "1 Ship"}
@@ -352,7 +360,13 @@ export function GalaxaCabinet() {
               <span className="move-well">
                 <span className="finger-hint">Move</span>
                 <span className="key-hint">
-                  {hud.naming ? "A / D pick a letter · Space locks it" : ended ? "Enter to play again" : "A / D or ← → move · Space fires · P pauses"}
+                  {hud.naming
+                    ? "A / D pick a letter · Space locks it"
+                    : ended
+                      ? "Enter to play again"
+                      : hud.autoFire
+                        ? "A / D or ← → move · auto fire on · P pauses"
+                        : "A / D or ← → move · Space fires · P pauses"}
                 </span>
               </span>
             </div>
@@ -374,7 +388,7 @@ export function GalaxaCabinet() {
               >
                 Fire
               </button>
-            ) : inRun ? (
+            ) : inRun && hud.autoFire ? null : inRun ? (
               <button
                 type="button"
                 className="fire"
