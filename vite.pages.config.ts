@@ -13,5 +13,9 @@ export default defineConfig({
   publicDir: here("./public"),
   plugins: [viteReact(), tailwindcss()],
   resolve: { alias: { "@": here("./src") } },
-  build: { outDir: here("./dist-pages"), emptyOutDir: true },
+  build: {
+    outDir: here("./dist-pages"),
+    emptyOutDir: true,
+    rollupOptions: { input: { main: here("./pages/index.html"), privacy: here("./pages/privacy.html") } },
+  },
 })

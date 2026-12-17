@@ -4,4 +4,4 @@ import { createRoot } from "react-dom/client"
 import { GalaxaCabinet } from "@/components/GalaxaCabinet"
 import "@/styles.css"
 
-createRoot(document.getElementById("root")!).render(<GalaxaCabinet />)
+createRoot(document.getElementById("root")!).render(<GalaxaCabinet privacyHref="privacy.html" />)

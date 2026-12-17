@@ -45,6 +45,7 @@ export type Hud = {
   naming: boolean
   ships: number
   autoFire: boolean
+  tip: string
   scores: { name: string; score: number }[]
 }
 
