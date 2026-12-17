@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router"
 import "@fontsource/press-start-2p/latin-400.css"
 import { Game, H, W, type Hud } from "@/game/engine"
 import { sectorFor } from "@/game/sectors"
+import { SHIPS, goalText } from "@/game/ships"
+import { bake } from "@/game/sprites"
 
 // Opens the device's share menu with the score and a link to the game.
 // Falls back to copying the message where sharing isn't available.
@@ -42,10 +44,29 @@ const INITIAL: Hud = {
   ships: 1,
   autoFire: false,
   tip: "",
+  tipKind: "tip",
+  ship: "classic",
+  unlocked: ["classic"],
   scores: [],
 }
 
-type Panel = "menu" | "stages" | "scores" | "help" | "options"
+type Panel = "menu" | "ships" | "stages" | "scores" | "help" | "options"
+
+// Picture of each ship, plus an all-grey silhouette for locked ones. Built in the
+// browser after the page loads (the canvas isn't available during server rendering).
+function useShipPictures() {
+  const [pics, setPics] = useState<Record<string, { color: string; shadow: string }>>({})
+  useEffect(() => {
+    const out: Record<string, { color: string; shadow: string }> = {}
+    for (const ship of SHIPS) {
+      const shadow: Record<string, string> = {}
+      for (const key of Object.keys(ship.pal)) shadow[key] = "#3a3550"
+      out[ship.id] = { color: bake(ship.base, ship.pal).toDataURL(), shadow: bake(ship.base, shadow).toDataURL() }
+    }
+    setPics(out)
+  }, [])
+  return pics
+}
 
 function statusLine(hud: Hud) {
   if (hud.mode === "title") return `Title screen. Start on stage ${hud.pick}.`
@@ -74,6 +95,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
   const [hud, setHud] = useState<Hud>(INITIAL)
   const [panel, setPanel] = useState<Panel>("menu")
   const [shareNote, setShareNote] = useState("")
+  const shipPics = useShipPictures()
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current
@@ -277,7 +299,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
             <div className="scan" />
             <div className="vignette" />
             {hud.tip ? (
-              <p className="tip" role="status">
+              <p className={hud.tipKind === "unlock" ? "tip tip-unlock" : "tip"} role="status">
                 {hud.tip}
               </p>
             ) : null}
@@ -304,12 +326,44 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   <button type="button" className="pxbtn" onClick={() => setPanel("options")}>
                     Options
                   </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("ships")}>
+                    Ships {hud.unlocked.length}/{SHIPS.length}
+                  </button>
                 </div>
                 <ul className="menu-hints">
                   <li>{hud.autoFire ? "Slide on Move. Your ship fires by itself." : "Slide on Move. Hold Fire."}</li>
                   <li>Red wings drop gems. Sealed bees split.</li>
                   <li>Every 5th stage is a boss.</li>
                 </ul>
+              </>
+            )}
+            {panel === "ships" && (
+              <>
+                <p className="panel-kicker">Ships</p>
+                <div className="hangar">
+                  {SHIPS.map((ship) => {
+                    const open = hud.unlocked.includes(ship.id)
+                    const flying = hud.ship === ship.id
+                    const pic = shipPics[ship.id]
+                    return (
+                      <button
+                        key={ship.id}
+                        type="button"
+                        className={`bay${flying ? " bay-on" : ""}`}
+                        disabled={!open}
+                        aria-pressed={flying}
+                        onClick={() => gameRef.current?.selectShip(ship.id)}
+                      >
+                        {pic ? <img src={open ? pic.color : pic.shadow} alt="" width={36} height={24} /> : <span className="bay-pic" />}
+                        <span className="bay-name">{open ? ship.name : "???"}</span>
+                        <span className="bay-goal">{flying ? "Flying" : open ? "Tap to fly" : goalText(ship.goal)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
               </>
             )}
             {panel === "stages" && (
