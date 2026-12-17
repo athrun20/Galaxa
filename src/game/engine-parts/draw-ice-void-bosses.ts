@@ -1,0 +1,1136 @@
+import type { Game } from "@/game/engine"
+import { type Bullet, H, W, clamp } from "./shared"
+import { paintBroodQueen } from "@/game/brood"
+
+// Drawing the leviathan, frost, dreadnought, void, clone and brood bosses and their attacks.
+// These are methods of Game; engine.ts attaches them to Game.prototype.
+export const drawIceVoidBossesMethods = {
+  drawVoidBorn(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, scale: number): void {
+    const s = clamp(scale, 0.12, 1)
+    const ox = Math.round(x)
+    const oy = Math.round(y)
+    const spr = this.voidCore
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (spr) {
+      const w = Math.max(2, Math.round(spr.width * s))
+      const h = Math.max(2, Math.round(spr.height * s))
+      ctx.drawImage(spr, ox - Math.round(w / 2), oy - Math.round(h / 2), w, h)
+    }
+    ctx.restore()
+  },
+
+  drawCloneBeam(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.bossPattern !== 6 || this.wave !== "boss" || this.cloneBeam < 0) return
+    const x = Math.round(this.cloneBeam)
+    const hover = Math.round(Math.sin(this.time * 1.7))
+    let nose = Math.round(this.bossY - 24) + hover
+    if (nose < 18) nose = 18
+    nose += (this.clone?.height ?? 54) - 8
+    const top = clamp(nose + 1, 28, H - 24)
+    const h = H - 18 - top
+    if (h <= 0) return
+    const blink = Math.floor(this.time * 16) % 2 === 0
+    if (!this.cloneBeamHot) {
+      ctx.fillStyle = blink ? "#ff2040" : "#3a0814"
+      ctx.fillRect(x - 1, top, 3, h)
+      return
+    }
+    ctx.fillStyle = "#3a0814"
+    ctx.fillRect(x - 6, top, 13, h)
+    ctx.fillStyle = "#ff1830"
+    ctx.fillRect(x - 3, top, 7, h)
+    ctx.fillStyle = blink ? "#fff0e0" : "#ff4060"
+    ctx.fillRect(x - 1, top, 3, h)
+  },
+
+  drawLeviathan(
+    this: Game,
+    ctx: CanvasRenderingContext2D,
+    hx: number,
+    hy: number,
+    flags: { hurt: boolean; open: boolean; jaw: boolean; cracks: boolean; shatter: number },
+  ): void {
+    const spr = this.leviathan
+    if (spr) {
+      const headX = 134
+      const headY = 34
+      const shatter = flags.shatter
+      const live = shatter <= 0
+      const bob = live ? Math.round(Math.sin(this.leviClock * 1.05)) : Math.round(shatter * 6)
+      const sway = live ? Math.round(Math.sin(this.leviClock * 0.62)) : 0
+      const y0 = Math.round(hy) - headY + bob
+      const x0 = -headX + sway
+      ctx.save()
+      ctx.imageSmoothingEnabled = false
+      if (flags.hurt && live) ctx.globalAlpha = 0.92
+      if (shatter > 0.72) ctx.globalAlpha = 0.35
+      ctx.translate(Math.round(hx), 0)
+      const flip = this.bossAct === "breath" ? this.frostFace : hx < W * 0.45
+      if (flip) ctx.scale(-1, 1)
+      ctx.drawImage(spr, x0, y0)
+      if (live && flags.jaw) {
+        ctx.fillStyle = "#d8f4ff"
+        ctx.fillRect(x0 + 122, y0 + 46, 2, 2)
+        ctx.fillStyle = "#7ee8ff"
+        ctx.fillRect(x0 + 121, y0 + 48, 1, 1)
+        ctx.fillRect(x0 + 124, y0 + 48, 1, 1)
+      }
+      const ex = x0 + 119
+      const ey = y0 + 29
+      if (live && this.leviClock % 4.6 < 0.1) {
+        ctx.fillStyle = "#8fb4cc"
+        ctx.fillRect(ex, ey, 3, 2)
+      } else if (live) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.leviClock * 2.2)
+        const charging = (this.bossAct === "shard" || this.bossAct === "glacier" || this.bossAct === "breath" || this.bossAct === "surge") && this.bossPose === "attack"
+        ctx.fillStyle = charging || pulse > 0.72 ? "#f4fcff" : "#3ad4ff"
+        ctx.fillRect(ex, ey, charging ? 3 : 2, 2)
+        if (charging) {
+          ctx.fillStyle = "#7ee8ff"
+          ctx.fillRect(ex - 1, ey + 2, 4, 1)
+        }
+      }
+      const glints: [number, number][] = [
+        [36, 18],
+        [70, 19],
+        [10, 16],
+        [62, 27],
+      ]
+      if (live) {
+        for (let i = 0; i < glints.length; i++) {
+          if (Math.floor(this.leviClock * 1.6 + i * 1.7) % 7 !== 0) continue
+          const spot = glints[i]!
+          ctx.fillStyle = "#f4fcff"
+          ctx.fillRect(x0 + spot[0], y0 + spot[1], 1, 1)
+        }
+      }
+      if (flags.hurt && live) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(x0 + 104, y0 + 32, 1, 2)
+        ctx.fillRect(x0 + 96, y0 + 38, 2, 1)
+      }
+      ctx.restore()
+      if (shatter > 0.15) {
+        const bits = ["#f4fcff", "#9ee7ff", "#2f5fd0", "#16306a"]
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI * 2 * i) / 8 + this.leviClock
+          ctx.fillStyle = bits[i % bits.length] ?? "#9ee7ff"
+          ctx.fillRect(Math.round(hx + Math.cos(a) * (8 + shatter * 18)), Math.round(hy + Math.sin(a) * (6 + shatter * 14)), 2, 2)
+        }
+      }
+      return
+    }
+    const phase = this.leviClock * 1.15
+    const dir = hx < W * 0.45 ? 1 : -1
+    const reach = Math.min(88, dir < 0 ? hx - 14 : W - 14 - hx)
+    const samples = 34
+    const pts: { x: number; y: number }[] = []
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples
+      const along = 1 - t
+      const x = hx + dir * (6 + along * Math.max(28, reach))
+      const y = hy + 10 + Math.sin(phase * 0.75 + along * 5.2) * (10 + along * 14) + along * 4
+      pts.push({ x: clamp(x, 8, W - 8), y: clamp(y, 20, 122) })
+    }
+    const shatter = flags.shatter
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!
+      const b = pts[i + 1]!
+      const ang = Math.atan2(b.y - a.y, b.x - a.x)
+      let nx = Math.cos(ang - Math.PI / 2)
+      let ny = Math.sin(ang - Math.PI / 2)
+      if (ny > 0) {
+        nx = -nx
+        ny = -ny
+      }
+      const steps = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y)))
+      const t = i / (pts.length - 1)
+      if (shatter > 0.72 && i % 2 === 0) continue
+      const burst = shatter * (3 + (i % 3) * 2)
+      const radius = 5 + t * 8
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps
+        const x = a.x + (b.x - a.x) * u + nx * burst
+        const y = a.y + (b.y - a.y) * u + shatter * (1 + (i % 3))
+        const rr = Math.round(radius)
+        for (let o = -rr; o <= rr; o++) {
+          const wx = Math.round(x + nx * o)
+          const wy = Math.round(y + ny * o)
+          if (wy < 17 || wy > H - 17 || wx < 1 || wx >= W - 1) continue
+          const edge = Math.abs(o) >= rr - 1
+          let col = "#041018"
+          if (!edge) {
+            if (flags.cracks && i % 6 === 2 && Math.abs(o) <= 1) col = "#041018"
+            else if (o < -rr * 0.45) col = o < -rr * 0.72 ? "#f4fcff" : "#c5e9f8"
+            else if (o > rr * 0.38) col = "#071428"
+            else col = ((wx + o) & 1) === 0 ? "#1a628f" : "#3c96c4"
+          }
+          ctx.fillStyle = col
+          ctx.fillRect(wx, wy, 1, 1)
+        }
+      }
+      if (i % 4 === 1 && shatter < 0.5) {
+        const tx = Math.cos(ang)
+        const ty = Math.sin(ang)
+        const rr = Math.round(radius)
+        ctx.fillStyle = "#041018"
+        for (let o = -rr + 2; o <= rr - 2; o++) {
+          const kick = o < 0 ? 2 : -1
+          ctx.fillRect(Math.round(a.x + nx * o + tx * kick), Math.round(a.y + ny * o + ty * kick), 1, 1)
+        }
+      }
+      if (i % 5 === 1 && shatter < 0.45) {
+        const hgt = t > 0.72 ? 10 : 6 + (i % 4)
+        const tx = Math.cos(ang)
+        const ty = Math.sin(ang)
+        const glint = Math.floor(this.leviClock * 4) % 5 === i % 5
+        for (let k = 0; k < hgt; k++) {
+          const span = k < 2 ? 2 : k < hgt - 2 ? 1 : 0
+          for (let s = -span; s <= span; s++) {
+            const edge = span > 0 && Math.abs(s) === span
+            ctx.fillStyle = edge ? "#041018" : glint && k === hgt - 1 ? "#f4fcff" : k > hgt / 2 ? "#d8f4ff" : "#6eb8dc"
+            ctx.fillRect(Math.round(a.x - nx * (radius + 1 + k) + tx * s), Math.round(a.y - ny * (radius + 1 + k) + ty * s), 1, 1)
+          }
+        }
+      }
+    }
+    const nod = Math.round(Math.sin(phase * 1.35))
+    const headY = hy + nod + Math.round(shatter * 6)
+    this.leviHead(ctx, hx, headY, flags, dir)
+    if (flags.hurt && shatter <= 0) {
+      ctx.fillStyle = "#041018"
+      const cx = Math.round(hx)
+      const cy = Math.round(headY)
+      ctx.fillRect(cx + dir * 2, cy + 8, 1, 3)
+      ctx.fillRect(cx + dir * 4, cy + 12, 2, 1)
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(cx - dir * 6, cy - 2, 1, 1)
+    }
+    if (shatter > 0.15) {
+      const bits = ["#f4fcff", "#9ee7ff", "#2f5fd0", "#16306a"]
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8 + phase
+        ctx.fillStyle = bits[i % bits.length] ?? "#9ee7ff"
+        ctx.fillRect(Math.round(hx + Math.cos(a) * (8 + shatter * 18)), Math.round(hy - 6 + Math.sin(a) * (6 + shatter * 14)), 2, 2)
+      }
+    }
+  },
+
+  leviHead(
+    this: Game,
+    ctx: CanvasRenderingContext2D,
+    hx: number,
+    hy: number,
+    flags: { hurt: boolean; open: boolean; jaw: boolean; shatter: number },
+    dir: number,
+  ): void {
+    const rows = [
+      "..........h..h............",
+      ".........hkhh.kh..........",
+      "........hk.ssss.kh........",
+      ".......hk.ppppppp.k.......",
+      ".......k.ppewwwepp.sk.....",
+      "......k.pppeeeeeippp.k....",
+      ".....k.ppppiiiiipppppk....",
+      "....k.pppppibbbbbppppk....",
+      "...k.ppppibbbbbbbbbppk....",
+      "..k.pppibbbbbbbbbbbbpk....",
+      ".kt.t.bbbt.tt.t.tt.t.bk...",
+      ".k.gmmmmmmmmmmmmmmmmgk....",
+      "..kgmmmmmmmmmmmmmmmmgk....",
+      "...gmmmmmmmmmmmmmmmmmgk...",
+      "....mmmmmmmmmmmmmmmmm.k...",
+      "..kt.t.t.tt.t.tt.t.t.tk...",
+      ".jk.bbbbbbbbbbbbbbbbbkj...",
+      "jk..bbbbbbbbbbbbbbbbb.kj..",
+      ".k..bbbbbbbbbbbbbbbbbbk...",
+      "..k.bbbbbbbbbbbbbbbbbk....",
+      "...kkkkkkkkkkkkkkkkkkk....",
+    ]
+    const pal: Record<string, string> = {
+      h: "#f4fcff",
+      k: "#041018",
+      p: "#c5e9f8",
+      i: "#3c96c4",
+      e: "#3ad4ff",
+      w: "#f4fcff",
+      b: "#14507c",
+      t: "#f4fcff",
+      j: "#8ec8e4",
+      m: "#241448",
+      s: "#f4fcff",
+      g: "#3ad4ff",
+    }
+    const oy = Math.round(hy) - 4
+    const drop = flags.jaw ? 4 : 0
+    for (let ry = 0; ry < rows.length; ry++) {
+      const row = rows[ry] ?? ""
+      const fall = ry >= 15 ? drop : 0
+      for (let rx = 0; rx < row.length; rx++) {
+        const ch = row[rx] ?? "."
+        if (ch === ".") continue
+        if (flags.shatter > 0.8 && (rx + ry) % 3 === 0) continue
+        const x = dir < 0 ? Math.round(hx) - 26 + rx * 2 : Math.round(hx) + 24 - rx * 2
+        const y = oy + ry * 2 + fall
+        if (y < 16 || y > H - 18 || x < 0 || x >= W - 1) continue
+        const cracked = flags.hurt && ch === "k" && (rx + ry) % 4 === 0
+        ctx.fillStyle = cracked ? "#d8f4ff" : (pal[ch] ?? "#3c96c4")
+        ctx.fillRect(x, y, 2, 2)
+      }
+    }
+    if (flags.open && flags.shatter <= 0) {
+      const ex = dir < 0 ? Math.round(hx) - 4 : Math.round(hx) + 2
+      ctx.fillStyle = "#f4fcff"
+      ctx.fillRect(ex, oy + 10, 4, 2)
+      ctx.fillStyle = "#3ad4ff"
+      ctx.fillRect(ex - dir, oy + 12, 2, 2)
+    }
+  },
+
+  drawFrostAim(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossActDur <= 0) return
+    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
+    const blink = Math.floor(this.time * 12) % 2 === 0
+    if (this.bossAct === "ice" && k >= 0.24 && k < 0.46) {
+      ctx.fillStyle = blink ? "#f4f4f4" : "#9ee7ff"
+      ctx.fillRect(Math.round(this.bossX) - 1, 22, 3, 2)
+      for (const x of this.iceCols()) {
+        if (Math.abs(x - this.iceGap) < 20) continue
+        this.drawIceShard(ctx, x, 48, 0)
+      }
+      return
+    }
+    if (this.bossAct === "shard" && k >= 0.16 && k < 0.42) {
+      const mouth = this.leviMouth(this.bossX, this.bossY)
+      const mx = Math.round(mouth.x)
+      const my = Math.round(mouth.y)
+      ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      ctx.fillRect(mx, my, 1, 1)
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(mx - 1, my + 1, 3, 1)
+      ctx.fillStyle = blink ? "#7ee8ff" : "#2f5fd0"
+      ctx.fillRect(mx - 2, my + 2, 1, 1)
+      ctx.fillRect(mx + 2, my + 2, 1, 1)
+      ctx.fillRect(mx, my + 3, 1, 1)
+      return
+    }
+    if (this.bossAct === "glacier") {
+      const lanes = this.glacierLanes()
+      ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      for (let i = 0; i < lanes.length; i++) {
+        if (this.glacierMask & (1 << i)) continue
+        const x = lanes[i] ?? 80
+        ctx.fillRect(x - 2, 16, 5, 1)
+        ctx.fillRect(x, 17, 1, 3)
+        ctx.fillStyle = "#2f5fd0"
+        ctx.fillRect(x - 1, 18, 1, 1)
+        ctx.fillRect(x + 1, 18, 1, 1)
+        ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+      }
+      return
+    }
+    if (this.bossAct === "surge" && k < 0.36) {
+      const mouth = this.leviMouth(this.bossX, this.bossY)
+      ctx.fillStyle = blink ? "#f4fcff" : "#7ee8ff"
+      ctx.fillRect(Math.round(mouth.x), Math.round(mouth.y), 2, 1)
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(Math.round(mouth.x) - 2, Math.round(mouth.y) + 1, 5, 1)
+      const side = this.surgeDir
+      const floor = H - 24
+      ctx.fillStyle = blink ? "#f4fcff" : "#2f5fd0"
+      for (let i = 0; i < 5; i++) {
+        const x = side > 0 ? 10 + i * 5 : W - 12 - i * 5
+        ctx.fillRect(x, floor - (i % 2), 2, 1)
+        ctx.fillRect(x + 1, floor - 2 - (i % 3), 1, 1)
+      }
+      return
+    }
+    if (this.bossAct !== "glaze") return
+    const x0 = Math.round(Math.min(this.glazeFrom, this.glazeTo))
+    const x1 = Math.round(Math.max(this.glazeFrom, this.glazeTo))
+    if (k >= 0.2 && k < 0.44) {
+      ctx.fillStyle = blink ? "#f4fcff" : "#7ee8ff"
+      ctx.fillRect(x0, 44, 2, 10)
+      ctx.fillRect(x1, 44, 2, 10)
+      ctx.fillStyle = "#f4f4f4"
+      ctx.fillRect(Math.round(this.bossX) - 1, 22, 2, 2)
+      return
+    }
+    if (this.glazeX < 0) return
+  },
+
+  drawFrostBreath(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossAct !== "breath" || this.bossActDur <= 0) return
+    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
+    const mouth = this.frostMouth()
+    const mx = Math.round(mouth.x)
+    const my = Math.round(mouth.y)
+    const tick = Math.floor(this.time * 12)
+    if (k < 0.26) {
+      const grow = 1 + Math.round(clamp(k / 0.26, 0, 1) * 3)
+      ctx.fillStyle = tick % 2 === 0 ? "#f4fcff" : "#d8f4ff"
+      ctx.fillRect(mx, my, 1, 1)
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(mx - grow, my + 1, grow * 2 + 1, 1)
+      ctx.fillStyle = "#2f5fd0"
+      ctx.fillRect(mx - 1, my + 2, 1, 1)
+      ctx.fillRect(mx + 1, my + 2, 1, 1)
+      if (tick % 2 === 0) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(mx - 3, my - 1, 1, 1)
+        ctx.fillRect(mx + 3, my, 1, 1)
+      }
+      return
+    }
+    if (k >= 0.78) return
+    const reach = Math.max(28, H - 18 - my)
+    for (let i = 0; i <= reach; i++) {
+      const y = my + i
+      const cone = this.breathCone(mx, my, y)
+      for (let o = -cone.half; o <= cone.half; o++) {
+        const band = Math.abs(o) / Math.max(1, cone.half)
+        const edge = Math.abs(o) >= cone.half - 1
+        const body = band < 0.62 && (i + Math.abs(o)) % 2 === 0
+        const flake = (i * 3 + o * 5 + tick) % 5 === 0
+        if (!edge && !body && !flake) continue
+        ctx.fillStyle = edge ? (tick % 2 === 0 ? "#9ee7ff" : "#1d4e9c") : band < 0.25 && i % 3 === 0 ? "#f4fcff" : "#7ee8ff"
+        ctx.fillRect(cone.cx + o, y, 1, 1)
+      }
+    }
+  },
+
+  drawGlazeBeam(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossAct !== "glaze" || this.glazeX < 0) return
+    const mouth = Math.round(this.bossY) + 14
+    const top = clamp(mouth, 28, 90)
+    const x = Math.round(this.glazeX)
+    const blink = Math.floor(this.time * 12) % 2 === 0
+    ctx.fillStyle = "#061018"
+    ctx.fillRect(x - 3, top, 7, H - 18 - top)
+    ctx.fillStyle = "#3ad4ff"
+    ctx.fillRect(x - 2, top, 5, H - 18 - top)
+    ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
+    ctx.fillRect(x - 1, top, 3, H - 18 - top)
+  },
+
+  drawWingBeam(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.stage !== 5 || this.wave !== "boss" || this.bossAct !== "beam" || this.wingBeam < 0) return
+    const top = Math.round(this.bossY) + 22
+    const x = Math.round(this.wingBeam)
+    const tall = H - 22 - top
+    if (!this.wingBeamHot) {
+      const dash = Math.floor(this.time * 10) % 2 === 0
+      ctx.fillStyle = dash ? "#ffb024" : "#6a2808"
+      for (let y = top; y < top + tall; y += 4) ctx.fillRect(x, y, 1, 2)
+      return
+    }
+    ctx.fillStyle = "#6a1808"
+    ctx.fillRect(x - 2, top, 5, tall)
+    ctx.fillStyle = "#ff5a12"
+    ctx.fillRect(x - 1, top, 3, tall)
+    ctx.fillStyle = Math.floor(this.time * 16) % 2 === 0 ? "#fff6d2" : "#ffb024"
+    ctx.fillRect(x, top, 1, tall)
+  },
+
+  drawIceShard(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, vx: number): void {
+    const px = Math.round(x)
+    const py = Math.round(y)
+    const lean = vx < -6 ? -1 : vx > 6 ? 1 : 0
+    const ox = px + lean
+    const bits: [number, number, string][] = [
+      [0, -5, "#f4fcff"],
+      [-1, -4, "#1d4e9c"],
+      [0, -4, "#d8f4ff"],
+      [1, -4, "#7ee8ff"],
+      [-1, -3, "#16306a"],
+      [0, -3, "#f4fcff"],
+      [1, -3, "#d8f4ff"],
+      [-2, -2, "#1d4e9c"],
+      [-1, -2, "#7ee8ff"],
+      [0, -2, "#d8f4ff"],
+      [1, -2, "#f4fcff"],
+      [-1, -1, "#16306a"],
+      [0, -1, "#f4fcff"],
+      [1, -1, "#7ee8ff"],
+      [-1, 0, "#7ee8ff"],
+      [0, 0, "#d8f4ff"],
+      [1, 0, "#1d4e9c"],
+      [0, 1, "#d8f4ff"],
+      [1, 1, "#16306a"],
+      [-1, 2, "#1d4e9c"],
+      [0, 2, "#7ee8ff"],
+      [0, 3, "#d8f4ff"],
+      [0, 4, "#f4fcff"],
+    ]
+    for (const [dx, dy, color] of bits) {
+      ctx.fillStyle = color
+      ctx.fillRect(ox + dx, py + dy, 1, 1)
+    }
+  },
+
+  drawCrystalShard(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const spin = b.arc + this.time * 0.9
+    const c = Math.cos(spin)
+    const s = Math.sin(spin)
+    const hot = "#f4fcff"
+    const pale = "#d8f4ff"
+    const ice = "#7ee8ff"
+    const edge = "#1d4e9c"
+    const deep = "#16306a"
+    const shapes: [number, number, string][][] = [
+      [
+        [0, -4, hot],
+        [0, -3, pale],
+        [-1, -2, edge],
+        [0, -2, hot],
+        [1, -2, ice],
+        [-1, -1, deep],
+        [0, -1, pale],
+        [1, 0, edge],
+        [0, 0, ice],
+        [-1, 1, pale],
+        [0, 1, hot],
+        [1, 2, deep],
+        [0, 2, ice],
+        [-1, 3, edge],
+        [0, 4, pale],
+      ],
+      [
+        [0, -4, pale],
+        [1, -3, hot],
+        [0, -3, ice],
+        [-1, -2, deep],
+        [0, -2, pale],
+        [1, -1, ice],
+        [0, -1, hot],
+        [-1, 0, edge],
+        [0, 0, pale],
+        [1, 1, deep],
+        [0, 1, ice],
+        [-1, 2, ice],
+        [0, 3, pale],
+        [1, 3, edge],
+        [0, 4, deep],
+      ],
+      [
+        [-1, -3, edge],
+        [0, -4, hot],
+        [0, -3, pale],
+        [1, -2, ice],
+        [0, -2, hot],
+        [-1, -1, deep],
+        [0, -1, ice],
+        [1, 0, pale],
+        [0, 0, pale],
+        [-1, 1, edge],
+        [0, 2, ice],
+        [1, 2, deep],
+        [0, 3, pale],
+        [-1, 4, edge],
+      ],
+    ]
+    const shape = shapes[Math.abs(b.wide) % shapes.length] ?? shapes[0]!
+    for (const [lx, ly, color] of shape) {
+      const rx = Math.round(b.x + lx * c - ly * s)
+      const ry = Math.round(b.y + lx * s + ly * c)
+      ctx.fillStyle = color
+      ctx.fillRect(rx, ry, 1, 1)
+    }
+    if (Math.floor(this.time * 12 + b.wide) % 2 === 0) {
+      const rx = Math.round(b.x + 2 * c)
+      const ry = Math.round(b.y + 2 * s)
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(rx, ry, 1, 1)
+    }
+  },
+
+  drawSurge(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const dir = b.vx < 0 ? -1 : 1
+    const tick = Math.floor(this.time * 10)
+    const cols = this.surgeCols(b)
+    cols.forEach((col, i) => {
+      const h = col.base - col.top
+      const along = i / Math.max(1, cols.length - 1)
+      ctx.fillStyle = "#16306a"
+      ctx.fillRect(col.x, col.top + 2, 2, Math.max(1, h - 2))
+      ctx.fillStyle = along > 0.5 ? "#2f5fd0" : "#1d4e9c"
+      ctx.fillRect(col.x, col.top + 1, 1, Math.max(1, h - 1))
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(col.x, col.top, 1, Math.max(2, h >> 1))
+      if (h >= 12) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(col.x, col.top, 1, 2)
+        ctx.fillRect(col.x + dir, col.top + 1, 1, 1)
+      } else if (h >= 8) {
+        ctx.fillStyle = "#d8f4ff"
+        ctx.fillRect(col.x, col.top, 1, 1)
+      }
+      if (i % 3 === 1) {
+        ctx.fillStyle = "#041028"
+        ctx.fillRect(col.x, col.top + 3, 1, 1)
+      }
+    })
+    const lead = cols[cols.length - 1]
+    const tail = cols[0]
+    if (lead && tail) {
+      ctx.fillStyle = tick % 2 === 0 ? "#d8f4ff" : "#7ee8ff"
+      ctx.fillRect(tail.x - dir * 3, tail.base - 3, 1, 1)
+      ctx.fillRect(tail.x - dir * 5, tail.base - 7, 1, 1)
+      ctx.fillStyle = "#2f5fd0"
+      ctx.fillRect(tail.x - dir * 2, tail.base - 1, 1, 2)
+      ctx.fillStyle = "#f4fcff"
+      ctx.fillRect(lead.x + dir, lead.top + 2, 1, 1)
+    }
+  },
+
+  drawGlacierSpike(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const rock = Math.sin(this.time * 1.4 + b.arc) * 0.18
+    const c = Math.cos(rock)
+    const s = Math.sin(rock)
+    const hot = "#f4fcff"
+    const pale = "#d8f4ff"
+    const ice = "#7ee8ff"
+    const edge = "#1d4e9c"
+    const deep = "#16306a"
+    const shapes: [number, number, string][][] = [
+      [
+        [0, -6, pale],
+        [-1, -5, edge],
+        [0, -5, hot],
+        [1, -5, ice],
+        [-2, -3, deep],
+        [-1, -3, ice],
+        [0, -3, pale],
+        [1, -3, hot],
+        [2, -3, edge],
+        [-2, -1, edge],
+        [0, -1, hot],
+        [1, -1, pale],
+        [2, 0, deep],
+        [-1, 1, ice],
+        [0, 1, pale],
+        [1, 2, edge],
+        [-1, 3, deep],
+        [0, 4, ice],
+        [0, 6, hot],
+        [0, 8, pale],
+      ],
+      [
+        [0, -6, hot],
+        [1, -5, pale],
+        [0, -4, ice],
+        [-1, -4, deep],
+        [-2, -2, edge],
+        [-1, -2, pale],
+        [0, -2, hot],
+        [1, -2, ice],
+        [2, -1, deep],
+        [-1, 0, edge],
+        [0, 0, pale],
+        [1, 1, ice],
+        [-2, 2, deep],
+        [0, 3, hot],
+        [1, 4, edge],
+        [0, 6, ice],
+        [-1, 7, deep],
+        [0, 8, pale],
+      ],
+    ]
+    const shape = shapes[Math.abs(b.wide) % shapes.length] ?? shapes[0]!
+    for (const [lx, ly, color] of shape) {
+      const rx = Math.round(b.x + lx * c - ly * s)
+      const ry = Math.round(b.y + lx * s + ly * c)
+      ctx.fillStyle = color
+      ctx.fillRect(rx, ry, 1, 1)
+    }
+  },
+
+  drawDreadnought(
+    this: Game,
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    o: { open: boolean; hurt: boolean; attack: boolean; gap: number; shatter?: number },
+  ): void {
+    const t = this.time
+    const shatter = o.shatter ?? 0
+    const flex = Math.round(Math.sin(t * 1.3) * (shatter > 0 ? 0 : 1))
+    const turretL = Math.round(Math.sin(t * 2.2))
+    const pulse = 0.5 + 0.5 * Math.sin(t * (o.attack ? 9 : 3.4))
+    const hot = o.attack || o.gap > 0.35 || pulse > 0.7
+    const cx = Math.round(x)
+    const cy = Math.round(y)
+    const split = Math.round(shatter * 16)
+    const px = (dx: number, dy: number, w: number, h: number, color: string) => {
+      if (w <= 0 || h <= 0) return
+      const py = cy + dy
+      if (py + h < 16 || py > H - 8) return
+      const top = Math.max(py, 16)
+      const cut = top - py
+      ctx.fillStyle = color
+      ctx.fillRect(cx + dx, top, w, h - cut)
+    }
+    const hull = "#1a2230"
+    const plate = "#2c3848"
+    const edge = "#8e98a8"
+    const belly = "#10141c"
+    const flickL = Math.floor(t * 13) % 3
+    const flickR = Math.floor(t * 17 + 1) % 3
+    const flameL = 3 + (flickL === 0 ? 2 : 0) + (o.attack ? 1 : 0)
+    const flameR = 3 + (flickR === 0 ? 2 : 0) + (o.attack ? 1 : 0)
+    px(-8, -22 - flameL, 5, flameL, flickL === 0 ? "#fff6d2" : "#ff7a18")
+    px(3, -22 - flameR, 5, flameR, flickR === 0 ? "#fff6d2" : "#ff5a12")
+    px(-8, -20, 5, 4, "#0c1016")
+    px(3, -20, 5, 4, "#0c1016")
+    px(-7, -20, 3, 2, o.attack || hot ? "#fff6d2" : "#ff5a12")
+    px(4, -20, 3, 2, o.attack || hot ? "#fff6d2" : "#ffb024")
+
+    const profile: Array<[number, number]> = [
+      [-16, 7],
+      [-14, 14],
+      [-12, 24],
+      [-10, 36],
+      [-8, 48],
+      [-6, 54],
+      [-4, 46],
+      [-2, 36],
+      [0, 28],
+      [2, 22],
+      [4, 16],
+      [6, 12],
+      [8, 9],
+      [10, 7],
+      [12, 5],
+      [14, 3],
+      [16, 2],
+    ]
+    for (const [dy0, half] of profile) {
+      const outer = half > 28
+      const dy = dy0
+      const reach = half + (outer ? split : 0)
+      const hooked = half >= 46
+      const body = hooked ? reach - 8 : reach
+      px(-body, dy, body * 2, 3, outer ? hull : plate)
+      const inner = Math.max(3, body - 5)
+      px(-inner, dy, inner * 2, 2, belly)
+      px(-body, dy + 1, 3, 1, edge)
+      px(body - 3, dy + 1, 3, 1, edge)
+      if (hooked) {
+        px(-(reach + 4), dy - 3, 8, 3, hull)
+        px(reach - 4, dy - 3, 8, 3, hull)
+        px(-(reach + 4), dy - 3, 2, 2, "#8a2030")
+        px(reach + 2, dy - 3, 2, 2, "#8a2030")
+      }
+    }
+    px(-1, -8, 2, 18, "#0c1016")
+    px(-4, 12, 8, 3, plate)
+    px(-2, 14, 4, 3, hull)
+    px(-1, 16, 2, 3, o.attack || hot ? "#fff6d2" : "#ff5a12")
+
+    const slide = Math.round((o.open ? Math.max(o.gap, 0.35) : o.gap) * 6)
+    const core = o.gap > 0.5 || o.open ? "#fff6d2" : hot ? "#ffb024" : "#ff5a12"
+    px(-6, -3, 12, 10, "#07090c")
+    px(-4, -1, 8, 6, "#c04018")
+    px(-3, 0, 6, 4, core)
+    px(-1, 1, 2, 2, "#fff6d2")
+    if (slide < 6) {
+      px(-10 - slide, -4, 5, 11, plate)
+      px(-10 - slide, -4, 5, 1, edge)
+      px(5 + slide, -4, 5, 11, plate)
+      px(5 + slide, -4, 5, 1, edge)
+    }
+
+    const aim = o.attack ? turretL : 0
+    px(-3, 6, 6, 4, plate)
+    px(-1 + aim, 9, 2, 4, hot ? "#fff6d2" : "#8a2030")
+    px(-34 - split, -5 + flex, 8, 4, plate)
+    px(-32 - split + aim, -2 + flex, 3, 5, hot ? "#fff6d2" : "#8a2030")
+    px(26 + split, -5 + flex, 8, 4, plate)
+    px(29 + split - aim, -2 + flex, 3, 5, hot ? "#fff6d2" : "#8a2030")
+
+    if (o.hurt) {
+      const s = Math.floor(t * 18) % 2
+      px(-8 + s, -2, 2, 2, "#f4f4f4")
+      px(6, 2 + s, 2, 2, "#fff6d2")
+      px(-40 - s, -8, 2, 2, "#ffb024")
+      px(38, -8, 2, 2, "#ff5a12")
+    }
+    if (shatter > 0.2) {
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + t * 2
+        const dist = 12 + shatter * 30
+        ctx.fillStyle = i % 2 === 0 ? "#ffb024" : "#fff6d2"
+        ctx.fillRect(cx + Math.round(Math.cos(ang) * dist), cy + Math.round(Math.sin(ang) * dist * 0.45), 2, 2)
+      }
+      if (shatter > 0.6) {
+        ctx.fillStyle = Math.floor(t * 14) % 2 === 0 ? "#fff6d2" : "#ff5a12"
+        ctx.fillRect(cx - 6, cy - 2, 12, 8)
+      }
+    }
+  },
+
+  drawVoid(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean, emerge = false): void {
+    const spr = hurt && this.voidFlash ? this.voidFlash : this.voidCore
+    const hover = emerge ? 0 : Math.round(Math.sin(this.time * 1.3))
+    const ox = Math.round(x)
+    const oy = emerge ? Math.round(y) : Math.max(74, Math.round(y) + hover)
+    const t = this.time
+    const jitter = hurt ? (Math.floor(t * 24) % 2 === 0 ? 2 : -2) : 0
+    const put = (px: number, py: number, color: string) => {
+      if (py < 17 || py > 168 || px < 2 || px > 157) return
+      ctx.fillStyle = color
+      ctx.fillRect(px, py, 1, 1)
+    }
+    const rock = (px: number, py: number, kind: number) => {
+      const body = "#1a1024"
+      const edge = "#3a2850"
+      const chip = kind === 1 ? "#4a6080" : "#2a1840"
+      if (kind === 0) {
+        put(px + 1, py, edge); put(px + 2, py, body); put(px + 3, py, body); put(px + 4, py, edge)
+        put(px, py + 1, edge); put(px + 1, py + 1, body); put(px + 2, py + 1, chip); put(px + 3, py + 1, body); put(px + 4, py + 1, body); put(px + 5, py + 1, edge)
+        put(px + 1, py + 2, body); put(px + 2, py + 2, body); put(px + 3, py + 2, edge); put(px + 4, py + 2, body)
+        put(px + 2, py + 3, edge); put(px + 3, py + 3, body)
+      } else if (kind === 1) {
+        put(px + 2, py, edge); put(px + 3, py, body)
+        put(px + 1, py + 1, body); put(px + 2, py + 1, body); put(px + 3, py + 1, chip); put(px + 4, py + 1, edge)
+        put(px, py + 2, edge); put(px + 1, py + 2, body); put(px + 2, py + 2, body); put(px + 3, py + 2, body)
+        put(px + 1, py + 3, edge); put(px + 2, py + 3, body); put(px + 3, py + 3, edge)
+      } else {
+        put(px, py, edge); put(px + 1, py, body); put(px + 2, py, body); put(px + 3, py, chip); put(px + 4, py, body); put(px + 5, py, edge)
+        put(px + 1, py + 1, edge); put(px + 2, py + 1, body); put(px + 3, py + 1, body); put(px + 4, py + 1, edge)
+        put(px + 2, py + 2, body); put(px + 3, py + 2, edge)
+      }
+    }
+    for (let n = 0; n < 4; n++) {
+      const base = n * 1.55 + 0.4
+      const reach = (attack ? 8 : 6) - (hurt ? 2 : 0)
+      let px = ox + Math.round(Math.cos(base) * 30)
+      let py = oy + Math.round(Math.sin(base) * 24)
+      for (let i = 0; i < reach; i++) {
+        const wag = Math.round(Math.sin(t * 1.35 + n * 1.2 + i * 0.5) * (hurt ? 1 : 3))
+        px += Math.round(Math.cos(base) * 4) + wag
+        py += Math.round(Math.sin(base) * 3) + (n % 2 === 0 ? 1 : 0)
+        const span = i < 3 ? 3 : i < 6 ? 2 : 1
+        for (let w = 0; w < span; w++) {
+          put(px + w, py, "#240818")
+          put(px + w, py + 1, "#6a1048")
+        }
+        put(px, py, i > reach - 3 ? "#6a2860" : "#3a1840")
+        put(px + span, py, "#4a2050")
+      }
+    }
+    for (let i = 0; i < 16; i++) {
+      if (i % 4 === 0) continue
+      const ang = (i / 16) * Math.PI * 2 + t * 0.18
+      const rr = 50 + Math.round(Math.sin(ang * 2 + t) * 2)
+      put(Math.round(ox + Math.cos(ang) * rr), Math.round(oy + Math.sin(ang) * rr * 0.72), i % 2 === 0 ? "#2a1840" : "#243048")
+    }
+    const chunks = [
+      { a: 0.4, r: 52, sp: 0.42, k: 0 },
+      { a: 1.7, r: 56, sp: 0.28, k: 1 },
+      { a: 2.9, r: 48, sp: 0.5, k: 2 },
+      { a: 4.1, r: 54, sp: 0.24, k: 0 },
+      { a: 5.2, r: 46, sp: 0.36, k: 1 },
+    ]
+    for (const bit of chunks) {
+      const ang = bit.a + t * bit.sp
+      rock(Math.round(ox + Math.cos(ang) * bit.r) + jitter, Math.round(oy + Math.sin(ang) * bit.r * 0.78), bit.k)
+    }
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (spr) ctx.drawImage(spr, ox - Math.round(spr.width / 2), oy - Math.round(spr.height / 2))
+    const glance = this.voidGaze >= 0 ? 0 : this.player.x < x - 10 ? -3 : this.player.x > x + 10 ? 3 : 0
+    const ex = ox - 4
+    const ey = oy - 12
+    const cycle = t % 3.1
+    let closed = 0
+    if (this.voidGaze < 0 && cycle > 2.35) {
+      const u = (cycle - 2.35) / 0.75
+      const ease = (p: number) => p * p * (3 - 2 * p)
+      if (u < 0.34) closed = ease(u / 0.34)
+      else if (u < 0.52) closed = 1
+      else closed = 1 - ease((u - 0.52) / 0.48)
+    }
+    if (closed > 0.02) {
+      const rx = 22
+      const ry = 20
+      const drop = closed * (ry * 2 + 2)
+      for (let dy = -ry; dy <= ry; dy++) {
+        for (let dx = -rx; dx <= rx; dx++) {
+          const nx = dx / rx
+          const ny = dy / ry
+          if (nx * nx + ny * ny > 1) continue
+          const topEdge = -ry + drop + 3 * (1 - nx * nx)
+          const botEdge = ry - drop * 0.22 - 2 * (1 - nx * nx)
+          if (dy <= topEdge) {
+            const dist = topEdge - dy
+            ctx.fillStyle = dist < 1.1 ? "#1a0814" : dist < 2.2 ? "#ff7ac4" : dy < -4 ? "#d090e4" : "#e8a8e4"
+          } else if (closed > 0.2 && dy >= botEdge) {
+            ctx.fillStyle = dy - botEdge < 1.2 ? "#ff6ab8" : "#c04098"
+          } else continue
+          const px = ex + dx
+          const py = ey + dy
+          if (py < 17 || py > 168 || px < 2 || px > 157) continue
+          ctx.fillRect(px, py, 1, 1)
+        }
+      }
+    }
+    if (open && closed < 0.4) {
+      const pulse = Math.floor(t * 8) % 2 === 0
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2
+        put(ex + Math.round(Math.cos(ang) * 4), ey + Math.round(Math.sin(ang) * 3), pulse ? "#f4ffff" : "#9af6ff")
+        put(ex + Math.round(Math.cos(ang) * 7), ey + Math.round(Math.sin(ang) * 5), "#3ad4ff")
+      }
+    }
+    if (closed < 0.42) {
+      ctx.fillStyle = "#5a38c8"
+      ctx.fillRect(ox - 7, oy - 16, 6, 5)
+      ctx.fillStyle = "#3ad4ff"
+      ctx.fillRect(ox - 6, oy - 15, 4, 3)
+      const px = ox - 4 + glance
+      const py = oy - 14
+      ctx.fillStyle = "#080414"
+      ctx.fillRect(px - 1, py - 1, 3, 4)
+      ctx.fillStyle = open || this.voidGazeHot ? "#f4f8ff" : "#d8f4ff"
+      ctx.fillRect(px - 1, py - 1, 1, 1)
+    }
+    if (this.voidGaze >= 0) this.drawEyeLaser(ctx, ox, oy)
+    ctx.restore()
+  },
+
+  eyePupil(this: Game, ox: number, oy: number): { x: number; y: number } {
+    const spr = this.voidCore
+    const left = ox - Math.round((spr?.width ?? 84) / 2)
+    const top = oy - Math.round((spr?.height ?? 85) / 2)
+    return { x: left + 39, y: top + 35 }
+  },
+
+  drawEyeLaser(this: Game, ctx: CanvasRenderingContext2D, ox: number, oy: number): void {
+    if (this.voidGaze < 0 || this.bossActDur <= 0) return
+    const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
+    const phase = this.voidGazeHot ? "fire" : k >= 0.78 ? "collapse" : "charge"
+    const pupil = this.eyePupil(ox, oy)
+    const t = this.time
+    const charge = phase === "charge" ? clamp((k - 0.22) / 0.28, 0, 1) : 1
+    const fade = phase === "collapse" ? clamp(1 - (k - 0.78) / 0.18, 0, 1) : 1
+    const pix = (x: number, y: number, color: string) => {
+      const px = Math.round(x)
+      const py = Math.round(y)
+      if (py < 16 || py > H - 12 || px < 2 || px > W - 3) return
+      ctx.fillStyle = color
+      ctx.fillRect(px, py, 1, 1)
+    }
+    const glow = phase === "fire" ? 8 : 3 + Math.round(charge * 3)
+    for (let dy = -glow; dy <= glow; dy++) {
+      const span = Math.round(Math.sqrt(Math.max(0, glow * glow - dy * dy)))
+      if (span < 2) continue
+      pix(pupil.x - span, pupil.y + dy, dy % 2 === 0 ? "#7af6ff" : "#c060ff")
+      pix(pupil.x + span, pupil.y + dy, dy % 2 === 0 ? "#f4ffff" : "#3ad4ff")
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = t * (phase === "fire" ? 12 : 7) + i
+      const rad = 2 + (i % 2) + charge
+      pix(pupil.x + Math.cos(a) * rad, pupil.y + Math.sin(a) * rad, i % 2 === 0 ? "#ffffff" : "#e8a8ff")
+    }
+    pix(pupil.x, pupil.y, "#ffffff")
+    pix(pupil.x - 1, pupil.y, "#f4ffff")
+    pix(pupil.x + 1, pupil.y, "#f4ffff")
+    if (phase === "charge") return
+    const y0 = pupil.y
+    const y1 = H - 18
+    const span = Math.max(1, y1 - y0)
+    const yEnd = Math.round(y0 + span * fade)
+    const x = Math.round(pupil.x)
+    const pulse = Math.floor(t * 24)
+    for (let y = y0; y <= yEnd; y++) {
+      const hot = (y + pulse) % 10 < 3
+      ctx.fillStyle = (y + pulse) % 3 === 0 ? "#1a3058" : "#100820"
+      ctx.fillRect(x - 7, y, 1, 1)
+      ctx.fillRect(x + 7, y, 1, 1)
+      ctx.fillStyle = hot ? "#7af6ff" : "#143050"
+      ctx.fillRect(x - 6, y, 1, 1)
+      ctx.fillRect(x + 6, y, 1, 1)
+      ctx.fillStyle = hot ? "#e8a8ff" : "#4a1870"
+      ctx.fillRect(x - 5, y, 1, 1)
+      ctx.fillRect(x + 5, y, 1, 1)
+      ctx.fillStyle = hot ? "#ffffff" : "#7af6ff"
+      ctx.fillRect(x - 4, y, 2, 1)
+      ctx.fillRect(x + 3, y, 2, 1)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(x - 2, y, 5, 1)
+      if ((y + pulse) % 11 === 0) {
+        let ax = x + 6
+        let bx = x - 6
+        for (let s = 0; s < 5; s++) {
+          const jag = s % 2 === 0 ? 1 : 0
+          pix(ax + jag, y + s, s < 2 ? "#ffffff" : "#7af6ff")
+          pix(bx - jag, y + s, s < 2 ? "#e8a8ff" : "#c060ff")
+          ax += 1
+          bx -= 1
+        }
+      }
+    }
+    if (phase === "fire") {
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(x - 4, y1 - 2, 9, 3)
+      ctx.fillStyle = "#7af6ff"
+      ctx.fillRect(x - 8, y1 + 1, 17, 1)
+      ctx.fillStyle = "#c060ff"
+      ctx.fillRect(x - 12, y1 + 2, 5, 1)
+      ctx.fillRect(x + 8, y1 + 2, 5, 1)
+      pix(x - 10, y1 - 4, "#ffffff")
+      pix(x + 10, y1 - 3, "#7af6ff")
+      pix(x - 6, y1 - 6, "#e8a8ff")
+      pix(x + 7, y1 - 5, "#ffffff")
+    }
+  },
+
+  drawEvilClone(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, hurt: boolean, attack: boolean, side: number): void {
+    const spr = hurt && this.cloneFlash ? this.cloneFlash : this.clone
+    const hover = Math.round(Math.sin(this.time * 1.7))
+    const mirror = clamp(-this.vx / 160, -1, 1)
+    const tilt = clamp(side * (this.bossPose === "move" ? 1 : 0.25) + mirror * 0.45, -1, 1)
+    const flick = Math.floor(this.time * 14) % 3
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4)
+    if (!spr) return
+    const dx = Math.round(x - spr.width / 2 + tilt * 2)
+    let dy = Math.round(y - 24) + hover
+    if (dy < 18) dy = 18
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(spr, dx, dy)
+    const eye = attack || pulse > 0.6 ? "#fff0e0" : "#ff4040"
+    ctx.fillStyle = eye
+    ctx.fillRect(dx + 26, dy + 24, 1, 1)
+    if (attack) ctx.fillRect(dx + 25, dy + 25, 2, 1)
+    for (const ex of [dx + 16, dx + 32]) {
+      const len = 2 + flick + (this.bossPose === "move" ? 2 : 0)
+      ctx.fillStyle = "#ff3818"
+      ctx.fillRect(ex, dy + 4 - len, 3, len)
+      ctx.fillStyle = flick === 0 ? "#fff0e0" : "#ffb020"
+      ctx.fillRect(ex + 1, dy + 4 - len, 1, Math.max(1, len - 1))
+    }
+    if (hurt) {
+      ctx.fillStyle = "#fff0e0"
+      ctx.fillRect(dx + 8, dy + 16, 2, 1)
+      ctx.fillRect(dx + 40, dy + 18, 2, 1)
+      ctx.fillRect(dx + 24, dy + 36, 1, 1)
+    }
+    ctx.restore()
+  },
+
+  drawBroodQueen(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean): void {
+    const spr = hurt && this.queenFlash ? this.queenFlash : this.queen
+    if (!spr) {
+      paintBroodQueen(ctx, this.time, x, y, { open, hurt, attack })
+      return
+    }
+    const hover = this.broodBirth ? 0 : Math.round(Math.sin(this.time * 1.6))
+    const dx = Math.round(x - spr.width / 2)
+    let dy = Math.round(y - 18) + hover
+    if (!this.broodBirth && dy < 22) dy = 22
+    const beat = this.time * (attack ? 5.5 : 2.6)
+    const lift = Math.round(Math.sin(beat) * 9)
+    const hind = Math.round(Math.sin(beat - 0.5) * 6)
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    const wing = (side: number, rootX: number, rootY: number, reach: number, tipLift: number, chord: number) => {
+      for (let i = 0; i <= reach; i++) {
+        const t = i / reach
+        const wx = rootX + side * i
+        if (wx < 4 || wx > 155) continue
+        const width = Math.sin(Math.min(1, t / 0.8) * Math.PI)
+        const half = t < 0.06 ? 1 : Math.max(2, Math.round(chord * width))
+        const axis = rootY - Math.round(tipLift * t)
+        const top = Math.max(16, axis - half)
+        const bot = axis + half
+        if (bot < 16) continue
+        for (let yy = top; yy <= bot; yy++) {
+          const edge = yy === top || yy === bot
+          ctx.fillStyle = edge ? (yy === top ? "#7a5098" : "#100814") : (i + yy) % 4 === 0 ? "#1a1028" : "#3a2060"
+          ctx.fillRect(wx, yy, 1, 1)
+        }
+        if (i % 9 === 0) {
+          ctx.fillStyle = "#140c22"
+          ctx.fillRect(wx, top, 1, bot - top + 1)
+        }
+      }
+    }
+    wing(-1, dx + 22, dy + 34, 46, 6 + lift, 5)
+    wing(1, dx + 50, dy + 34, 46, 6 + lift, 5)
+    wing(-1, dx + 26, dy + 44, 28, 1 + hind, 3)
+    wing(1, dx + 46, dy + 44, 28, 1 + hind, 3)
+    ctx.drawImage(spr, dx, dy)
+    ctx.fillStyle = "#3ec8b0"
+    ctx.fillRect(dx + 18, dy + 32, 3, 3)
+    ctx.fillRect(dx + 51, dy + 32, 3, 3)
+    const blinkAt = this.time % 3.6
+    const lid = blinkAt > 3.42 ? 3 : blinkAt > 3.28 ? 1 : 0
+    const glance = this.player.x < x - 10 ? -1 : this.player.x > x + 10 ? 1 : 0
+    const eyes: [number, number][] = [
+      [dx + 22, dy + 15],
+      [dx + 45, dy + 15],
+    ]
+    for (const eye of eyes) {
+      const ex = eye[0]
+      const ey = eye[1]
+      if (lid === 0) {
+        ctx.fillStyle = "#f6fff8"
+        ctx.fillRect(ex + 2 + glance, ey + 1, 1, 1)
+      } else {
+        ctx.fillStyle = "#241430"
+        ctx.fillRect(ex + 1, ey, 4, lid)
+      }
+    }
+    const chew = attack ? 2 : Math.round((Math.sin(this.time * 2.2) + 1) * 0.5)
+    ctx.fillStyle = "#1a4838"
+    ctx.fillRect(dx + 27, dy + 22, 2, 3 + chew)
+    ctx.fillRect(dx + 43, dy + 22, 2, 3 + chew)
+    ctx.fillStyle = "#3ec8b0"
+    ctx.fillRect(dx + 26, dy + 24 + chew, 2, 2)
+    ctx.fillRect(dx + 44, dy + 24 + chew, 2, 2)
+    if (open) {
+      const cx = dx + 36
+      const cy = dy + 40
+      ctx.fillStyle = "#c8fff2"
+      ctx.fillRect(cx - 3, cy - 2, 6, 5)
+      ctx.fillStyle = "#f6fff8"
+      ctx.fillRect(cx - 1, cy - 1, 2, 3)
+    }
+    if (this.bossAct === "acid" && this.bossWind > 0) {
+      const swell = 1 + Math.floor((Math.sin(this.time * 12) + 1) * 2)
+      ctx.fillStyle = "#14380c"
+      ctx.fillRect(dx + 33, dy + 25, 6, swell + 2)
+      ctx.fillStyle = "#6ec828"
+      ctx.fillRect(dx + 34, dy + 26, 4, swell)
+      ctx.fillStyle = "#d6ff62"
+      ctx.fillRect(dx + 35, dy + 26, 2, 1)
+      const drip = Math.floor(this.time * 16) % 8
+      ctx.fillStyle = "#6ec828"
+      ctx.fillRect(dx + 34, dy + 28 + drip, 1, 1)
+      ctx.fillRect(dx + 37, dy + 28 + ((drip + 4) % 8), 1, 1)
+    } else if (this.bossAct === "sting" && this.bossWind > 0) {
+      const pull = Math.round(Math.sin(this.time * 14) * 2)
+      ctx.fillStyle = "#2a0838"
+      ctx.fillRect(dx + 30 + pull, dy + 70, 3, 2)
+      ctx.fillRect(dx + 39 - pull, dy + 70, 3, 2)
+      ctx.fillStyle = "#ff78e4"
+      ctx.fillRect(dx + 35, dy + 74, 2, 4)
+      ctx.fillStyle = "#ffd0f4"
+      ctx.fillRect(dx + 35, dy + 77, 2, 1)
+    } else if (this.bossAct === "swarm" && this.bossWind > 0) {
+      const openP = 1 + Math.round(Math.sin(this.time * 8) + 1)
+      ctx.fillStyle = "#1a1028"
+      ctx.fillRect(dx + 30 - openP, dy + 62, 3, 4)
+      ctx.fillRect(dx + 39 + openP, dy + 62, 3, 4)
+      ctx.fillStyle = "#7ee8d8"
+      ctx.fillRect(dx + 31 - openP, dy + 63, 1, 1)
+      ctx.fillRect(dx + 40 + openP, dy + 63, 1, 1)
+    }
+    ctx.restore()
+  },
+}
+
+export type DrawIceVoidBossesMethods = typeof drawIceVoidBossesMethods
