@@ -28,6 +28,7 @@ import { drawFireBossesMethods, type DrawFireBossesMethods } from "./engine-part
 import { drawIceVoidBossesMethods, type DrawIceVoidBossesMethods } from "./engine-parts/draw-ice-void-bosses"
 import { drawHudMethods, type DrawHudMethods } from "./engine-parts/draw-hud"
 import { installDebugHooks } from "./engine-parts/debug-hooks"
+import { asset } from "./asset"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -331,7 +332,7 @@ export class Game {
     if (!ctx) throw new Error("Canvas 2D unavailable")
     this.ctx = ctx
     ctx.imageSmoothingEnabled = false
-    this.sfx.warm("/music/combat.mp3?v=2")
+    this.sfx.warm(asset("music/combat.mp3?v=2"))
     this.sprites = {
       player: bake(PLAYER),
       spread: bake(SPREAD_SHIP),

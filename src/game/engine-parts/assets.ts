@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import { H, W } from "./shared"
 import { bakeWorldPlate } from "@/game/worlds"
+import { asset } from "../asset"
 
 // Loading and preparing the boss sprite images and world plates.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -53,7 +54,7 @@ export const assetsMethods = {
       this.leviBody = body
       this.leviJaw = jaw
     }
-    img.src = "/leviathan.png?v=3"
+    img.src = asset("leviathan.png?v=3")
   },
 
   loadTitan(this: Game): void {
@@ -80,7 +81,7 @@ export const assetsMethods = {
       fg.fillRect(0, 0, flash.width, flash.height)
       this.titanFlash = flash
     }
-    img.src = "/titan.png?v=1"
+    img.src = asset("titan.png?v=1")
   },
 
   sealSprite(this: Game, g: CanvasRenderingContext2D, w: number, h: number): void {
@@ -144,7 +145,7 @@ export const assetsMethods = {
       fg.fillRect(0, 0, flash.width, flash.height)
       this.queenFlash = flash
     }
-    img.src = "/queen.png?v=1"
+    img.src = asset("queen.png?v=1")
   },
 
   loadClone(this: Game): void {
@@ -170,7 +171,7 @@ export const assetsMethods = {
       fg.fillRect(0, 0, flash.width, flash.height)
       this.cloneFlash = flash
     }
-    img.src = "/clone.png?v=1"
+    img.src = asset("clone.png?v=1")
   },
 
   loadVoid(this: Game): void {
@@ -196,7 +197,7 @@ export const assetsMethods = {
       fg.fillRect(0, 0, flash.width, flash.height)
       this.voidFlash = flash
     }
-    img.src = "/void.png?v=2"
+    img.src = asset("void.png?v=2")
   },
 
   loadPhoenix(this: Game): void {
@@ -215,7 +216,7 @@ export const assetsMethods = {
       }
       img.src = src
     }
-    take("/phoenix.png?v=1", (canvas) => {
+    take(asset("phoenix.png?v=1"), (canvas) => {
       this.phoenix = canvas
       const flash = document.createElement("canvas")
       flash.width = canvas.width
@@ -228,23 +229,23 @@ export const assetsMethods = {
       g.fillRect(0, 0, flash.width, flash.height)
       this.phoenixFlash = flash
     })
-    take("/phoenix-up.png?v=3", (canvas) => {
+    take(asset("phoenix-up.png?v=3"), (canvas) => {
       this.phoenixUp = canvas
     })
-    take("/phoenix-open.png?v=1", (canvas) => {
+    take(asset("phoenix-open.png?v=1"), (canvas) => {
       this.phoenixOpen = canvas
     })
   },
 
   loadPlates(this: Game): void {
     const files: [string, string][] = [
-      ["planets", "/plates/planets.png?v=7"],
-      ["rocks", "/plates/rocks.png?v=6"],
-      ["war", "/plates/war.png"],
-      ["grave", "/plates/grave.png"],
-      ["frost", "/plates/frost.png?v=7"],
-      ["sun", "/plates/sun.png?v=7"],
-      ["magma", "/plates/magma.png?v=6"],
+      ["planets", asset("plates/planets.png?v=7")],
+      ["rocks", asset("plates/rocks.png?v=6")],
+      ["war", asset("plates/war.png")],
+      ["grave", asset("plates/grave.png")],
+      ["frost", asset("plates/frost.png?v=7")],
+      ["sun", asset("plates/sun.png?v=7")],
+      ["magma", asset("plates/magma.png?v=6")],
     ]
     for (const [env, src] of files) {
       if (env === "rocks") {
