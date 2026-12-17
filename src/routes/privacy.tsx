@@ -16,6 +16,8 @@ function Privacy() {
           <li>High scores, and the three initials you enter for them</li>
           <li>Whether you play with one ship or two</li>
           <li>Whether sound and music are on or off</li>
+          <li>Whether Auto Fire is on or off</li>
+          <li>Which first-time tips you have already seen</li>
         </ul>
         <p>That information is saved in this browser, on this device. It is not sent to a server. Clearing the browser data for this site deletes it.</p>
         <h2>What this game does not do</h2>
@@ -26,6 +28,7 @@ function Privacy() {
           <li>No camera, microphone, or location</li>
         </ul>
         <p>Pictures and music load from this same site so the game can run. That is not tied to your name.</p>
+        <p>If you tap Share after a game, your device&apos;s own share menu opens with your score. The game sends nothing; you choose whether and where to share it.</p>
         <Link to="/" className="pxbtn pxbtn-start">
           Back to the game
         </Link>

@@ -147,7 +147,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lamps i {
+  .lamps i,
+  .tip {
     animation: none;
   }
 }
@@ -186,6 +187,34 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/* One-time tip shown over the top of the playfield. */
+.tip {
+  position: absolute;
+  top: 1.5%;
+  left: 4%;
+  right: 4%;
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  pointer-events: none;
+  text-align: center;
+  font-family: var(--font-retro);
+  font-size: clamp(0.46rem, 2.3vw, 0.62rem);
+  line-height: 1.6;
+  color: #fff6d2;
+  background: rgba(5, 3, 12, 0.86);
+  box-shadow:
+    0 0 0 2px #05030c,
+    0 0 0 4px #ffb000;
+  animation: tip-in 0.25s ease-out;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 
 .scan {

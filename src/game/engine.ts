@@ -54,6 +54,10 @@ export class Game {
   firstGemDropped = false
   // Fire without holding a button. Defaults to on for touch screens; saved in Options.
   autoFire = false
+  // One-time tips: each shows once, the first time its thing appears, and is remembered.
+  tipsSeen: string[] = []
+  tip = ""
+  tipT = 0
   bannerT = 0
   diveClock = 1.4
   enterStyle: EnterStyle = "column"
@@ -704,6 +708,15 @@ export class Game {
     this.persist()
   }
 
+  showTip(id: string, text: string) {
+    if (this.tipsSeen.includes(id) || this.mode === "title") return
+    this.tipsSeen.push(id)
+    this.tip = text
+    this.tipT = 4.5
+    this.emit()
+    this.persist()
+  }
+
   toggleAutoFire() {
     this.autoFire = !this.autoFire
     this.emit()
@@ -901,6 +914,13 @@ export class Game {
   }
 
   tick(dt: number) {
+    if (this.tipT > 0 && this.mode !== "paused") {
+      this.tipT -= dt
+      if (this.tipT <= 0) {
+        this.tip = ""
+        this.emit()
+      }
+    }
     this.time += dt
     this.trauma = this.reduced ? 0 : Math.max(0, this.trauma - dt * 1.7)
     if (this.solarWarn > 0) this.solarWarn = Math.max(0, this.solarWarn - dt)
@@ -1291,6 +1311,7 @@ export class Game {
   }
 
   beginTwinSnatch() {
+    this.showTip("capture", "The captain's blue beam can grab your ship! Shoot the captain carrying it to win it back and fly two ships.")
     this.twinScripted = true
     this.twinPhase = "approach"
     this.twinReward = false
@@ -1488,7 +1509,9 @@ export class Game {
       b.vx *= 0.35
       b.vy = Math.max(24, b.vy * 0.78)
     } else if (this.envId === "rocks") {
-      b.vx += b.x < this.player.x ? 16 : -16
+      // Asteroid-world shots bend toward the ship. Stage 6, the first stage after the
+      // first boss, bends them gently; the full pull starts at stage 7.
+      b.vx += (b.x < this.player.x ? 1 : -1) * (this.stage <= 6 ? 6 : 16)
       // Paired shots start at stage 7, so the first asteroid stage after the boss is a step, not a wall.
       const mate = this.stage >= 7 ? this.allocBullet() : null
       if (mate) {
@@ -1747,6 +1770,7 @@ export class Game {
     if (pick) {
       this.firstGemDropped = true
       this.gem = { x, y, vx: 0, vy: 32, kind: pick, alive: true, t: 0 }
+      this.showTip("gem", "Catch the falling gem to power up your ship!")
       return
     }
     const bossUp = this.wave === "boss" || this.enemies.some((e) => e.alive && e.kind === "mega")
@@ -1757,6 +1781,7 @@ export class Game {
       kind = others[Math.floor(Math.random() * others.length)] ?? "lance"
     }
     this.gem = { x, y, vx: 0, vy: 32, kind, alive: true, t: 0 }
+    this.showTip("gem", "Catch the falling gem to power up your ship!")
   }
 
   gemColor(kind: GemKind) {
@@ -2129,7 +2154,10 @@ export class Game {
     this.sfx.explode(big)
     this.hitstop = e.kind === "mega" ? 0.12 : e.kind === "boss" || e.kind === "pod" ? 0.06 : 0.03
     this.bump(e.kind === "mega" ? 1 : e.kind === "boss" ? 0.28 : e.kind === "pod" ? 0.12 : 0.05)
-    if (e.kind === "pod" && scored) this.splitPod(e)
+    if (e.kind === "pod" && scored) {
+      this.showTip("pod", "Gold pods split into two bees that dive past you. Hold still and let them go by!")
+      this.splitPod(e)
+    }
     if (e.capture && (this.twinPhase === "approach" || this.twinPhase === "grab")) this.twinPhase = "cancel"
     if (e.holding) this.releaseHold(e)
   }
@@ -3151,6 +3179,7 @@ export class Game {
   }
 
   launchDive(e: Enemy, capture: boolean, delay: number, style: number) {
+    if (capture) this.showTip("capture", "The captain's blue beam can grab your ship! Shoot the captain carrying it to win it back and fly two ships.")
     const s = this.slot(e)
     e.state = "dive"
     e.diveDelay = delay
@@ -3889,7 +3918,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -3904,6 +3933,7 @@ export class Game {
       naming: this.nameOn,
       ships: this.twin ? 2 : 1,
       autoFire: this.autoFire,
+      tip: this.tip,
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
   }
@@ -3921,6 +3951,7 @@ export class Game {
         sfx?: boolean
         music?: boolean
         autoFire?: boolean
+        tips?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -3951,6 +3982,7 @@ export class Game {
         this.sfx.setSfx(this.sfxOn)
       }
       if (typeof data.autoFire === "boolean") this.autoFire = data.autoFire
+      if (Array.isArray(data.tips)) this.tipsSeen = data.tips.filter((t): t is string => typeof t === "string")
       if (typeof data.music === "boolean") {
         this.musicOn = data.music
         this.sfx.setMusic(this.musicOn)
@@ -3964,7 +3996,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen }),
       )
     } catch {
       /* private mode */

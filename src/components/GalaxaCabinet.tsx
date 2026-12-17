@@ -4,6 +4,31 @@ import "@fontsource/press-start-2p/latin-400.css"
 import { Game, H, W, type Hud } from "@/game/engine"
 import { sectorFor } from "@/game/sectors"
 
+// Opens the device's share menu with the score and a link to the game.
+// Falls back to copying the message where sharing isn't available.
+async function shareScore(hud: Hud): Promise<"shared" | "copied" | "failed" | "cancelled"> {
+  const url = window.location.origin + window.location.pathname
+  const points = hud.score.toLocaleString("en-US")
+  const text =
+    hud.mode === "victory"
+      ? `I beat GALAXA with ${points} points. Can you?`
+      : `I reached stage ${hud.stage} in GALAXA with ${points} points. Can you beat me?`
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: "GALAXA", text, url })
+      return "shared"
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return "cancelled"
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text} ${url}`)
+    return "copied"
+  } catch {
+    return "failed"
+  }
+}
+
 const INITIAL: Hud = {
   mode: "title",
   score: 0,
@@ -16,6 +41,7 @@ const INITIAL: Hud = {
   naming: false,
   ships: 1,
   autoFire: false,
+  tip: "",
   scores: [],
 }
 
@@ -32,7 +58,9 @@ function statusLine(hud: Hud) {
   return `Stage ${hud.stage}. ${hud.lives} ships left.`
 }
 
-export function GalaxaCabinet() {
+// privacyHref: plain link to a privacy page, for builds without the app router
+// (the GitHub Pages build). Without it, the in-app /privacy route is used.
+export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const glassRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -45,6 +73,7 @@ export function GalaxaCabinet() {
   const fitRef = useRef<() => void>(() => {})
   const [hud, setHud] = useState<Hud>(INITIAL)
   const [panel, setPanel] = useState<Panel>("menu")
+  const [shareNote, setShareNote] = useState("")
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current
@@ -212,12 +241,28 @@ export function GalaxaCabinet() {
             </span>
           )}
           <span className="marquee-title">GALAXA</span>
-          <span className="lamps" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
+          {ended && !hud.naming ? (
+            <button
+              type="button"
+              className="chip"
+              onClick={async () => {
+                const result = await shareScore(hud)
+                if (result === "copied") setShareNote("Copied!")
+                else if (result === "failed") setShareNote("Can't share")
+                else return
+                window.setTimeout(() => setShareNote(""), 2200)
+              }}
+            >
+              {shareNote || "Share"}
+            </button>
+          ) : (
+            <span className="lamps" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </header>
         <div className="stage" ref={stageRef}>
           <div
@@ -231,6 +276,11 @@ export function GalaxaCabinet() {
             <canvas ref={canvasRef} width={W} height={H} aria-label="Galaxa playfield" />
             <div className="scan" />
             <div className="vignette" />
+            {hud.tip ? (
+              <p className="tip" role="status">
+                {hud.tip}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -339,9 +389,15 @@ export function GalaxaCabinet() {
                 <button type="button" className="pxbtn" onClick={() => gameRef.current?.toggleShips()}>
                   {hud.ships === 2 ? "2 Ships" : "1 Ship"}
                 </button>
-                <Link to="/privacy" className="pxbtn pxbtn-side">
-                  Privacy
-                </Link>
+                {privacyHref ? (
+                  <a href={privacyHref} className="pxbtn pxbtn-side">
+                    Privacy
+                  </a>
+                ) : (
+                  <Link to="/privacy" className="pxbtn pxbtn-side">
+                    Privacy
+                  </Link>
+                )}
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
                 </button>
