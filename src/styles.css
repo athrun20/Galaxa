@@ -548,3 +548,54 @@ a.pxbtn {
 .legal .pxbtn {
   margin-top: 1.4rem;
 }
+
+/* Mouse-and-keyboard screens: keep the touch controls but make them a slim
+   strip, so the playfield gets the room. Touch screens are unchanged. */
+.key-hint {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dock {
+    flex: 0 0 auto;
+    min-height: 3.4rem;
+    gap: 0.5rem;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .move-well {
+    min-height: 2.7rem;
+  }
+
+  .finger-hint {
+    display: none;
+  }
+
+  .key-hint {
+    display: block;
+    color: #7ef6ff;
+    font-size: 0.62rem;
+    line-height: 1.6;
+    letter-spacing: 0.08em;
+    text-shadow: 2px 0 #ff2bd6;
+    pointer-events: none;
+  }
+
+  .fire {
+    width: 6.15rem;
+    height: 2.7rem;
+    border-radius: 0;
+    box-shadow:
+      0 0 0 2px #2a0614,
+      0 0 0 4px #ff2bd6,
+      inset 0 -5px 0 #7a0820,
+      inset 0 4px 0 #ff5a78;
+  }
+
+  .fire:active {
+    box-shadow:
+      0 0 0 2px #2a0614,
+      0 0 0 4px #3ee0ff,
+      inset 0 5px 0 #8a1030;
+  }
+}
