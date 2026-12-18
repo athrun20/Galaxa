@@ -11,6 +11,7 @@ export default tseslint.config(
     ignores: [
       "dist/**",
       "dist-pages/**",
+      "pages/sw-template.js",
       ".output/**",
       ".vercel/**",
       ".nitro/**",
