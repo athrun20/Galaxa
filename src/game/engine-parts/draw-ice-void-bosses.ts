@@ -2,6 +2,29 @@ import type { Game } from "@/game/engine"
 import { type Bullet, H, W, clamp } from "./shared"
 import { paintBroodQueen } from "@/game/brood"
 
+// Where assets.ts cuts the lower jaw out of the leviathan picture.
+const JAW_X = 112
+const JAW_Y = 34
+
+// A white silhouette of the leviathan, for the hit flash.
+let leviWhiteSrc: HTMLCanvasElement | null = null
+let leviWhiteImg: HTMLCanvasElement | null = null
+function leviWhite(src: HTMLCanvasElement): HTMLCanvasElement | null {
+  if (leviWhiteSrc === src) return leviWhiteImg
+  const c = document.createElement("canvas")
+  c.width = src.width
+  c.height = src.height
+  const g = c.getContext("2d")
+  if (!g) return null
+  g.drawImage(src, 0, 0)
+  g.globalCompositeOperation = "source-in"
+  g.fillStyle = "#ffffff"
+  g.fillRect(0, 0, c.width, c.height)
+  leviWhiteSrc = src
+  leviWhiteImg = c
+  return c
+}
+
 // Drawing the leviathan, frost, dreadnought, void, clone and brood bosses and their attacks.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 export const drawIceVoidBossesMethods = {
@@ -44,6 +67,64 @@ export const drawIceVoidBossesMethods = {
     ctx.fillRect(x - 1, top, 3, h)
   },
 
+  /* Draws the leviathan picture one pixel column at a time so it looks alive
+     without changing the artwork: a wave runs down the body (the head stays
+     steady, the coils ripple more towards the tail), the lower jaw hinges open
+     to breathe and wider to attack, and it flashes white when hit. */
+  drawLeviathanBody(
+    this: Game,
+    ctx: CanvasRenderingContext2D,
+    spr: HTMLCanvasElement,
+    x0: number,
+    y0: number,
+    live: boolean,
+    hurt: boolean,
+  ): void {
+    const body = this.leviBody
+    const jaw = this.leviJaw
+    const px = this.leviPixels
+    if (!live || !body || !jaw || !px) {
+      ctx.drawImage(spr, x0, y0)
+      return
+    }
+    const w = spr.width
+    const h = spr.height
+    const t = this.leviClock
+    const open = clamp(this.leviJawAnim, 0, 3.5)
+    for (let x = 0; x < w; x++) {
+      // 0 at the tail end of the picture, 1 at the neck; the head (x >= 104) stays still.
+      const tail = clamp((104 - x) / 104, 0, 1)
+      const amp = tail * tail * 3 + tail * 0.6
+      const dy = Math.round(Math.sin(t * 2.3 + x * 0.085) * amp)
+      ctx.drawImage(body, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
+      if (x < JAW_X) continue
+      const drop = Math.round((open * (x - JAW_X)) / (w - JAW_X))
+      if (drop > 0 && (px.data[(JAW_Y * w + x) * 4 + 3] ?? 0) > 20) {
+        // Fill the gap the jaw leaves by stretching the face pixel just above it.
+        ctx.drawImage(body, x, JAW_Y - 1, 1, 1, x0 + x, y0 + dy + JAW_Y, 1, drop)
+      }
+      ctx.drawImage(jaw, x, JAW_Y, 1, h - JAW_Y, x0 + x, y0 + dy + JAW_Y + drop, 1, h - JAW_Y)
+    }
+    if (hurt) {
+      const white = leviWhite(spr)
+      if (white) {
+        ctx.globalAlpha = 0.55
+        ctx.drawImage(white, x0, y0)
+        ctx.globalAlpha = 1
+      }
+    }
+    // Frost mist drifting from the mouth.
+    for (let i = 0; i < 5; i++) {
+      const life = (t * 0.7 + i / 5) % 1
+      const mx = x0 + 136 + life * 9 + Math.sin(t * 3 + i) * 1.5
+      const my = y0 + 44 + open + life * 10
+      ctx.globalAlpha = (1 - life) * 0.75
+      ctx.fillStyle = i % 2 ? "#d8f4ff" : "#9ee7ff"
+      ctx.fillRect(Math.round(mx), Math.round(my), life < 0.4 ? 1 : 2, 1)
+    }
+    ctx.globalAlpha = 1
+  },
+
   drawLeviathan(
     this: Game,
     ctx: CanvasRenderingContext2D,
@@ -68,7 +149,7 @@ export const drawIceVoidBossesMethods = {
       ctx.translate(Math.round(hx), 0)
       const flip = this.bossAct === "breath" ? this.frostFace : hx < W * 0.45
       if (flip) ctx.scale(-1, 1)
-      ctx.drawImage(spr, x0, y0)
+      this.drawLeviathanBody(ctx, spr, x0, y0, live, flags.hurt)
       if (live && flags.jaw) {
         ctx.fillStyle = "#d8f4ff"
         ctx.fillRect(x0 + 122, y0 + 46, 2, 2)
