@@ -335,6 +335,8 @@ export class Game {
   phoenixGapTo = W - 34
   // Its own wing clock (it beats faster in its last stand) and the last stand.
   phoenixWingT = 0
+  // When its open core last took a hard hit (it flinches).
+  phoenixFlinchAt = -9
   phoenixLastStand = false
   phoenixShedAt = 0
   // Feathers knocked off by hits, and embers it sheds in its last stand.
@@ -2375,6 +2377,7 @@ export class Game {
       if (e.pattern === 5) {
         this.phoenixHitAt = this.time
         if (this.isFinalStage()) this.phoenixPlume(e)
+        if (exposed) this.phoenixFlinchAt = this.time
       }
       e.hp -= exposed ? 2 : 1
       e.hurt = exposed ? 0.22 : 0.18

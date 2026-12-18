@@ -298,6 +298,9 @@ export const drawFireBossesMethods = {
     // Its wingbeat: the wings rise and fall, and its body lifts on each downstroke.
     const flap = this.phoenixFlap()
     if (!pose.defeat && !calm) y += flap.bob
+    // A hard hit on its open core makes it flinch.
+    const flinch = this.time - this.phoenixFlinchAt
+    if (flinch < 0.16 && !pose.defeat) y -= Math.round(2 * (1 - flinch / 0.16))
     if (pose.defeat || calm) spr = base
     else if (solar && pose.k < 0.34) spr = base
     else if (solar) spr = up
@@ -309,13 +312,16 @@ export const drawFireBossesMethods = {
     const ry = Math.round(y)
     ctx.save()
     ctx.imageSmoothingEnabled = false
+    const alive = this.isFinalStage() && !pose.defeat
+    if (alive) this.drawPhoenixHalo(ctx, rx, ry)
     this.drawPhoenixBody(ctx, sheet.canvas, rx, ry, pose.hurt)
     this.flickerFeatherTips(ctx, rx, ry, sheet.tips, spr === up)
     if (!pose.defeat) this.drawPhoenixFlames(ctx, rx, ry, sheet.tips)
+    if (alive) this.drawPhoenixLife(ctx, rx, ry, sheet.tips, charging || (solar && pose.k < 0.34) || (pose.act === "firebreath" && pose.k < 0.3) || (pose.act === "rain" && pose.k < 0.22))
     if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, sheet.tips)
     if (ring && pose.k < 0.3) this.drawSolarCore(ctx, rx, ry, pose.k)
     const open = pose.open || pose.defeat
-    const pulse = 0.45 + 0.55 * Math.sin(this.phoenixClock * 5)
+    const pulse = this.isFinalStage() ? 0.2 + 0.8 * this.phoenixHeart() : 0.45 + 0.55 * Math.sin(this.phoenixClock * 5)
     const heart = open ? 1 : pulse
     ctx.globalAlpha = 0.35 + heart * 0.45
     ctx.fillStyle = heart > 0.75 ? "#fff6d2" : "#ffc040"
