@@ -23,6 +23,11 @@ const EYES: [number, number][] = [
 // Rows above this are the head; below SHOULDER the arms hang free of the body.
 const NECK = 32
 const SHOULDER = 46
+// The head turns above HEAD_END, easing to nothing by NECK. The arms bend
+// through the shoulder between SHOULDER_TOP and SHOULDER_END.
+const HEAD_END = 20
+const SHOULDER_TOP = 38
+const SHOULDER_END = 58
 const ARM_L = 26
 const ARM_R = 82
 // Below the core, shots fly past its legs (which stand in the lake); from the
@@ -54,6 +59,24 @@ const EYE_BOXES: [number, number, number, number][] = [
   [57, 21, 5, 4],
 ]
 const MOUTH = { x: 54, y: 31 }
+
+// How far a pixel of the picture is moved by the head turn and the arm poses.
+function titanShift(px: number, py: number): [number, number] {
+  if (py < NECK) {
+    const k = py < HEAD_END ? 1 : (NECK - py) / (NECK - HEAD_END)
+    return [Math.round(pose.turn * k), 0]
+  }
+  if (py < SHOULDER_TOP || (px >= ARM_L && px < ARM_R)) return [0, 0]
+  const k = clamp((py - SHOULDER_TOP) / (SHOULDER_END - SHOULDER_TOP), 0, 1)
+  return px < ARM_L ? [Math.round(pose.dxL * k), Math.round(pose.dyL * k)] : [Math.round(pose.dxR * k), Math.round(pose.dyR * k)]
+}
+
+// The scratch canvas the titan is built in each frame, with room around the
+// picture for its arms to move.
+let bodyCanvas: HTMLCanvasElement | null = null
+const PAD_X = 8
+const PAD_TOP = 18
+const PAD_BOTTOM = 10
 
 let pixelsOf: HTMLCanvasElement | null = null
 let pixels: ImageData | null = null
@@ -110,31 +133,63 @@ export const titanMethods = {
     const flexR = attack || this.titanLiftR !== 0 ? 0 : flex((cycle - 0.61) / 0.07)
     const dyL = Math.round(this.titanLiftL - flexL * 2)
     const dyR = Math.round(this.titanLiftR - flexR * 2)
-    const turn = Math.round(pose.look * 1.4)
-    pose.turn = turn
+    pose.turn = clamp(Math.round(pose.look * 1.4), -1, 1)
     pose.dxL = dxL
     pose.dyL = dyL
     pose.dxR = dxR
     pose.dyR = dyR
     const w = spr.width
     const h = spr.height
-    // On a hit, a faint warm flash is laid over the normal picture.
-    const layers: [HTMLCanvasElement, number][] = [[spr, 1]]
-    if (flash && this.titanFlash) layers.push([this.titanFlash, 0.3])
-    for (const [src, alpha] of layers) {
-      ctx.globalAlpha = alpha
-      ctx.drawImage(src, 0, 0, w, NECK, x + turn, y, w, NECK)
-      ctx.drawImage(src, 0, NECK, w, SHOULDER - NECK, x, y + NECK, w, SHOULDER - NECK)
-      ctx.drawImage(src, ARM_L, SHOULDER, ARM_R - ARM_L, h - SHOULDER, x + ARM_L, y + SHOULDER, ARM_R - ARM_L, h - SHOULDER)
-      for (const [sx, sw, dx, dy] of [
-        [0, ARM_L, dxL, dyL],
-        [ARM_R, w - ARM_R, dxR, dyR],
-      ] as [number, number, number, number][]) {
-        // Lowered, the arm's top row is stretched to close the gap at the shoulder.
-        if (dy > 0) ctx.drawImage(src, sx, SHOULDER, sw, 1, x + sx + dx, y + SHOULDER, sw, dy)
-        ctx.drawImage(src, sx, SHOULDER, sw, h - SHOULDER, x + sx + dx, y + SHOULDER + dy, sw, h - SHOULDER)
-      }
+    // Built in a scratch canvas first, so the pieces join cleanly and a hit
+    // flash tints the whole titan once.
+    if (!bodyCanvas) bodyCanvas = document.createElement("canvas")
+    const bw = w + PAD_X * 2
+    const bh = h + PAD_TOP + PAD_BOTTOM
+    if (bodyCanvas.width !== bw || bodyCanvas.height !== bh) {
+      bodyCanvas.width = bw
+      bodyCanvas.height = bh
     }
+    const g = bodyCanvas.getContext("2d")
+    if (!g) return
+    g.imageSmoothingEnabled = false
+    g.globalCompositeOperation = "source-over"
+    g.clearRect(0, 0, bw, bh)
+    const ox0 = PAD_X
+    const oy0 = PAD_TOP
+    // Head: turns a little, eased into the neck so nothing tears.
+    for (let r = 0; r < SHOULDER_TOP; r++) {
+      const [ox] = titanShift(50, r)
+      g.drawImage(spr, 0, r, w, 1, ox0 + ox, oy0 + r, w, 1)
+    }
+    // Shoulders and arms: each arm bends gradually through the shoulder, so it
+    // stays attached at the top and moves fully further down. A row that moved
+    // down is stretched over the space it left, and any gap at the joint is
+    // filled with the arm's own edge.
+    const prev = [0, 0]
+    for (let r = SHOULDER_TOP; r < h; r++) {
+      g.drawImage(spr, ARM_L, r, ARM_R - ARM_L, 1, ox0 + ARM_L, oy0 + r, ARM_R - ARM_L, 1)
+      ;[
+        [0, ARM_L, ARM_L - 1],
+        [ARM_R, w - ARM_R, ARM_R],
+      ].forEach(([sx, sw, edge], side) => {
+        const [ox, oy] = titanShift(sx!, r)
+        const last = prev[side]!
+        const top = oy > last ? r + last : r + oy
+        const tall = r + oy - top + 1
+        prev[side] = oy
+        g.drawImage(spr, sx!, r, sw!, 1, ox0 + sx! + ox, oy0 + top, sw!, tall)
+        if (side === 0 && ox < 0) g.drawImage(spr, edge!, r, 1, 1, ox0 + ARM_L + ox, oy0 + top, -ox, tall)
+        if (side === 1 && ox > 0) g.drawImage(spr, edge!, r, 1, 1, ox0 + ARM_R, oy0 + top, ox, tall)
+      })
+    }
+    if (flash) {
+      // On a hit, a faint warm flash over the whole titan.
+      g.globalCompositeOperation = "source-atop"
+      g.fillStyle = "rgba(255, 236, 200, 0.3)"
+      g.fillRect(0, 0, bw, bh)
+      g.globalCompositeOperation = "source-over"
+    }
+    ctx.drawImage(bodyCanvas, x - ox0, y - oy0)
     ctx.globalAlpha = 1
   },
 
@@ -143,7 +198,7 @@ export const titanMethods = {
     if (this.titanBlinking()) return
     const pulse = 0.5 + 0.5 * Math.sin(this.time * (this.titanRage ? 9 : 2.2))
     const hot = attack || this.titanRage || this.titanRoar > 0
-    const turn = Math.round(pose.look * 1.4)
+    const turn = titanShift(50, 22)[0]
     for (const [ex, ey] of EYES) {
       const cx = x + ex + turn
       const cy = y + ey
@@ -769,12 +824,7 @@ export const titanMethods = {
         }
       }
     }
-    const offset = (px: number, py: number): [number, number] => {
-      if (py < NECK) return [pose.turn, 0]
-      if (py >= SHOULDER && px < ARM_L) return [pose.dxL, pose.dyL]
-      if (py >= SHOULDER && px >= ARM_R) return [pose.dxR, pose.dyR]
-      return [0, 0]
-    }
+    const offset = titanShift
     // Heartbeat: a double beat ("lub-dub"), faster when enraged.
     const period = this.titanRage ? 0.95 : 1.6
     const beat = t % period
@@ -805,17 +855,18 @@ export const titanMethods = {
     if (this.titanBlinking()) {
       for (const [ex, ey, w, h] of EYE_BOXES) {
         ctx.fillStyle = "#241c22"
-        ctx.fillRect(x + ex + pose.turn, y + ey, w, h)
+        const [ox] = titanShift(ex, ey)
+        ctx.fillRect(x + ex + ox, y + ey, w, h)
         ctx.fillStyle = "#4a3a3e"
-        ctx.fillRect(x + ex + pose.turn, y + ey + h - 1, w, 1)
+        ctx.fillRect(x + ex + ox, y + ey + h - 1, w, 1)
       }
     }
     // Smoke from its mouth as it breathes out, and heat steaming off its shoulders.
     const breath = Math.sin(t * 1.15)
     const puffs: [number, number, number, number][] = [
-      [MOUTH.x + pose.turn, MOUTH.y, 0, breath < -0.2 ? 1 : 0.25],
-      [20 + pose.dxL, SHOULDER - 8, -1, 0.55],
-      [88 + pose.dxR, SHOULDER - 8, 1, 0.55],
+      [MOUTH.x + titanShift(MOUTH.x, MOUTH.y)[0], MOUTH.y, 0, breath < -0.2 ? 1 : 0.25],
+      [20 + titanShift(20, SHOULDER - 8)[0], SHOULDER - 8, -1, 0.55],
+      [88 + titanShift(88, SHOULDER - 8)[0], SHOULDER - 8, 1, 0.55],
     ]
     puffs.forEach(([px, py, drift, strength], n) => {
       for (let i = 0; i < 4; i++) {
