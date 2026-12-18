@@ -14,7 +14,6 @@ export const drawPlayMethods = {
     this.drawDragonTell(ctx)
     this.drawRift(ctx)
     this.drawCoreFire(ctx)
-    this.drawFrostAim(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
       const broodDrop = e.kind === "mega" && e.pattern === 3 && this.broodBirth
@@ -127,7 +126,8 @@ export const drawPlayMethods = {
         } else if (e.kind === "mega" && e.pattern === 4) {
           const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
           this.drawLeviathan(ctx, e.x, e.y, {
-            hurt: e.hurt > 0 || this.bossFlash > 0,
+            // Only the first moment of each hit flashes, so steady fire doesn't strobe.
+            hurt: e.hurt > 0.15 || this.bossFlash > 0,
             open: e.open,
             jaw: this.bossPose === "attack" || this.bossWind > 0,
             cracks: ratio <= 0.3,
@@ -305,6 +305,8 @@ export const drawPlayMethods = {
       }
     }
     this.drawGlazeBeam(ctx)
+    // Leviathan warnings are drawn over the dragon so they are never hidden by it.
+    this.drawFrostAim(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
@@ -330,10 +332,13 @@ export const drawPlayMethods = {
           ctx.fillRect(b.x | 0, (b.y - 4) | 0, 1, 4)
         }
       } else if (b.style === "ice") {
+        this.drawIceGlow(ctx, b, 4)
         this.drawIceShard(ctx, b.x, b.y, b.vx)
       } else if (b.style === "shard") {
+        this.drawIceGlow(ctx, b, 4)
         this.drawCrystalShard(ctx, b)
       } else if (b.style === "glacier") {
+        this.drawIceGlow(ctx, b, 6)
         this.drawGlacierSpike(ctx, b)
       } else if (b.style === "surge") {
         this.drawSurge(ctx, b)

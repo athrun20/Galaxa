@@ -205,6 +205,10 @@ export const bossAiMethods = {
       e.x = clamp(e.x, e.pattern === 5 ? (diving ? 48 : 52) : wing ? 60 : 18, e.pattern === 5 ? (diving ? W - 48 : W - 52) : wing ? W - 60 : W - 18)
       e.y = clamp(e.y, e.pattern === 5 ? (diving ? 76 : 84) : e.pattern === 4 ? 46 : wing ? 56 : 20, e.pattern === 5 ? (diving ? 128 : 88) : 150)
     }
+    if (e.pattern === 4) {
+      // The head is the leviathan's weak spot: never let it leave the screen.
+      e.x = this.leviFlip(e) ? Math.min(e.x, W - 46) : Math.max(e.x, 46)
+    }
     this.bossX = e.x
     this.bossY = e.y
   },
