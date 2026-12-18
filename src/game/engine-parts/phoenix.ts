@@ -1051,19 +1051,18 @@ export const phoenixMethods = {
     const look = this.player.alive ? (this.player.x < cx - 12 ? -1 : this.player.x > cx + 12 ? 1 : 0) : 0
     const cycle = t % 4.3
     const blink = cycle < 0.11 || (Math.floor(t / 4.3) % 3 === 1 && cycle > 0.22 && cycle < 0.32)
-    for (const ex of [x + 53, x + 65]) {
+    // The eyes are the two slits just above the beak, under its brows.
+    for (const ex of [x + 55, x + 63]) {
       if (blink) {
         ctx.fillStyle = "#6a0c04"
-        ctx.fillRect(ex, y + 36, 2, 1)
-        ctx.fillStyle = "#2a0402"
-        ctx.fillRect(ex, y + 37, 2, 1)
+        ctx.fillRect(ex, y + 34, 2, 1)
         continue
       }
-      this.phoenixGlow(ctx, ex + 1, y + 36.5, charging ? 5 : 3, charging ? 0.9 : 0.5, charging || this.phoenixReborn)
+      this.phoenixGlow(ctx, ex + 1, y + 34.5, charging ? 5 : 3, charging ? 0.9 : 0.5, charging || this.phoenixReborn)
       ctx.fillStyle = charging ? "#ffffff" : "#ffd24a"
-      ctx.fillRect(ex, y + 36, 2, 1)
+      ctx.fillRect(ex, y + 34, 2, 1)
       ctx.fillStyle = "#fffef2"
-      ctx.fillRect(ex + (look < 0 ? 0 : look > 0 ? 1 : Math.floor(t * 0.7) % 2), y + 36, 1, 1)
+      ctx.fillRect(ex + (look < 0 ? 0 : look > 0 ? 1 : Math.floor(t * 0.7) % 2), y + 34, 1, 1)
     }
     // Heart.
     const beat = this.phoenixHeart()
