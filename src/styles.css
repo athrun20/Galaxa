@@ -253,6 +253,33 @@
   box-shadow: inset 0 3px 0 #ff2bd6;
 }
 
+/* Daily Challenge */
+.pxbtn-daily {
+  color: #ffb000;
+}
+
+.daily-rules {
+  margin: 0;
+  font-family: var(--font-retro);
+  font-size: 0.55rem;
+  line-height: 1.8;
+  color: #fff6d2;
+  text-align: center;
+}
+
+.daily-best {
+  margin: 0.2rem 0;
+  font-family: var(--font-retro);
+  font-size: 0.6rem;
+  color: #7ef6ff;
+  text-align: center;
+}
+
+.daily-best strong {
+  color: #ffb000;
+  font-weight: inherit;
+}
+
 /* An odd last button in the menu grid spans both columns. */
 .menu-grid > :last-child:nth-child(odd) {
   grid-column: span 2;

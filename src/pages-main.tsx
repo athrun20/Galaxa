@@ -5,3 +5,13 @@ import { GalaxaCabinet } from "@/components/GalaxaCabinet"
 import "@/styles.css"
 
 createRoot(document.getElementById("root")!).render(<GalaxaCabinet privacyHref="privacy.html" />)
+
+// Offline play and home-screen install: register the service worker that the
+// Pages build writes as sw.js (see scripts/finish-pages-build.mjs).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
+      /* offline play is a bonus; the game works without it */
+    })
+  })
+}

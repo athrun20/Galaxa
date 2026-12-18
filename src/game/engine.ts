@@ -30,6 +30,7 @@ import { drawHudMethods, type DrawHudMethods } from "./engine-parts/draw-hud"
 import { installDebugHooks } from "./engine-parts/debug-hooks"
 import { asset } from "./asset"
 import { SHIPS, type ShipId, shipById } from "./ships"
+import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -68,6 +69,12 @@ export class Game {
   runGems: string[] = []
   runScoreBase = 0
   unlockCheckT = 0
+  // Daily Challenge: today's rules while a daily run is on (null otherwise), its
+  // seeded random numbers for gameplay, and the best daily score for that date.
+  daily: DailyRules | null = null
+  dailyRandom: (() => number) | null = null
+  dailyBest: { date: string; score: number } = { date: "", score: 0 }
+  pickBeforeDaily = 1
   bannerT = 0
   diveClock = 1.4
   enterStyle: EnterStyle = "column"
@@ -535,13 +542,72 @@ export class Game {
   }
 
   start() {
+    if (this.daily && (this.mode === "gameover" || this.mode === "victory")) {
+      // A daily run has no continues: Retry starts today's challenge again.
+      this.startDaily()
+      return
+    }
     if (this.mode === "gameover" && this.pickStage === this.stage) {
       this.continueRun()
       return
     }
+    this.launch()
+  }
+
+  startDaily() {
+    if (this.nameOn) this.commitName()
+    if (!this.daily) this.pickBeforeDaily = this.pickStage
+    const rules = dailyRules(todayKey())
+    this.daily = rules
+    this.dailyRandom = seededRandom(rules.seed)
+    this.pickStage = rules.stage
+    this.withDailyRandom(() => {
+      // Background stars and scenery also draw from the shared random numbers while
+      // they move, so they're reset from the day's seed too; otherwise leftovers
+      // from the title screen would shift everything after them.
+      this.seedStars()
+      this.launch()
+      if (this.envId) this.decor = seedDecor(this.envId)
+    })
+    if (rules.perk === "spread" || rules.perk === "rapid" || rules.perk === "lance") {
+      this.weapon = rules.perk
+      this.weaponT = WEAPON_TIME
+    } else if (rules.perk === "shield") {
+      this.shieldT = SHIELD_TIME
+      this.shieldFlash = 0.2
+    }
+    this.emit()
+  }
+
+  // Runs gameplay code with the day's seeded random numbers (when a daily run is on).
+  withDailyRandom(run: () => void) {
+    if (!this.dailyRandom) {
+      run()
+      return
+    }
+    const real = Math.random
+    Math.random = this.dailyRandom
+    try {
+      run()
+    } finally {
+      Math.random = real
+    }
+  }
+
+  // Keeps today's best daily score.
+  recordDaily() {
+    if (!this.daily) return
+    const date = this.daily.date
+    if (this.dailyBest.date !== date || this.score > this.dailyBest.score) {
+      this.dailyBest = { date, score: this.dailyBest.date === date ? Math.max(this.score, this.dailyBest.score) : this.score }
+      this.persist()
+    }
+  }
+
+  launch() {
     if (this.mode === "victory" && this.nameOn) this.commitName()
     const freshRun = this.mode === "victory"
-    if (freshRun) this.pickStage = 1
+    if (freshRun && !this.daily) this.pickStage = 1
     this.resetSwallow()
     for (const b of this.bullets) b.alive = false
     for (const p of this.particles) p.alive = false
@@ -561,7 +627,7 @@ export class Game {
     this.twinReward = false
     this.twinPhase = "off"
     this.twinScripted = false
-    this.player = { x: W / 2, y: 166, alive: true, dual: this.twin, invuln: 0 }
+    this.player = { x: W / 2, y: 166, alive: true, dual: this.twin && !this.daily, invuln: 0 }
     this.score = 0
     this.kills = 0
     this.resetRunProgress()
@@ -637,6 +703,11 @@ export class Game {
 
   toTitle() {
     if (this.nameOn) this.commitName()
+    if (this.daily) {
+      this.daily = null
+      this.dailyRandom = null
+      this.pickStage = this.pickBeforeDaily
+    }
     this.resetSwallow()
     this.score = 0
     this.kills = 0
@@ -961,7 +1032,8 @@ export class Game {
       this.acc += dt
       let guard = 0
       while (this.acc >= STEP && guard < 6) {
-        this.tick(STEP)
+        // Daily runs use the day's seeded numbers for gameplay; drawing keeps Math.random.
+        this.withDailyRandom(() => this.tick(STEP))
         this.acc -= STEP
         guard++
       }
@@ -2719,6 +2791,7 @@ export class Game {
     this.pendingStage = null
     this.hyperdriveAuthorized = false
     this.hyperdriveActive = false
+    this.recordDaily()
     this.mode = "victory"
     this.victoryT = 0
     this.endNext = 0
@@ -3341,6 +3414,7 @@ export class Game {
   }
 
   enterGameOver() {
+    this.recordDaily()
     this.mode = "gameover"
     this.bannerT = 0.45
     this.pickStage = this.stage
@@ -3991,7 +4065,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -4010,6 +4084,11 @@ export class Game {
       tipKind: this.tipKind,
       ship: this.shipId,
       unlocked: [...this.unlocked],
+      daily: !!this.daily,
+      dailyDate: todayKey(),
+      dailyRules: describeDaily(dailyRules(todayKey())),
+      // -1 means today's challenge hasn't been played yet.
+      dailyBest: this.dailyBest.date === todayKey() ? this.dailyBest.score : -1,
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
   }
@@ -4031,6 +4110,7 @@ export class Game {
         ship?: unknown
         unlocked?: unknown
         bosses?: unknown
+        dailyBest?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -4068,6 +4148,8 @@ export class Game {
           if (ship && !this.unlocked.includes(ship.id)) this.unlocked.push(ship.id)
         }
       }
+      const best = data.dailyBest as { date?: unknown; score?: unknown } | undefined
+      if (best && typeof best.date === "string" && typeof best.score === "number") this.dailyBest = { date: best.date, score: best.score }
       if (Array.isArray(data.bosses)) this.bossesBeaten = data.bosses.filter((n): n is number => typeof n === "number" && n > 0)
       if (typeof data.ship === "string" && this.unlocked.includes(shipById(data.ship).id)) this.shipId = shipById(data.ship).id
       if (typeof data.music === "boolean") {
@@ -4083,7 +4165,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest }),
       )
     } catch {
       /* private mode */
