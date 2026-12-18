@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
 import { TITAN_TOP } from "./titan"
+import { PHOENIX_LIFE } from "./phoenix"
 import { HOLE_Y } from "@/game/worlds"
 
 // Boss fights shared by every boss: spawning, movement, choosing and running attacks, and the core/titan attacks.
@@ -32,7 +33,7 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : this.bossLife()
+    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
@@ -93,6 +94,10 @@ export const bossAiMethods = {
     e.t += dt
     this.bossWind = Math.max(0, this.bossWind - dt)
     this.bossFlash = Math.max(0, this.bossFlash - dt)
+    if (e.pattern === 5 && this.phoenixRebirth >= 0) {
+      this.tickPhoenixRebirth(e, dt)
+      return
+    }
     this.notePhase(e)
     if (e.pattern === 7) {
       if (e.open) this.coreGap = Math.min(1, this.coreGap + dt * 16)
@@ -411,6 +416,7 @@ export const bossAiMethods = {
       let pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
       if (e.pattern === 4 && this.leviRage) pace *= 0.88
       if (e.pattern === 7 && this.stage === 30 && this.titanRage) pace *= 0.85
+      if (e.pattern === 5 && this.phoenixReborn) pace *= 0.85
       if (e.pattern === 5 && tier >= 2) {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
