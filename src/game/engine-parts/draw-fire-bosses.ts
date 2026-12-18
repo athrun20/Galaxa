@@ -443,6 +443,7 @@ export const drawFireBossesMethods = {
       ctx.imageSmoothingEnabled = false
       this.drawTitanRows(ctx, spr, x, y, flags.look, flags.attack, flags.hurt)
       this.drawTitanGlow(ctx, x, y, flags)
+      this.drawTitanLife(ctx, spr, x, y, flags.hurt)
       this.drawTitanEyes(ctx, x, y, flags.look, flags.attack)
       ctx.restore()
       this.drawTitanWaterline(ctx, x, y, spr)
