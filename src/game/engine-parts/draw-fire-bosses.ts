@@ -280,7 +280,6 @@ export const drawFireBossesMethods = {
   ): void {
     const base = this.phoenix
     if (!base) return
-    const phase = (this.phoenixClock % 2.6) / 2.6
     const up = this.phoenixUp ?? base
     let spr = base
     const charging = (pose.act === "flare" && pose.k < 0.4) || (pose.act === "nova" && pose.k < 0.4) || (pose.act === "barrage" && pose.k < 0.34)
@@ -296,21 +295,23 @@ export const drawFireBossesMethods = {
       }
       return
     }
+    // Its wingbeat: the wings rise and fall, and its body lifts on each downstroke.
+    const flap = this.phoenixFlap()
+    if (!pose.defeat && !calm) y += flap.bob
     if (pose.defeat || calm) spr = base
     else if (solar && pose.k < 0.34) spr = base
     else if (solar) spr = up
     else if (ring && pose.k < 0.88) spr = base
-    else if (charging || pose.act === "flare" || pose.act === "nova" || (phase >= 0.4 && phase < 0.68)) spr = up
+    else if (charging || pose.act === "flare" || pose.act === "nova" || flap.up) spr = up
     else if (pose.act === "barrage") spr = base
     const sheet = this.trimPhoenixSkirt(spr)
     const rx = Math.round(x)
     const ry = Math.round(y)
     ctx.save()
     ctx.imageSmoothingEnabled = false
-    if (pose.hurt) ctx.filter = "brightness(1.7)"
-    ctx.drawImage(sheet.canvas, rx, ry)
-    ctx.filter = "none"
+    this.drawPhoenixBody(ctx, sheet.canvas, rx, ry, pose.hurt)
     this.flickerFeatherTips(ctx, rx, ry, sheet.tips, spr === up)
+    if (!pose.defeat) this.drawPhoenixFlames(ctx, rx, ry, sheet.tips)
     if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, sheet.tips)
     if (ring && pose.k < 0.3) this.drawSolarCore(ctx, rx, ry, pose.k)
     const open = pose.open || pose.defeat

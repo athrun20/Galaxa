@@ -13,6 +13,7 @@
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
+import { type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
@@ -310,6 +311,11 @@ export class Game {
   leviBody: HTMLCanvasElement | null = null
   leviJaw: HTMLCanvasElement | null = null
   phoenixClock = 0
+  // The phoenix's rebirth: seconds into it (-1 when not happening), where it
+  // started from, and whether it has been reborn.
+  phoenixRebirth = -1
+  phoenixRebirthFrom = { x: 80, y: 60 }
+  phoenixReborn = false
   phoenixFeathers = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }>()
   shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   leviClock = 0
@@ -1553,6 +1559,8 @@ export class Game {
     this.leviRoar = 0
     this.titanRage = false
     this.titanRoar = 0
+    this.phoenixRebirth = -1
+    this.phoenixReborn = false
     this.titanLiftL = 0
     this.titanLiftR = 0
     this.titanSlamX = -1
@@ -2324,6 +2332,8 @@ export class Game {
 
   hurtEnemy(e: Enemy) {
     if (!this.player.alive) return
+    // The phoenix can't be hurt while it is being reborn.
+    if (e.kind === "mega" && e.pattern === 5 && this.phoenixRebirth >= 0) return
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
@@ -2351,6 +2361,11 @@ export class Game {
         this.spawnEscorts()
       }
       if (e.hp > 0) return
+      // The first time the phoenix's health runs out, it is reborn instead of dying.
+      if (e.pattern === 5 && this.isFinalStage() && !this.phoenixReborn) {
+        this.startPhoenixRebirth(e)
+        return
+      }
       this.killEnemy(e, true)
       return
     }
@@ -4427,6 +4442,7 @@ export interface Game
   extends IntroMethods,
     TitanMethods,
     CraterMethods,
+    PhoenixMethods,
     WavesMethods,
     BossAiMethods,
     BossIceMethods,
@@ -4439,4 +4455,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, titanMethods, craterMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

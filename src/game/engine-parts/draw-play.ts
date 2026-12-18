@@ -9,6 +9,7 @@ import { paintBossCloud } from "@/game/worlds"
 export const drawPlayMethods = {
   drawPlayWorld(this: Game, ctx: CanvasRenderingContext2D): void {
     this.drawMoltenRise(ctx)
+    this.drawPhoenixVeil(ctx)
     this.drawBeams(ctx)
     this.drawBossDeath(ctx)
     this.drawFlare(ctx)
@@ -139,7 +140,9 @@ export const drawPlayMethods = {
           const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
           const pw = this.phoenix.width
           const ph = this.phoenix.height
-          this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: e.hurt > 0 || this.bossFlash > 0, act: this.bossAct, k, defeat: false })
+          if (this.phoenixRebirth >= 0) this.drawPhoenixRebirth(ctx, e)
+          // Only the first moment of each hit flashes, so steady fire doesn't strobe.
+          else this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: e.hurt > (e.open ? 0.19 : 0.16), act: this.bossAct, k, defeat: false })
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
         else this.stamp(ctx, spr, dx, dy, dw, dh)
       } else {
