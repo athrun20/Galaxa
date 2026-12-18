@@ -154,8 +154,17 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
         const dockStyle = getComputedStyle(dock)
         dockHold = (parseFloat(dockStyle.minHeight) || 0) + (parseFloat(dockStyle.paddingTop) || 0) + (parseFloat(dockStyle.paddingBottom) || 0)
       }
-      const room = Math.max(96, rect.height - marquee - menu - dockHold)
-      const scale = Math.min(inner / W, room / H)
+      // Sideways touch screens put the controls and menus beside the screen
+      // (see the landscape block in styles.css), so the screen gets the full
+      // height and the width left between the two side columns.
+      const sideways = getComputedStyle(cab).display === "grid"
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const sideMin = Math.min(15 * rem, Math.max(9.5 * rem, window.innerWidth * 0.22))
+      const stageEl = cab.querySelector(".stage")
+      const stagePad = stageEl ? parseFloat(getComputedStyle(stageEl).paddingTop) + parseFloat(getComputedStyle(stageEl).paddingBottom) : 0
+      const room = sideways ? Math.max(96, rect.height - marquee - stagePad - parseFloat(style.paddingBottom || "0")) : Math.max(96, rect.height - marquee - menu - dockHold)
+      const across = sideways ? Math.max(96, inner - 2 * sideMin) : inner
+      const scale = Math.min(across / W, room / H)
       const next = Number.isFinite(scale) && scale > 0 ? scale : 1
       canvas.style.width = `${Math.max(1, Math.floor(W * next))}px`
       canvas.style.height = `${Math.max(1, Math.floor(H * next))}px`
