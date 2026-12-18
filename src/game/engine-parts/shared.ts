@@ -53,6 +53,20 @@ export type Hud = {
   dailyDate: string
   dailyRules: string
   dailyBest: number
+  shake: boolean
+  vibrate: boolean | null // null where the device can't vibrate
+  stats: {
+    games: number
+    playSeconds: number
+    bestStage: number
+    enemies: number
+    shipsLost: number
+    bossKills: number
+    gems: Record<string, number>
+    dailies: number
+    bosses: number
+    best: number
+  }
   scores: { name: string; score: number }[]
 }
 
