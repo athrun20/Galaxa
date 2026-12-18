@@ -298,6 +298,9 @@ export const drawFireBossesMethods = {
     // Its wingbeat: the wings rise and fall, and its body lifts on each downstroke.
     const flap = this.phoenixFlap()
     if (!pose.defeat && !calm) y += flap.bob
+    // Each ring bursting out of its chest makes it recoil.
+    const burst = this.time - this.phoenixRingAt
+    if (ring && burst < 0.2) y += Math.round(2 * (1 - burst / 0.2))
     // A hard hit on its open core makes it flinch.
     const flinch = this.time - this.phoenixFlinchAt
     if (flinch < 0.16 && !pose.defeat) y -= Math.round(2 * (1 - flinch / 0.16))
@@ -320,6 +323,17 @@ export const drawFireBossesMethods = {
     if (alive) this.drawPhoenixLife(ctx, rx, ry, sheet.tips, charging || (solar && pose.k < 0.34) || (pose.act === "firebreath" && pose.k < 0.3) || (pose.act === "rain" && pose.k < 0.22))
     if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, sheet.tips)
     if (ring && pose.k < 0.3) this.drawSolarCore(ctx, rx, ry, pose.k)
+    if (ring && pose.k < 0.24) {
+      // Embers swirl into its chest as it gathers the fire.
+      for (let i = 0; i < 10; i++) {
+        const f = (this.time * 1.8 + i / 10) % 1
+        const a = (Math.PI * 2 * i) / 10 + this.time * 4 + f * 2.5
+        const d = (1 - f) * 30 + 3
+        ctx.fillStyle = f > 0.7 ? "#fffef2" : "#ffb000"
+        ctx.fillRect(Math.round(rx + 60 + Math.cos(a) * d), Math.round(ry + 54 + Math.sin(a) * d * 0.8), 1, 1)
+      }
+    }
+    if (ring && burst < 0.3) this.phoenixGlow(ctx, rx + 60, ry + 54, 10 + burst * 70, 0.9 * (1 - burst / 0.3), true)
     const open = pose.open || pose.defeat
     const pulse = this.isFinalStage() ? 0.2 + 0.8 * this.phoenixHeart() : 0.45 + 0.55 * Math.sin(this.phoenixClock * 5)
     const heart = open ? 1 : pulse
@@ -960,40 +974,110 @@ export const drawFireBossesMethods = {
     }
   },
 
+  /* A ring of fire: a burning band with a dark edge (so it shows against the
+     sun and the bird), a hot white core, flames licking off it, and a bright
+     gate on each side of its gap. It fades in as it bursts out of the bird's
+     chest so it doesn't hide the bird. The deadly part is just the band. */
   drawSolarRing(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
     const rx = b.hunt
     if (rx < 4) return
     const scale = 0.92
-    const circ = Math.max(48, Math.ceil(Math.PI * 2 * rx))
-    const tick = Math.floor(this.time * 9)
-    for (let i = 0; i < circ; i++) {
-      const a = (i / circ) * Math.PI * 2
-      const d = Math.atan2(Math.sin(a - b.arc), Math.cos(a - b.arc))
-      const ad = Math.abs(d)
-      if (ad < b.wide) continue
-      const lip = ad < b.wide + 0.12
-      const c = Math.cos(a)
-      const s = Math.sin(a)
-      const n = (i * 17 + tick * 3) % 7
-      const put = (rad: number, color: string) => {
-        ctx.fillStyle = color
-        ctx.fillRect(Math.round(b.x + c * rad), Math.round(b.y + s * rad * scale), 1, 1)
-      }
-      if (lip) {
-        put(rx - 2, "#fffef2")
-        put(rx - 1, "#fff6c8")
-        put(rx, "#fffef2")
-        put(rx + 1, "#ffe566")
-        put(rx + 2, "#fff6c8")
-        continue
-      }
-      put(rx - 2, n === 0 ? "#fffef2" : "#ffe566")
-      put(rx - 1, "#ffd24a")
-      put(rx, n % 2 === 0 ? "#ff9a1e" : "#ff6a18")
-      put(rx + 1, "#c42812")
-      if (n !== 1 && n !== 4) put(rx + 2, n > 4 ? "#ff6a18" : "#9a1810")
-      if (n === 2) put(rx + 4, "#fff3b0")
+    const from = b.arc + b.wide
+    const to = b.arc + Math.PI * 2 - b.wide
+    const born = clamp((rx - 10) / 36, 0.25, 1)
+    const band = (width: number, color: string) => {
+      ctx.lineWidth = width
+      ctx.strokeStyle = color
+      ctx.beginPath()
+      ctx.ellipse(b.x, b.y, rx, rx * scale, 0, from, to)
+      ctx.stroke()
     }
+    ctx.save()
+    ctx.lineCap = "round"
+    ctx.globalAlpha = born
+    // A soft heat glow around it.
+    ctx.globalCompositeOperation = "lighter"
+    band(9, "rgba(255, 110, 30, 0.16)")
+    ctx.globalCompositeOperation = "source-over"
+    // Dark edge, burning band, hot core.
+    band(5, "rgba(40, 6, 2, 0.6)")
+    band(3.5, "#e8380e")
+    band(2, "#ffa024")
+    band(0.9, "#fff3c0")
+    // Flames licking off the band.
+    const circ = Math.max(24, Math.ceil(rx * 1.6))
+    const t = this.time
+    for (let i = 0; i < circ; i++) {
+      const a = from + ((to - from) * (i + 0.5)) / circ
+      const lick = Math.sin(t * 13 + i * 2.7) * 0.5 + 0.5
+      if (lick < 0.35) continue
+      const c = Math.cos(a)
+      const sn = Math.sin(a)
+      const out = rx + 2 + lick * 2.5
+      ctx.fillStyle = lick > 0.8 ? "#fff0b0" : lick > 0.55 ? "#ffb000" : "#ff5a12"
+      ctx.fillRect(Math.round(b.x + c * out), Math.round(b.y + sn * out * scale), 1, 1)
+    }
+    // The gates: a bright post of fire on each side of the gap.
+    for (const a of [from, to]) {
+      const gx = b.x + Math.cos(a) * rx
+      const gy = b.y + Math.sin(a) * rx * scale
+      ctx.globalCompositeOperation = "lighter"
+      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 7)
+      g.addColorStop(0, "rgba(255, 240, 180, 0.8)")
+      g.addColorStop(1, "rgba(255, 140, 30, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(gx - 7, gy - 7, 14, 14)
+      ctx.globalCompositeOperation = "source-over"
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(Math.round(gx) - 1, Math.round(gy) - 1, 2, 2)
+    }
+    ctx.restore()
+  },
+
+  /* Before and while the rings fly, gold markers on the floor show where each
+     ring's gap will pass: the next one glows bright, later ones are dim
+     outlines, and each goes out once its ring has passed. */
+  drawRingGates(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.wave !== "boss" || this.bossPattern !== 5 || this.bossFall > 0) return
+    const gates: number[] = []
+    for (const b of this.bullets) {
+      if (!b.alive || b.friendly || b.style !== "ring") continue
+      const sn = Math.sin(b.arc)
+      if (sn < 0.2) continue
+      const reach = (166 - b.y) / (0.92 * sn)
+      if (b.hunt > reach + 6) continue
+      gates.push(b.x + Math.cos(b.arc) * reach)
+    }
+    if (this.bossAct === "ring") gates.push(...this.phoenixRingAims.slice(this.cannonWave))
+    gates.forEach((gx, i) => {
+      const next = i === 0
+      const x = Math.round(gx)
+      const floor = H - 18
+      ctx.save()
+      if (next) {
+        // A shaft of gold light rising from the safe spot.
+        const a = 0.3 + 0.15 * Math.sin(this.time * 10)
+        ctx.globalCompositeOperation = "lighter"
+        const shaft = ctx.createLinearGradient(0, floor - 40, 0, floor)
+        shaft.addColorStop(0, "rgba(255, 190, 60, 0)")
+        shaft.addColorStop(1, `rgba(255, 190, 60, ${a})`)
+        ctx.fillStyle = shaft
+        ctx.fillRect(x - 7, floor - 40, 14, 40)
+        ctx.fillStyle = `rgba(255, 220, 120, ${a * 0.6})`
+        ctx.fillRect(x - 3, floor - 40, 6, 40)
+        ctx.globalCompositeOperation = "source-over"
+      }
+      ctx.globalAlpha = next ? 1 : 0.45
+      ctx.fillStyle = next ? "#fff0b0" : "#ffb000"
+      // Corner brackets on the floor marking the safe spot.
+      ctx.fillRect(x - 10, floor - 2, 3, 1)
+      ctx.fillRect(x - 10, floor - 4, 1, 2)
+      ctx.fillRect(x + 8, floor - 2, 3, 1)
+      ctx.fillRect(x + 10, floor - 4, 1, 2)
+      // Pips show the order: one for the next ring, two for the one after...
+      for (let p = 0; p <= i; p++) ctx.fillRect(x - i * 2 + p * 4, floor + 1, 2, 1)
+      ctx.restore()
+    })
   },
 
   flickerFeatherTips(

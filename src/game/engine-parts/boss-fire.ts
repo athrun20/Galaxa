@@ -248,6 +248,8 @@ export const bossFireMethods = {
       if (!e.shotB) {
         e.shotB = true
         this.sfx.novaCharge()
+        // Plan where each ring's gap will land, so the floor can show it ahead of time.
+        this.phoenixRingAims = [0, 1, 2].map((i) => this.solarRingAim(e, i))
       }
       return
     }
@@ -256,18 +258,26 @@ export const bossFireMethods = {
     if (this.mode === "playing" && this.cannonWave < 3 && k >= marks[this.cannonWave]!) {
       this.launchSolarRing(e, this.cannonWave)
       this.cannonWave += 1
-      this.sfx.flame()
+      this.phoenixRingAt = this.time
+      this.sfx.phoenixRing()
+      this.bump(0.18)
     }
     if (k > 0.72) e.open = true
+  },
+
+  // Where ring number `index` leaves its gap on the floor.
+  solarRingAim(this: Game, e: Enemy, index: number): number {
+    const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
+    const order = ratio <= 0.3 ? [1, 2, 0] : ratio <= 0.5 ? [2, 0, 1] : [0, 1, 2]
+    const slot = order[index] ?? 0
+    const aims = [clamp(e.x - 32, 28, W - 28), clamp(e.x + 32, 28, W - 28), clamp(e.x, 28, W - 28)]
+    return aims[slot] ?? e.x
   },
 
   launchSolarRing(this: Game, e: Enemy, index: number): void {
     const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
     const pace = ratio <= 0.3 ? 1.22 : ratio <= 0.5 ? 1.12 : 1
-    const order = ratio <= 0.3 ? [1, 2, 0] : ratio <= 0.5 ? [2, 0, 1] : [0, 1, 2]
-    const slot = order[index] ?? 0
-    const aims = [clamp(e.x - 32, 28, W - 28), clamp(e.x + 32, 28, W - 28), clamp(e.x, 28, W - 28)]
-    const aim = aims[slot] ?? e.x
+    const aim = this.phoenixRingAims[index] ?? this.solarRingAim(e, index)
     const y0 = e.y - 2
     const arc = Math.atan2((166 - y0) / 0.92, aim - e.x)
     let rings = 0
