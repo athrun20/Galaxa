@@ -32,7 +32,7 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 96 : this.bossLife()
+    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
