@@ -5,8 +5,10 @@ import { type Bullet, type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
 // drawn so it looks alive, and where shots hit it.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
-// How long its defeat lasts: it sinks into the lava, then the crater cools and fades.
-export const TITAN_FALL = 2.2
+// Its defeat: a last roar, then it bursts, sinks into the lava, and the
+// crater cools and fades.
+export const TITAN_ROAR = 0.95
+export const TITAN_FALL = TITAN_ROAR + 2.2
 // Screen y of the top of the picture while it stands in the lake.
 export const TITAN_TOP = 30
 // The surface of the lava lake: the body is hidden below this line.
@@ -674,6 +676,49 @@ export const titanMethods = {
           ctx.fill()
         }
       }
+    }
+  },
+
+  /* Its last roar (p from 0 to 1): rays of light burst from the core, the
+     eyes blaze, shockwaves ripple out from its head, and it ends in a flash. */
+  drawTitanRoar(this: Game, ctx: CanvasRenderingContext2D, cx: number, p: number): void {
+    const t = this.time
+    const left = Math.round(cx - (this.titan?.width ?? 109) / 2)
+    const top = TITAN_TOP - Math.round(p * 2)
+    const core = { x: left + TITAN_CORE.x, y: top + TITAN_CORE.y }
+    // Rays from the core, growing as the roar builds.
+    ctx.save()
+    ctx.lineCap = "round"
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10 + t * 0.8 + (i % 2) * 0.2
+      const len = (18 + (i % 3) * 10) * (0.3 + p * 1.2)
+      const ray = ctx.createLinearGradient(core.x, core.y, core.x + Math.cos(a) * len, core.y + Math.sin(a) * len)
+      ray.addColorStop(0, `rgba(255, 250, 225, ${0.4 + 0.5 * p})`)
+      ray.addColorStop(1, "rgba(255, 150, 40, 0)")
+      ctx.strokeStyle = ray
+      ctx.lineWidth = 1.5 + p * 2
+      ctx.beginPath()
+      ctx.moveTo(core.x, core.y)
+      ctx.lineTo(core.x + Math.cos(a) * len, core.y + Math.sin(a) * len)
+      ctx.stroke()
+    }
+    ctx.restore()
+    this.glowAt(ctx, core.x, core.y, 8 + p * 16, 0.6 + 0.4 * p)
+    for (const [ex, ey] of EYES) this.glowAt(ctx, left + ex + 1, top + ey + 1, 4 + p * 4, 0.9)
+    // Roar shockwaves rippling out from its head.
+    const head = { x: left + 54, y: top + 26 }
+    for (let i = 0; i < 3; i++) {
+      const age = (t * 1.8 + i / 3) % 1
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = `rgba(255, 220, 150, ${(1 - age) * 0.6})`
+      ctx.beginPath()
+      ctx.ellipse(head.x, head.y, 8 + age * 60, (8 + age * 60) * 0.7, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // It ends in a flash as it bursts.
+    if (p > 0.75) {
+      const f = (p - 0.75) / 0.25
+      this.glowAt(ctx, core.x, core.y, 20 + f * 70, 0.85 * f)
     }
   },
 }

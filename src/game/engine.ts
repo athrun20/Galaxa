@@ -11,7 +11,7 @@
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
-import { TITAN_CORE, TITAN_FALL, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
+import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
@@ -323,6 +323,7 @@ export class Game {
   titanRage = false
   titanRoar = 0
   titanCrumble = 0
+  titanBurst = false
   // Titan attacks: how far each arm is raised (negative) or slammed down,
   // where a slam lands, and where the eye beams meet the floor.
   titanLiftL = 0
@@ -1342,6 +1343,14 @@ export class Game {
       if (this.isFinalStage()) this.tickFinalRuin()
       if (!this.isFinalStage()) this.bump(0.04)
       if (this.bossPattern === 7 && this.stage === 30) {
+        if (TITAN_FALL - this.bossFall < TITAN_ROAR) this.bump(0.07)
+        else if (!this.titanBurst) {
+          this.titanBurst = true
+          this.spawnTitanRocks(this.bossX)
+          this.sfx.explode(true)
+          this.sfx.magmaBlast()
+          this.bump(1)
+        }
         for (const rock of this.titanRocks) {
           if (rock.life <= 0) continue
           rock.vy += 36 * dt
@@ -2454,8 +2463,13 @@ export class Game {
       this.cannonWave = 0
       for (const b of this.bullets) if (!b.friendly) b.alive = false
       this.say(`[BOSS] Boss defeated`)
-      if (e.pattern === 7 && this.stage === 30) this.spawnTitanRocks(e.x)
-      else {
+      if (e.pattern === 7 && this.stage === 30) {
+        // Its last roar; it bursts when the roar ends (see the boss-fall tick).
+        this.titanRoar = TITAN_ROAR
+        this.titanBurst = false
+        this.sfx.screech()
+        this.bump(0.8)
+      } else {
         this.firework(e.x - 10, e.y + 2, "#ffb000", true)
         this.firework(e.x + 8, e.y - 2, "#ff4040", false)
         if (e.pattern === 7) {

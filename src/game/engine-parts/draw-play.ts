@@ -1,6 +1,6 @@
 import type { Game } from "@/game/engine"
 import { type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
-import { TITAN_FALL } from "./titan"
+import { TITAN_FALL, TITAN_ROAR } from "./titan"
 import { drawText } from "@/game/font"
 import { paintBossCloud } from "@/game/worlds"
 
@@ -806,7 +806,22 @@ export const drawPlayMethods = {
     if (this.bossPattern === 7 && this.stage === 30) {
       // Defeated, the titan sinks into its lava, flickering; then the lava
       // crusts over and the crater fades away.
-      const fall = TITAN_FALL - this.bossFall
+      const fall0 = TITAN_FALL - this.bossFall
+      if (fall0 < TITAN_ROAR) {
+        // Its last roar: standing tall, arms trembling, eyes and core blazing.
+        const p = fall0 / TITAN_ROAR
+        this.drawTitanBody(ctx, this.bossX, 30 - Math.round(p * 2), {
+          look: 0,
+          face: 1,
+          open: true,
+          hurt: p > 0.7 && Math.floor(this.time * 16) % 2 === 0,
+          attack: true,
+          crust: 160,
+        })
+        this.drawTitanRoar(ctx, this.bossX, p)
+        return
+      }
+      const fall = fall0 - TITAN_ROAR
       const heat = 1 - clamp((fall - 1) / 1, 0, 1) * 0.85
       const fade = 1 - clamp((fall - 1.7) / 0.5, 0, 1)
       const sink = clamp(fall / 1.6, 0, 1)
