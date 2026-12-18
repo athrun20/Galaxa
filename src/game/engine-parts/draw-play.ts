@@ -91,8 +91,9 @@ export const drawPlayMethods = {
             look,
             face: 1,
             open: e.open,
-            hurt: e.hurt > 0 || this.bossFlash > 0,
-            attack: this.bossPose === "attack" || this.bossWind > 0,
+            // Only the first moment of each hit flashes, so steady fire doesn't strobe.
+            hurt: e.hurt > 0.15 || this.bossFlash > 0,
+            attack: this.bossPose === "attack" || this.bossWind > 0 || this.titanRoar > 0,
             crust: 160,
           })
         } else if (e.kind === "mega" && e.pattern === 7 && this.stage === 5) {

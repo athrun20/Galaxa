@@ -11,6 +11,7 @@
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
+import { TITAN_CORE, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
@@ -318,6 +319,11 @@ export class Game {
   leviRage = false
   leviRoar = 0
   leviTink = 0
+  // The molten titan enrages at half health too: it roars, its cracks blaze
+  // and it starts to crumble.
+  titanRage = false
+  titanRoar = 0
+  titanCrumble = 0
   leviSway = 0
   leviRows = Array.from({ length: 68 }, () => 0)
   leviPixels: ImageData | null = null
@@ -1166,6 +1172,16 @@ export class Game {
       // every few seconds gapes and snaps shut.
       const chomp = this.leviClock % 4.2
       if (this.leviRoar > 0) this.leviRoar = Math.max(0, this.leviRoar - dt)
+      if (this.titanRoar > 0) this.titanRoar = Math.max(0, this.titanRoar - dt)
+      if (this.titanRage && this.bossPattern === 7 && this.stage === 30 && this.wave === "boss" && this.mode === "playing") {
+        // Enraged, rock chips crumble off its body.
+        this.titanCrumble -= dt
+        if (this.titanCrumble <= 0) {
+          this.titanCrumble = 0.16 + Math.random() * 0.22
+          const side = Math.random() < 0.5 ? -1 : 1
+          this.mote(this.bossX + side * (8 + Math.random() * 40), TITAN_TOP + 30 + Math.random() * 60, Math.random() < 0.3 ? "#ffb024" : "#5a4a48")
+        }
+      }
       if (this.leviTink > 0) this.leviTink = Math.max(0, this.leviTink - dt)
       const jawTarget =
         this.leviRoar > 0
@@ -1510,6 +1526,8 @@ export class Game {
     this.bossTier = 1
     this.leviRage = false
     this.leviRoar = 0
+    this.titanRage = false
+    this.titanRoar = 0
     this.bossDefeatProcessed = false
     this.bossWarningShown = false
     this.bossState = "NO_BOSS"
@@ -2046,10 +2064,10 @@ export class Game {
     return (px.data[(iy * px.width + ix) * 4 + 3] ?? 0) > 20
   }
 
-  armorTink(x: number, y: number) {
-    // A little spray of ice chips off the armor.
-    this.burst(x, y + 2, "#d8f4ff", 3)
-    this.mote(x, y, "#ffffff")
+  armorTink(x: number, y: number, chip = "#d8f4ff", spark = "#ffffff") {
+    // A little spray of chips off the armor.
+    this.burst(x, y + 2, chip, 3)
+    this.mote(x, y, spark)
     if (this.leviTink <= 0) {
       this.leviTink = 0.09
       this.sfx.shieldHit()
@@ -2067,6 +2085,15 @@ export class Game {
         if (!e.alive || e.state === "wait" || e.fuse >= 0) continue
         if (e.kind === "mega" && !this.bossEntered) continue
         const levi = e.kind === "mega" && e.pattern === 4
+        if (e.kind === "mega" && e.pattern === 7 && this.stage === 30) {
+          // The molten titan: only its glowing core takes damage; its rock body is armor.
+          const zone = this.titanZone(e, b.x, b.y)
+          if (zone === "none") continue
+          b.alive = false
+          if (zone === "core") this.hurtEnemy(e)
+          else this.armorTink(b.x, b.y, "#ff8a3a", "#fff6d2")
+          break
+        }
         const hw = e.kind === "mega" ? (e.pattern === 7 ? 26 : e.pattern === 5 ? 32 : 16) : e.kind === "boss" || e.kind === "pod" ? 8 : 6
         const hh = e.kind === "mega" ? (e.pattern === 7 ? 12 : e.pattern === 5 ? 22 : 10) : b.pierce ? 8 : 5
         const struck = levi ? this.hitsLeviathan(e, b.x, b.y) : Math.abs(b.x - e.x) <= hw && Math.abs(b.y - e.y) <= hh
@@ -2284,6 +2311,7 @@ export class Game {
       else this.sfx.bossTap()
       const tier = this.notePhase(e)
       if (e.pattern === 4 && !this.leviRage && e.hp > 0 && e.hp <= e.hpMax / 2) this.enrageLeviathan(e)
+      if (e.pattern === 7 && this.stage === 30 && !this.titanRage && e.hp > 0 && e.hp <= e.hpMax / 2) this.enrageTitan(e)
       this.hitstop = 0.045
       this.bump(exposed ? 0.34 : 0.12)
       if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7) {
@@ -2313,6 +2341,18 @@ export class Game {
       return
     }
     this.killEnemy(e, true)
+  }
+
+  enrageTitan(e: Enemy) {
+    this.titanRage = true
+    this.titanRoar = 1.2
+    this.bossFlash = Math.max(this.bossFlash, 0.5)
+    this.hitstop = Math.max(this.hitstop, 0.24)
+    this.bump(0.8)
+    this.burst(e.x, TITAN_TOP + TITAN_CORE.y, "#ffb024", 16)
+    this.sfx.screech()
+    this.sfx.magmaBlast()
+    this.popup(W / 2, 74, "ENRAGED", "#ffb024")
   }
 
   enrageLeviathan(e: Enemy) {
@@ -4346,6 +4386,7 @@ export class Game {
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface Game
   extends IntroMethods,
+    TitanMethods,
     WavesMethods,
     BossAiMethods,
     BossIceMethods,
@@ -4358,4 +4399,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, titanMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

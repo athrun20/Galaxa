@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
 import { type Bullet, type Enemy, W, clamp, lerp } from "./shared"
+import { TITAN_RIM } from "./titan"
 
 // Drawing the phoenix, dragon, solar, core and titan bosses and their attacks.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -373,14 +374,10 @@ export const drawFireBossesMethods = {
     ]
     for (const crack of cracks) {
       const glow = 0.5 + 0.5 * Math.sin(this.time * 2.1 + crack[2])
-      if (glow < 0.45 && !flags.hurt) continue
-      ctx.fillStyle = glow > 0.75 || flags.hurt ? "#fff6d2" : "#ffb024"
+      if (glow < 0.45 && !flags.hurt && !this.titanRage) continue
+      ctx.fillStyle = glow > 0.75 || flags.hurt || this.titanRage ? "#fff6d2" : "#ffb024"
       ctx.fillRect(x + crack[0], y + crack[1], 2, 1)
     }
-    const eyes = 0.5 + 0.5 * Math.sin(this.time * 1.6)
-    ctx.fillStyle = eyes > 0.35 ? "#fff6d2" : "#ff5a12"
-    ctx.fillRect(x + 44, y + 34, 2, 1)
-    ctx.fillRect(x + 62, y + 34, 2, 1)
     if (flags.hurt) {
       ctx.fillStyle = "#fff6d2"
       ctx.fillRect(x + 40, y + 50, 2, 2)
@@ -436,15 +433,18 @@ export const drawFireBossesMethods = {
       const breath = Math.round(Math.sin(this.time * 1.15))
       const y = Math.round(head) + breath
       const x = Math.round(anchorX - spr.width / 2)
-      const rim = 130
+      const rim = TITAN_RIM
       this.drawMagmaLake(ctx, anchorX)
       ctx.save()
       ctx.beginPath()
       ctx.rect(0, 16, W, rim - 16)
       ctx.clip()
-      ctx.drawImage(spr, x, y)
+      ctx.imageSmoothingEnabled = false
+      this.drawTitanRows(ctx, spr, x, y, flags.look, flags.attack, flags.hurt)
       this.drawTitanGlow(ctx, x, y, flags)
+      this.drawTitanEyes(ctx, x, y, flags.look, flags.attack)
       ctx.restore()
+      this.drawTitanWaterline(ctx, x, y, spr)
       this.drawTitanDrips(ctx, x, y)
       return
     }

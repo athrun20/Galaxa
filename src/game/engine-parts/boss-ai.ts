@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
+import { TITAN_TOP } from "./titan"
 import { HOLE_Y } from "@/game/worlds"
 
 // Boss fights shared by every boss: spawning, movement, choosing and running attacks, and the core/titan attacks.
@@ -31,7 +32,7 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : this.bossLife()
+    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 96 : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
@@ -205,6 +206,11 @@ export const bossAiMethods = {
       e.x = clamp(e.x, e.pattern === 5 ? (diving ? 48 : 52) : wing ? 60 : 18, e.pattern === 5 ? (diving ? W - 48 : W - 52) : wing ? W - 60 : W - 18)
       e.y = clamp(e.y, e.pattern === 5 ? (diving ? 76 : 84) : e.pattern === 4 ? 46 : wing ? 56 : 20, e.pattern === 5 ? (diving ? 128 : 88) : 150)
     }
+    if (e.pattern === 7 && this.stage === 30 && this.eruptPlayed) {
+      // The titan stays planted in its lake and only wades slowly from side to side.
+      e.y = TITAN_TOP
+      e.x = clamp(e.x, 58, W - 58)
+    }
     if (e.pattern === 4) {
       // The head is the leviathan's weak spot: never let it leave the screen.
       e.x = this.leviFlip(e) ? Math.min(e.x, W - 46) : Math.max(e.x, 46)
@@ -282,6 +288,8 @@ export const bossAiMethods = {
         tier >= 2
           ? ["hover", "cannons", "dive", "barrage", "meteor", "overload"]
           : ["hover", "cannons", "dive", "meteor", "overload"]
+      // The molten titan stands in its lava lake: it never dives.
+      if (this.stage === 30) script.splice(script.indexOf("dive"), 1)
       pick = script[this.bossTick % script.length] ?? "hover"
     } else if (e.pattern === 5) {
       const script: BossMove[] = ["hover", "flare", "barrage", "nova", "hover", "solar", "hover", "ring", "hover", "swoop"]
@@ -396,6 +404,7 @@ export const bossAiMethods = {
       const tier = this.bossPhase(e)
       let pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
       if (e.pattern === 4 && this.leviRage) pace *= 0.88
+      if (e.pattern === 7 && this.stage === 30 && this.titanRage) pace *= 0.85
       if (e.pattern === 5 && tier >= 2) {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
