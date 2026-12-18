@@ -53,10 +53,41 @@ const INITIAL: Hud = {
   dailyDate: "",
   dailyRules: "",
   dailyBest: -1,
+  shake: true,
+  vibrate: null,
+  stats: { games: 0, playSeconds: 0, bestStage: 0, enemies: 0, shipsLost: 0, bossKills: 0, gems: {}, dailies: 0, bosses: 0, best: 0 },
   scores: [],
 }
 
-type Panel = "menu" | "daily" | "ships" | "stages" | "scores" | "help" | "options"
+type Panel = "menu" | "daily" | "ships" | "stats" | "stages" | "scores" | "help" | "options"
+
+const GEM_NAMES: Record<string, string> = { spread: "Spread", lance: "Lance", rapid: "Rapid", shield: "Shield", tractor: "Tractor", bomb: "Bomb" }
+
+function playTime(seconds: number) {
+  const mins = Math.floor(seconds / 60)
+  if (mins < 60) return `${mins} min`
+  return `${Math.floor(mins / 60)} h ${mins % 60} min`
+}
+
+function statRows(hud: Hud): [string, string][] {
+  const st = hud.stats
+  const n = (v: number) => Math.round(v).toLocaleString("en-US")
+  const gemTotal = Object.values(st.gems).reduce((a, b) => a + b, 0)
+  const fav = Object.entries(st.gems).sort((a, b) => b[1] - a[1])[0]
+  return [
+    ["Games played", n(st.games)],
+    ["Time played", playTime(st.playSeconds)],
+    ["High score", n(st.best)],
+    ["Furthest stage", st.bestStage ? String(st.bestStage) : "-"],
+    ["Bosses beaten", `${n(st.bossKills)} (${st.bosses} different)`],
+    ["Enemies destroyed", n(st.enemies)],
+    ["Ships lost", n(st.shipsLost)],
+    ["Power-ups caught", n(gemTotal)],
+    ["Favourite power-up", fav ? (GEM_NAMES[fav[0]] ?? fav[0]) : "-"],
+    ["Daily challenges", n(st.dailies)],
+    ["Ships unlocked", `${hud.unlocked.length} of ${SHIPS.length}`],
+  ]
+}
 
 // Picture of each ship, plus an all-grey silhouette for locked ones. Built in the
 // browser after the page loads (the canvas isn't available during server rendering).
@@ -339,6 +370,9 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   <button type="button" className="pxbtn" onClick={() => setPanel("ships")}>
                     Ships {hud.unlocked.length}/{SHIPS.length}
                   </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("stats")}>
+                    Stats
+                  </button>
                 </div>
                 <ul className="menu-hints">
                   <li>{hud.autoFire ? "Slide on Move. Your ship fires by itself." : "Slide on Move. Hold Fire."}</li>
@@ -365,6 +399,22 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                 >
                   Play Today&apos;s Challenge
                 </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "stats" && (
+              <>
+                <p className="panel-kicker">Stats</p>
+                <dl className="stats">
+                  {statRows(hud).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
                 </button>
@@ -464,18 +514,28 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
             {panel === "options" && (
               <>
                 <p className="panel-kicker">Options</p>
-                <button type="button" className="pxbtn" aria-pressed={hud.sfx} onClick={() => gameRef.current?.toggleSfx()}>
-                  Sound {hud.sfx ? "On" : "Off"}
-                </button>
-                <button type="button" className="pxbtn" aria-pressed={hud.music} onClick={() => gameRef.current?.toggleMusic()}>
-                  Music {hud.music ? "On" : "Off"}
-                </button>
-                <button type="button" className="pxbtn" aria-pressed={hud.autoFire} onClick={() => gameRef.current?.toggleAutoFire()}>
-                  Auto Fire {hud.autoFire ? "On" : "Off"}
-                </button>
-                <button type="button" className="pxbtn" onClick={() => gameRef.current?.toggleShips()}>
-                  {hud.ships === 2 ? "2 Ships" : "1 Ship"}
-                </button>
+                <div className="menu-grid">
+                  <button type="button" className="pxbtn" aria-pressed={hud.sfx} onClick={() => gameRef.current?.toggleSfx()}>
+                    Sound {hud.sfx ? "On" : "Off"}
+                  </button>
+                  <button type="button" className="pxbtn" aria-pressed={hud.music} onClick={() => gameRef.current?.toggleMusic()}>
+                    Music {hud.music ? "On" : "Off"}
+                  </button>
+                  <button type="button" className="pxbtn" aria-pressed={hud.autoFire} onClick={() => gameRef.current?.toggleAutoFire()}>
+                    Auto Fire {hud.autoFire ? "On" : "Off"}
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => gameRef.current?.toggleShips()}>
+                    {hud.ships === 2 ? "2 Ships" : "1 Ship"}
+                  </button>
+                  <button type="button" className="pxbtn" aria-pressed={hud.shake} onClick={() => gameRef.current?.toggleShake()}>
+                    Shake {hud.shake ? "On" : "Off"}
+                  </button>
+                  {hud.vibrate !== null && (
+                    <button type="button" className="pxbtn" aria-pressed={hud.vibrate} onClick={() => gameRef.current?.toggleVibrate()}>
+                      Vibration {hud.vibrate ? "On" : "Off"}
+                    </button>
+                  )}
+                </div>
                 {privacyHref ? (
                   <a href={privacyHref} className="pxbtn pxbtn-side">
                     Privacy

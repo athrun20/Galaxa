@@ -75,6 +75,21 @@ export class Game {
   dailyRandom: (() => number) | null = null
   dailyBest: { date: string; score: number } = { date: "", score: 0 }
   pickBeforeDaily = 1
+  // Options: screen shake and vibration (vibration only where the device supports it).
+  shakeOn = true
+  vibrateOn = true
+  canVibrate = typeof navigator !== "undefined" && typeof navigator.vibrate === "function"
+  // Lifetime stats, kept on this device.
+  stats = {
+    games: 0,
+    playSeconds: 0,
+    bestStage: 0,
+    enemies: 0,
+    shipsLost: 0,
+    bossKills: 0,
+    gems: {} as Record<string, number>,
+    dailies: 0,
+  }
   bannerT = 0
   diveClock = 1.4
   enterStyle: EnterStyle = "column"
@@ -480,6 +495,7 @@ export class Game {
         this.sfx.resume()
         return
       }
+      this.persist()
       this.keys.clear()
       this.releaseHolds()
       if (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus" || this.mode === "down") {
@@ -558,6 +574,7 @@ export class Game {
     if (this.nameOn) this.commitName()
     if (!this.daily) this.pickBeforeDaily = this.pickStage
     const rules = dailyRules(todayKey())
+    this.stats.dailies += 1
     this.daily = rules
     this.dailyRandom = seededRandom(rules.seed)
     this.pickStage = rules.stage
@@ -594,6 +611,29 @@ export class Game {
     }
   }
 
+  // Short buzz on phones that support it (most Android phones; iPhones don't).
+  buzz(pattern: number | number[]) {
+    if (!this.vibrateOn || !this.canVibrate) return
+    try {
+      navigator.vibrate(pattern)
+    } catch {
+      /* vibration is a bonus */
+    }
+  }
+
+  toggleShake() {
+    this.shakeOn = !this.shakeOn
+    this.emit()
+    this.persist()
+  }
+
+  toggleVibrate() {
+    this.vibrateOn = !this.vibrateOn
+    if (this.vibrateOn) this.buzz(40)
+    this.emit()
+    this.persist()
+  }
+
   // Keeps today's best daily score.
   recordDaily() {
     if (!this.daily) return
@@ -605,6 +645,7 @@ export class Game {
   }
 
   launch() {
+    this.stats.games += 1
     if (this.mode === "victory" && this.nameOn) this.commitName()
     const freshRun = this.mode === "victory"
     if (freshRun && !this.daily) this.pickStage = 1
@@ -1050,6 +1091,10 @@ export class Game {
   }
 
   tick(dt: number) {
+    if (this.mode === "playing") {
+      this.stats.playSeconds += dt
+      if (this.stage > this.stats.bestStage) this.stats.bestStage = this.stage
+    }
     this.unlockCheckT -= dt
     if (this.unlockCheckT <= 0 && this.mode === "playing") {
       this.unlockCheckT = 0.5
@@ -1840,6 +1885,7 @@ export class Game {
   }
 
   takeGem(kind: GemKind) {
+    this.stats.gems[kind] = (this.stats.gems[kind] ?? 0) + 1
     if (!this.runGems.includes(kind)) {
       this.runGems.push(kind)
       this.checkUnlocks()
@@ -2214,6 +2260,7 @@ export class Game {
     if (!e.alive || e.fuse >= 0) return
     e.alive = false
     if (scored) {
+      this.stats.enemies += 1
       const base = this.enemyPoints(e)
       const diving = e.kind !== "mega" && e.kind !== "dancer" && e.state !== "docked"
       const pts = e.holding || e.capture ? base * 4 : diving ? base * 2 : base
@@ -2251,6 +2298,8 @@ export class Game {
       this.bossDefeatProcessed = true
       this.bossesDown += 1
       if (!this.bossesBeaten.includes(this.stage)) this.bossesBeaten.push(this.stage)
+      this.stats.bossKills += 1
+      this.buzz([60, 40, 60, 40, 220])
       this.runClears += 1
       this.checkUnlocks()
       this.pendingStage = this.isFinalStage() ? null : this.stage + 1
@@ -2554,6 +2603,7 @@ export class Game {
     this.shieldFlash = 0.14
     this.burst(this.player.x, this.player.y - 2, "#3ee0ff", 6)
     this.sfx.shieldHit()
+    this.buzz(35)
   }
 
   killPlayer() {
@@ -2573,6 +2623,8 @@ export class Game {
     this.firework(this.player.x, this.player.y, "#f4f4f4", true)
     this.firework(this.player.x - 6, this.player.y + 2, "#ffb000", false)
     this.burst(this.player.x, this.player.y, "#ff4040", 14)
+    this.stats.shipsLost += 1
+    this.buzz([90, 50, 160])
     this.releaseHolds()
     this.sfx.playerDie()
     this.sfx.pinMusic(0.72)
@@ -3420,6 +3472,7 @@ export class Game {
 
   enterGameOver() {
     this.recordDaily()
+    this.persist()
     this.mode = "gameover"
     this.bannerT = 0.45
     this.pickStage = this.stage
@@ -3875,7 +3928,7 @@ export class Game {
     ctx.imageSmoothingEnabled = false
     ctx.fillStyle = this.envId && this.mode !== "title" ? skyColor(this.envId) : "#000000"
     ctx.fillRect(0, 0, W, H)
-    const mag = this.trauma * this.trauma * 2.4
+    const mag = this.shakeOn ? this.trauma * this.trauma * 2.4 : 0
     const ox = Math.round(Math.sin(this.time * 91.7) * Math.sin(this.time * 37.2) * mag)
     const oy = Math.round(Math.cos(this.time * 83.1) * Math.sin(this.time * 41.9) * mag)
     ctx.save()
@@ -4070,7 +4123,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${this.shakeOn ? 1 : 0}${this.vibrateOn ? 1 : 0}|${this.stats.games}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -4094,6 +4147,9 @@ export class Game {
       dailyRules: describeDaily(dailyRules(todayKey())),
       // -1 means today's challenge hasn't been played yet.
       dailyBest: this.dailyBest.date === todayKey() ? this.dailyBest.score : -1,
+      shake: this.shakeOn,
+      vibrate: this.canVibrate ? this.vibrateOn : null,
+      stats: { ...this.stats, gems: { ...this.stats.gems }, bosses: this.bossesBeaten.length, best: this.high },
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
   }
@@ -4116,6 +4172,9 @@ export class Game {
         unlocked?: unknown
         bosses?: unknown
         dailyBest?: unknown
+        shake?: unknown
+        vibrate?: unknown
+        stats?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -4153,6 +4212,18 @@ export class Game {
           if (ship && !this.unlocked.includes(ship.id)) this.unlocked.push(ship.id)
         }
       }
+      if (typeof data.shake === "boolean") this.shakeOn = data.shake
+      if (typeof data.vibrate === "boolean") this.vibrateOn = data.vibrate
+      if (data.stats && typeof data.stats === "object") {
+        const saved = data.stats as Record<string, unknown>
+        for (const key of ["games", "playSeconds", "bestStage", "enemies", "shipsLost", "bossKills", "dailies"] as const) {
+          const v = saved[key]
+          if (typeof v === "number" && Number.isFinite(v) && v >= 0) this.stats[key] = v
+        }
+        if (saved.gems && typeof saved.gems === "object") {
+          for (const [k, v] of Object.entries(saved.gems as Record<string, unknown>)) if (typeof v === "number" && v >= 0) this.stats.gems[k] = v
+        }
+      }
       const best = data.dailyBest as { date?: unknown; score?: unknown } | undefined
       if (best && typeof best.date === "string" && typeof best.score === "number") this.dailyBest = { date: best.date, score: best.score }
       if (Array.isArray(data.bosses)) this.bossesBeaten = data.bosses.filter((n): n is number => typeof n === "number" && n > 0)
@@ -4170,7 +4241,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest, shake: this.shakeOn, vibrate: this.vibrateOn, stats: this.stats }),
       )
     } catch {
       /* private mode */

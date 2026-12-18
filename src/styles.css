@@ -253,6 +253,34 @@
   box-shadow: inset 0 3px 0 #ff2bd6;
 }
 
+/* Stats panel */
+.stats {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  font-family: var(--font-retro);
+  font-size: 0.5rem;
+  line-height: 1.6;
+}
+
+.stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.3rem 0.4rem;
+  background: #0a0618;
+}
+
+.stats dt {
+  color: #7ef6ff;
+}
+
+.stats dd {
+  margin: 0;
+  color: #ffb000;
+  text-align: right;
+}
+
 /* Daily Challenge */
 .pxbtn-daily {
   color: #ffb000;
