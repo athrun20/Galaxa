@@ -315,6 +315,8 @@ export class Game {
   // started from, and whether it has been reborn.
   phoenixRebirth = -1
   phoenixRebirthFrom = { x: 80, y: 60 }
+  // Whether the rebirth's pillar of fire has already hit the player.
+  phoenixPillarHit = false
   phoenixReborn = false
   // Seconds into the phoenix's entrance (-1 once it has arrived).
   phoenixArrive = -1
