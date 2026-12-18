@@ -302,6 +302,13 @@ export const bossAiMethods = {
           ? ["hover", "cannons", "dive", "barrage", "meteor", "overload"]
           : ["hover", "cannons", "dive", "meteor", "overload"]
       pick = script[this.bossTick % script.length] ?? "hover"
+    } else if (e.pattern === 5 && this.isFinalStage()) {
+      // The phoenix's own attacks: feather storms, fire breath and fire-trail
+      // swoops; reborn, it adds the sun rings and rests less.
+      const script: BossMove[] = this.phoenixReborn
+        ? ["firebreath", "ring", "swoop", "solar", "ring", "firebreath", "hover", "swoop"]
+        : ["hover", "solar", "swoop", "firebreath", "hover", "solar", "swoop", "firebreath"]
+      pick = script[this.bossTick % script.length] ?? "hover"
     } else if (e.pattern === 5) {
       const script: BossMove[] = ["hover", "flare", "barrage", "nova", "hover", "solar", "hover", "ring", "hover", "swoop"]
       const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
@@ -421,7 +428,7 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9 }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2 }
       this.bossActDur = table[this.bossAct] * pace
       this.bossActT = this.bossActDur
     }
@@ -461,6 +468,7 @@ export const bossAiMethods = {
     else if (this.bossAct === "solar" && e.pattern === 5) this.runSolarFeathers(e, k)
     else if (this.bossAct === "ring" && e.pattern === 5) this.runSolarRings(e, k)
     else if (this.bossAct === "swoop" && e.pattern === 5) this.runPhoenixDive(e, k)
+    else if (this.bossAct === "firebreath" && e.pattern === 5) this.runPhoenixBreath(e, k)
     else if (this.bossAct === "flare") this.runFlare(e, k, tier)
     else if (this.bossAct === "nova") this.runNova(e, k, tier)
     else if (this.bossAct === "rift") this.runRift(e, k, tier)

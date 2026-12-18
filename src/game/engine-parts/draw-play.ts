@@ -142,7 +142,7 @@ export const drawPlayMethods = {
           const ph = this.phoenix.height
           if (this.phoenixRebirth >= 0) this.drawPhoenixRebirth(ctx, e)
           // Only the first moment of each hit flashes, so steady fire doesn't strobe.
-          else this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: e.hurt > (e.open ? 0.19 : 0.16), act: this.bossAct, k, defeat: false })
+          else this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: this.time - this.phoenixHitAt < 0.025, act: this.bossAct, k, defeat: false })
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
         else this.stamp(ctx, spr, dx, dy, dw, dh)
       } else {
@@ -313,6 +313,7 @@ export const drawPlayMethods = {
     // Leviathan warnings are drawn over the dragon so they are never hidden by it.
     this.drawFrostAim(ctx)
     this.drawTitanAttacks(ctx)
+    this.drawPhoenixAttacks(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
@@ -372,6 +373,7 @@ export const drawPlayMethods = {
       } else if (b.style === "orb" && this.wave === "boss" && this.bossPattern === 5) {
         this.drawSolarBolt(ctx, b.x, b.y, b.vx, b.vy)
       } else if (b.style === "quill") {
+        if (this.isFinalStage()) this.drawQuillGlow(ctx, b)
         this.drawQuill(ctx, b.x, b.y, b.vx, b.vy)
       } else if (b.style === "ring") {
         this.drawSolarRing(ctx, b)
@@ -385,6 +387,8 @@ export const drawPlayMethods = {
         ctx.fillRect(b.x | 0, b.y | 0, 1, 1)
       } else if (b.style === "magma" && this.bossPattern === 7 && this.stage === 30 && this.wave === "boss") {
         this.drawTitanOrb(ctx, b)
+      } else if (b.style === "magma" && this.isFinalStage() && this.wave === "boss") {
+        this.drawPhoenixEmber(ctx, b)
       } else if (b.style === "magma") {
         ctx.fillStyle = "#1a0c08"
         ctx.fillRect((b.x - 2) | 0, (b.y - 4) | 0, 5, 7)

@@ -94,7 +94,7 @@ export type EnterStyle =
   | "lift"
   | "loop"
 export type Spot = { col: number; row: number; kind: Kind; x?: number; y?: number; side?: number }
-export type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm" | "solar" | "ring" | "swoop" | "shard" | "glacier" | "breath" | "surge" | "slam" | "eyes" | "burst"
+export type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm" | "solar" | "ring" | "swoop" | "shard" | "glacier" | "breath" | "surge" | "slam" | "eyes" | "burst" | "firebreath"
 export type BossPoseName = "idle" | "move" | "attack"
 export type Tint = "gold" | "red" | "blue" | "cyan"
 export type Wave = "swarm" | "boss" | "dance"
