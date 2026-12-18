@@ -153,7 +153,9 @@ export const bossAiMethods = {
           this.eruptFace = true
           this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.1 : 0.4))
           this.sfx.coreOpen()
-          this.sfx.explode(false)
+          // Risen from the lava, it roars (the music dips so it is heard).
+          this.sfx.titanRoar()
+          this.sfx.pulseMusic(0.35, 1.2)
         }
         this.bossEntered = true
         e.y = pose.head

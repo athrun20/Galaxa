@@ -1446,6 +1446,57 @@ export class Sfx {
     this.explode(true)
   }
 
+  // The molten titan's fist slamming into the lava: a short, deep thud that
+  // shakes the ground, with a burst of low rumble.
+  titanThud() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const boom = ctx.createOscillator()
+      boom.type = "sine"
+      boom.frequency.setValueAtTime(95, t)
+      boom.frequency.exponentialRampToValueAtTime(34, t + 0.45)
+      const bg = ctx.createGain()
+      bg.gain.setValueAtTime(0.42, t)
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.5)
+      boom.connect(bg)
+      bg.connect(this.sfx)
+      boom.start(t)
+      boom.stop(t + 0.55)
+      boom.onended = () => {
+        boom.disconnect()
+        bg.disconnect()
+      }
+      const rumble = this.rumbleNoise()
+      if (rumble) {
+        const n = ctx.createBufferSource()
+        n.buffer = rumble
+        n.loop = true
+        n.playbackRate.value = 0.5
+        const lp = ctx.createBiquadFilter()
+        lp.type = "lowpass"
+        lp.frequency.setValueAtTime(900, t)
+        lp.frequency.exponentialRampToValueAtTime(160, t + 0.6)
+        const ng = ctx.createGain()
+        ng.gain.setValueAtTime(0.3, t)
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.65)
+        n.connect(lp)
+        lp.connect(ng)
+        ng.connect(this.sfx)
+        n.start(t)
+        n.stop(t + 0.7)
+        n.onended = () => {
+          n.disconnect()
+          lp.disconnect()
+          ng.disconnect()
+        }
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A rock crumbling off the sinking titan.
   crumble() {
     if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return

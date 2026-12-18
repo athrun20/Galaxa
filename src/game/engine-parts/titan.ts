@@ -290,7 +290,7 @@ export const titanMethods = {
       e.shotA = true
       this.titanImpact = 0
       this.sfx.magmaBlast()
-      this.sfx.explode(true)
+      this.sfx.titanThud()
       this.bump(0.7)
       this.burst(this.titanSlamX, TITAN_RIM, "#ffb024", 12)
       this.burst(this.titanSlamX, TITAN_RIM, "#fff6d2", 6)
