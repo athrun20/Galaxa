@@ -238,8 +238,21 @@ export const drawIceVoidBossesMethods = {
       } else if (live) {
         const pulse = 0.5 + 0.5 * Math.sin(this.leviClock * 2.2)
         const charging = (this.bossAct === "shard" || this.bossAct === "glacier" || this.bossAct === "breath" || this.bossAct === "surge") && this.bossPose === "attack"
-        ctx.fillStyle = charging || pulse > 0.72 ? "#f4fcff" : "#3ad4ff"
-        ctx.fillRect(ex, ey, charging ? 3 : 2, 2)
+        if (this.leviRage) {
+          // Enraged: the eye burns with a pulsing glow.
+          ctx.globalAlpha = 0.35 + 0.3 * pulse
+          ctx.fillStyle = "#9ee7ff"
+          ctx.fillRect(ex - 3, ey - 2, 9, 6)
+          ctx.globalAlpha = 0.6 + 0.3 * pulse
+          ctx.fillStyle = "#d8f4ff"
+          ctx.fillRect(ex - 1, ey - 1, 5, 4)
+          ctx.globalAlpha = 1
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(ex, ey, 3, 2)
+        } else {
+          ctx.fillStyle = charging || pulse > 0.72 ? "#f4fcff" : "#3ad4ff"
+          ctx.fillRect(ex, ey, charging ? 3 : 2, 2)
+        }
         if (charging) {
           ctx.fillStyle = "#7ee8ff"
           ctx.fillRect(ex - 1, ey + 2, 4, 1)
