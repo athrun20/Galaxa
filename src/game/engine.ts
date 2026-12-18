@@ -1158,11 +1158,17 @@ export class Game {
     if (this.mode === "playing" || this.mode === "ready" || this.mode === "finale" || this.mode === "down") {
       this.phoenixClock += dt
       this.leviClock += dt
+      // Leviathan jaw: wide open to attack; otherwise it breathes slowly and
+      // every few seconds gapes and snaps shut.
+      const chomp = this.leviClock % 4.2
       const jawTarget =
         this.bossPattern === 4 && (this.bossPose === "attack" || this.bossWind > 0 || this.bossAct === "glaze" || this.bossAct === "ice")
-          ? 3
-          : (Math.sin(this.leviClock * 1.2) + 1) * 1.1
-      this.leviJawAnim += (jawTarget - this.leviJawAnim) * Math.min(1, dt * 7)
+          ? 6.5
+          : chomp < 0.55
+            ? 5
+            : (Math.sin(this.leviClock * 1.6) + 1) * 1.2
+      const snap = jawTarget < this.leviJawAnim - 1.5 ? 22 : 7
+      this.leviJawAnim += (jawTarget - this.leviJawAnim) * Math.min(1, dt * snap)
       this.leviSway += (Math.sin(this.leviClock * 0.45) - this.leviSway) * Math.min(1, dt * 1.4)
       for (let row = 0; row < this.leviRows.length; row++) {
         const along = row / (this.leviRows.length - 1)

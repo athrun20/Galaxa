@@ -2,9 +2,78 @@ import type { Game } from "@/game/engine"
 import { type Bullet, H, W, clamp } from "./shared"
 import { paintBroodQueen } from "@/game/brood"
 
-// Where assets.ts cuts the lower jaw out of the leviathan picture.
-const JAW_X = 112
-const JAW_Y = 34
+/* The leviathan picture split along its mouth: the lower jaw (jawline, lower
+   teeth and tongue), the rest of the picture, and a dark copy of the jaw's
+   shape that shows as the inside of the mouth when the jaw drops. */
+const JAW_HINGE = 106
+const JAW_TOP = 39
+const isJaw = (x: number, y: number) => x >= JAW_HINGE && y >= JAW_TOP && y - x > -79
+type LeviParts = { head: HTMLCanvasElement; jaw: HTMLCanvasElement; mouth: HTMLCanvasElement }
+let leviPartsSrc: HTMLCanvasElement | null = null
+let leviParts: LeviParts | null = null
+function splitLeviathan(src: HTMLCanvasElement): LeviParts | null {
+  if (leviPartsSrc === src) return leviParts
+  leviPartsSrc = src
+  leviParts = null
+  const w = src.width
+  const h = src.height
+  const make = () => {
+    const c = document.createElement("canvas")
+    c.width = w
+    c.height = h
+    return c
+  }
+  const head = make()
+  const jaw = make()
+  const mouth = make()
+  const sg = src.getContext("2d")
+  const hg = head.getContext("2d")
+  const jg = jaw.getContext("2d")
+  const mg = mouth.getContext("2d")
+  if (!sg || !hg || !jg || !mg) return null
+  const all = sg.getImageData(0, 0, w, h)
+  const headData = hg.createImageData(w, h)
+  const jawData = jg.createImageData(w, h)
+  const mouthData = mg.createImageData(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      const a = all.data[i + 3] ?? 0
+      if (a === 0) continue
+      const out = isJaw(x, y) ? jawData.data : headData.data
+      out[i] = all.data[i] ?? 0
+      out[i + 1] = all.data[i + 1] ?? 0
+      out[i + 2] = all.data[i + 2] ?? 0
+      out[i + 3] = a
+      if (isJaw(x, y)) {
+        mouthData.data[i] = 0x1c
+        mouthData.data[i + 1] = 0x0c
+        mouthData.data[i + 2] = 0x30
+        mouthData.data[i + 3] = 255
+      }
+    }
+  }
+  hg.putImageData(headData, 0, 0)
+  jg.putImageData(jawData, 0, 0)
+  mg.putImageData(mouthData, 0, 0)
+  leviParts = { head, jaw, mouth }
+  return leviParts
+}
+
+// The eye in the leviathan picture, and how shut the eyelid is right now (0-1).
+export const LEVI_EYE = { x: 116, y: 27, w: 7, h: 5 }
+export function leviLid(t: number, hurt: boolean): number {
+  if (hurt) return 0.6
+  const cycle = 3.6
+  const n = Math.floor(t / cycle)
+  const p = t - n * cycle
+  const blink = (at: number) => {
+    const d = p - at
+    return d < 0 || d > 0.18 ? 0 : 1 - Math.abs(d - 0.09) / 0.09
+  }
+  // Every third blink is a quick double blink.
+  return Math.max(blink(0), n % 3 === 2 ? blink(0.3) : 0)
+}
 
 // A white silhouette of the leviathan, for the hit flash.
 let leviWhiteSrc: HTMLCanvasElement | null = null
@@ -80,35 +149,38 @@ export const drawIceVoidBossesMethods = {
     live: boolean,
     hurt: boolean,
   ): void {
-    const body = this.leviBody
-    const jaw = this.leviJaw
-    const px = this.leviPixels
-    if (!live || !body || !jaw || !px) {
+    const parts = splitLeviathan(spr)
+    if (!live || !parts) {
       ctx.drawImage(spr, x0, y0)
       return
     }
     const w = spr.width
     const h = spr.height
     const t = this.leviClock
-    const open = clamp(this.leviJawAnim, 0, 3.5)
+    const open = clamp(this.leviJawAnim, 0, 7)
     for (let x = 0; x < w; x++) {
       // 0 at the tail end of the picture, 1 at the neck; the head (x >= 104) stays still.
       const tail = clamp((104 - x) / 104, 0, 1)
       const amp = tail * tail * 3 + tail * 0.6
       const dy = Math.round(Math.sin(t * 2.3 + x * 0.085) * amp)
-      ctx.drawImage(body, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
-      if (x < JAW_X) continue
-      const drop = Math.round((open * (x - JAW_X)) / (w - JAW_X))
-      if (drop > 0 && (px.data[(JAW_Y * w + x) * 4 + 3] ?? 0) > 20) {
-        // Fill the gap the jaw leaves by stretching the face pixel just above it.
-        ctx.drawImage(body, x, JAW_Y - 1, 1, 1, x0 + x, y0 + dy + JAW_Y, 1, drop)
-      }
-      ctx.drawImage(jaw, x, JAW_Y, 1, h - JAW_Y, x0 + x, y0 + dy + JAW_Y + drop, 1, h - JAW_Y)
+      ctx.drawImage(parts.head, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
+      if (x < JAW_HINGE) continue
+      // The lower jaw swings down from its hinge: columns further out drop further.
+      const drop = Math.round((open * (x - JAW_HINGE)) / 30)
+      if (drop > 0) ctx.drawImage(parts.mouth, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
+      ctx.drawImage(parts.jaw, x, 0, 1, h, x0 + x, y0 + dy + drop, 1, h)
+    }
+    // Eyelid: the scales just above the eye slide down over it.
+    const lid = Math.round(leviLid(t, hurt) * LEVI_EYE.h)
+    if (lid > 0) {
+      ctx.drawImage(parts.head, LEVI_EYE.x, LEVI_EYE.y - 1, LEVI_EYE.w, 1, x0 + LEVI_EYE.x, y0 + LEVI_EYE.y, LEVI_EYE.w, lid)
+      ctx.fillStyle = "#0c1a36"
+      ctx.fillRect(x0 + LEVI_EYE.x, y0 + LEVI_EYE.y + lid - 1, LEVI_EYE.w, 1)
     }
     if (hurt) {
       const white = leviWhite(spr)
       if (white) {
-        ctx.globalAlpha = 0.55
+        ctx.globalAlpha = 0.4
         ctx.drawImage(white, x0, y0)
         ctx.globalAlpha = 1
       }
@@ -117,7 +189,7 @@ export const drawIceVoidBossesMethods = {
     for (let i = 0; i < 5; i++) {
       const life = (t * 0.7 + i / 5) % 1
       const mx = x0 + 136 + life * 9 + Math.sin(t * 3 + i) * 1.5
-      const my = y0 + 44 + open + life * 10
+      const my = y0 + 44 + open * 0.8 + life * 10
       ctx.globalAlpha = (1 - life) * 0.75
       ctx.fillStyle = i % 2 ? "#d8f4ff" : "#9ee7ff"
       ctx.fillRect(Math.round(mx), Math.round(my), life < 0.4 ? 1 : 2, 1)
@@ -151,17 +223,18 @@ export const drawIceVoidBossesMethods = {
       if (flip) ctx.scale(-1, 1)
       this.drawLeviathanBody(ctx, spr, x0, y0, live, flags.hurt)
       if (live && flags.jaw) {
+        // A frost glint on the lower jaw, moving with it.
+        const jy = y0 + 46 + Math.round((clamp(this.leviJawAnim, 0, 7) * (122 - 106)) / 30)
         ctx.fillStyle = "#d8f4ff"
-        ctx.fillRect(x0 + 122, y0 + 46, 2, 2)
+        ctx.fillRect(x0 + 122, jy, 2, 2)
         ctx.fillStyle = "#7ee8ff"
-        ctx.fillRect(x0 + 121, y0 + 48, 1, 1)
-        ctx.fillRect(x0 + 124, y0 + 48, 1, 1)
+        ctx.fillRect(x0 + 121, jy + 2, 1, 1)
+        ctx.fillRect(x0 + 124, jy + 2, 1, 1)
       }
       const ex = x0 + 119
       const ey = y0 + 29
-      if (live && this.leviClock % 4.6 < 0.1) {
-        ctx.fillStyle = "#8fb4cc"
-        ctx.fillRect(ex, ey, 3, 2)
+      if (live && leviLid(this.leviClock, flags.hurt) > 0.4) {
+        // Eye shut: the eyelid is drawn by drawLeviathanBody.
       } else if (live) {
         const pulse = 0.5 + 0.5 * Math.sin(this.leviClock * 2.2)
         const charging = (this.bossAct === "shard" || this.bossAct === "glacier" || this.bossAct === "breath" || this.bossAct === "surge") && this.bossPose === "attack"
