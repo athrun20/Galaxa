@@ -140,7 +140,8 @@ export const drawPlayMethods = {
           const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
           const pw = this.phoenix.width
           const ph = this.phoenix.height
-          if (this.phoenixRebirth >= 0) this.drawPhoenixRebirth(ctx, e)
+          if (this.phoenixArrive >= 0) this.drawPhoenixArrive(ctx, e)
+          else if (this.phoenixRebirth >= 0) this.drawPhoenixRebirth(ctx, e)
           // Only the first moment of each hit flashes, so steady fire doesn't strobe.
           else this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: this.time - this.phoenixHitAt < 0.025, act: this.bossAct, k, defeat: false })
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
@@ -771,13 +772,15 @@ export const drawPlayMethods = {
   drawBossDeath(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.bossFall <= 0 || this.mode === "finale" || this.mode === "warp") return
     if (this.bossPattern === 5 && this.phoenix) {
-      this.drawPhoenix(ctx, Math.round(this.bossX - this.phoenix.width / 2), Math.round(this.bossY - this.phoenix.height / 2), {
-        open: true,
-        hurt: Math.floor(this.time * 16) % 2 === 0,
-        act: "hover",
-        k: 0,
-        defeat: true,
-      })
+      if (this.isFinalStage()) this.drawPhoenixDeath(ctx)
+      else
+        this.drawPhoenix(ctx, Math.round(this.bossX - this.phoenix.width / 2), Math.round(this.bossY - this.phoenix.height / 2), {
+          open: true,
+          hurt: Math.floor(this.time * 16) % 2 === 0,
+          act: "hover",
+          k: 0,
+          defeat: true,
+        })
       return
     }
     if (this.bossPattern === 3) {

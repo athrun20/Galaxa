@@ -14,6 +14,16 @@ const BURN = 0.9
 const COLLAPSE = 1.4
 const CRACK = 2.8
 export const REBIRTH = 3.6
+// Its entrance: an ember falls from the sun, flares, and ignites into the
+// phoenix, which spreads its wings with a cry.
+export const PHOENIX_ARRIVE = 2.8
+const EMBER_FALL = 0.95
+const IGNITE = 1.25
+const FORMED = 2.3
+// Its final defeat: a last cry, then it explodes into flame, ash and
+// feathers, and the screen fades out into the victory scene.
+export const PHOENIX_FALL = 3.6
+export const PHOENIX_BURST = 0.9
 // Where the egg forms.
 const NEST = { x: W / 2, y: 82 }
 // The floor row the player flies along.
@@ -560,6 +570,159 @@ export const phoenixMethods = {
   // A soft glow behind each burning feather.
   drawQuillGlow(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
     this.phoenixGlow(ctx, b.x, b.y, 6, 0.45, this.phoenixReborn)
+  },
+
+  // The entrance, step by step (the bird can't be hit or attack until it ends).
+  tickPhoenixArrive(this: Game, e: Enemy, dt: number): void {
+    const before = this.phoenixArrive
+    const t = (this.phoenixArrive += dt)
+    e.x = NEST.x
+    e.y = 86
+    e.open = false
+    this.bossPose = "idle"
+    this.bossX = e.x
+    this.bossY = e.y
+    if (before <= 0.05 && t > 0.05) this.sfx.flame()
+    if (before < IGNITE && t >= IGNITE) {
+      this.sfx.phoenixCry()
+      this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.06 : 0.45))
+      this.burst(e.x, e.y, "#ffd24a", 14)
+      this.bossFlash = 0.3
+    }
+    if (t < PHOENIX_ARRIVE) return
+    this.phoenixArrive = -1
+    e.t = 1
+  },
+
+  /* Draws the entrance: an ember streaking down from the sun with a fiery
+     tail, swelling as flames swirl into it, igniting in a flash and a ring of
+     fire, and the phoenix unfolding out of the blaze. */
+  drawPhoenixArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
+    const t = this.phoenixArrive
+    const clock = this.phoenixClock
+    const from = { x: 20, y: 22 }
+    const ctrl = { x: 34, y: 92 }
+    const at = (u: number) => {
+      const v = clamp(u, 0, 1)
+      const w = 1 - v
+      return { x: w * w * from.x + 2 * w * v * ctrl.x + v * v * e.x, y: w * w * from.y + 2 * w * v * ctrl.y + v * v * e.y }
+    }
+    if (t < EMBER_FALL) {
+      const u = (t / EMBER_FALL) ** 1.6
+      for (let i = 10; i >= 0; i--) {
+        const p = at(u - i * 0.035)
+        this.phoenixGlow(ctx, p.x, p.y, 2 + (10 - i) * 0.45, ((10 - i) / 10) * 0.75)
+      }
+      const p = at(u)
+      this.phoenixGlow(ctx, p.x, p.y, 6, 1)
+      return
+    }
+    // The ember swells as flames swirl into it.
+    const swell = clamp((t - EMBER_FALL) / (IGNITE - EMBER_FALL), 0, 1)
+    if (t < IGNITE + 0.3) {
+      this.phoenixGlow(ctx, e.x, e.y, 6 + swell * 14 + Math.sin(clock * 30) * swell * 2, 1)
+      for (let i = 0; i < 12; i++) {
+        const f = (clock * 2 + i / 12) % 1
+        const a = (Math.PI * 2 * i) / 12 + clock * 3 + f * 3
+        const d = (1 - f) * 34 + 4
+        this.phoenixGlow(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.8, 1.6, 0.4 + 0.6 * f)
+      }
+    }
+    if (t < IGNITE) return
+    // Ignition: a flash and a ring of fire, and the phoenix unfolding from the blaze.
+    const lit = t - IGNITE
+    if (lit < 0.45) {
+      this.phoenixGlow(ctx, e.x, e.y, 20 + lit * 160, 0.95 * (1 - lit / 0.45))
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.9 * (1 - lit / 0.45)})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(e.x, e.y, 6 + lit * 150, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    const grow = easeInOut(clamp(lit / (FORMED - IGNITE), 0, 1))
+    const spr = grow < 0.85 ? (this.phoenixUp ?? this.phoenix) : this.phoenix
+    if (!spr) return
+    const sheet = this.trimPhoenixSkirt(spr)
+    const scale = 0.35 + 0.65 * grow
+    ctx.save()
+    ctx.translate(e.x, e.y)
+    ctx.scale(scale, scale)
+    ctx.imageSmoothingEnabled = false
+    this.drawPhoenixBody(ctx, sheet.canvas, -spr.width / 2, -spr.height / 2, false, clamp(0.25 + grow, 0, 1))
+    this.drawPhoenixFlames(ctx, -spr.width / 2, -spr.height / 2, sheet.tips)
+    ctx.restore()
+  },
+
+  /* Draws its final defeat: a last cry (rearing up, flames roaring, a glow
+     building), then an explosion of flame, then ash and burning feathers
+     drifting down and fading, and the screen fading out. */
+  drawPhoenixDeath(this: Game, ctx: CanvasRenderingContext2D): void {
+    const fall = PHOENIX_FALL - this.bossFall
+    const x = this.bossX
+    const y = this.bossY
+    const clock = this.phoenixClock
+    if (fall < PHOENIX_BURST) {
+      const p = fall / PHOENIX_BURST
+      const spr = this.phoenixUp ?? this.phoenix
+      if (spr) {
+        const sheet = this.trimPhoenixSkirt(spr)
+        const jitter = Math.round(Math.sin(clock * 47) * p * 1.5)
+        this.phoenixGlow(ctx, x, y, 30 + p * 40, 0.35 + 0.45 * p, this.phoenixReborn)
+        this.drawPhoenixBody(ctx, sheet.canvas, Math.round(x - spr.width / 2) + jitter, Math.round(y - spr.height / 2) - Math.round(p * 3), false)
+        this.drawPhoenixFlames(ctx, Math.round(x - spr.width / 2) + jitter, Math.round(y - spr.height / 2), sheet.tips)
+        if (p > 0.6) this.phoenixGlow(ctx, x, y, 10 + (p - 0.6) * 160, (p - 0.6) * 2.2, true)
+      }
+      return
+    }
+    const age = fall - PHOENIX_BURST
+    // The explosion.
+    if (age < 0.5) {
+      this.phoenixGlow(ctx, x, y, 60 + age * 160, 1 - age / 0.5, true)
+      ctx.strokeStyle = `rgba(255, 230, 160, ${1 - age / 0.5})`
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      ctx.arc(x, y, 10 + age * 220, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // Burning feathers drifting down, cooling from flame to grey.
+    const span = PHOENIX_FALL - PHOENIX_BURST
+    const fade = 1 - clamp((age - (span - 1.2)) / 1.2, 0, 1)
+    for (let i = 0; i < 34; i++) {
+      const a = (i * 2.399) % (Math.PI * 2)
+      const sp = 26 + ((i * 37) % 50)
+      const fx = x + Math.cos(a) * sp * Math.min(age, 1.2) + Math.sin(clock * 1.6 + i) * 4 * age
+      const fy = y + Math.sin(a) * sp * Math.min(age, 1.2) * 0.8 + 10 * age * age
+      if (fy > H - 18 || fx < -4 || fx > W + 4) continue
+      const heat = clamp(1 - age / 1.6, 0, 1)
+      const r = Math.round(140 + 115 * heat)
+      const g = Math.round(110 + 100 * heat * heat)
+      const b = Math.round(100 - 60 * heat)
+      ctx.save()
+      ctx.translate(fx, fy)
+      ctx.rotate(a + clock * (i % 2 ? 1.5 : -1.2))
+      ctx.globalAlpha = fade * 0.9
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 1, 3, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      if (heat > 0.3) this.phoenixGlow(ctx, fx, fy, 3, heat * 0.5 * fade, this.phoenixReborn)
+    }
+    // Ash drifting slowly down.
+    for (let i = 0; i < 40; i++) {
+      const sx = x + (((i * 53) % 100) / 100 - 0.5) * 120
+      const sy = y - 20 + ((i * 29) % 60) + age * (10 + (i % 5) * 4)
+      ctx.globalAlpha = fade * 0.6 * clamp(age * 2, 0, 1)
+      ctx.fillStyle = i % 4 === 0 ? "#ff9a4a" : "#8a7c78"
+      ctx.fillRect(Math.round(sx + Math.sin(clock + i) * 3), Math.round(sy), 1, 1)
+    }
+    ctx.globalAlpha = 1
+    // The screen fades out, ready for the victory scene.
+    const dark = clamp((age - (span - 0.7)) / 0.7, 0, 1)
+    if (dark > 0) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${dark})`
+      ctx.fillRect(0, 16, W, H - 32)
+    }
   },
 }
 

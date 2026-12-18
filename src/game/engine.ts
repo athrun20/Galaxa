@@ -13,7 +13,7 @@
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
-import { type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
+import { PHOENIX_BURST, PHOENIX_FALL, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
@@ -316,6 +316,8 @@ export class Game {
   phoenixRebirth = -1
   phoenixRebirthFrom = { x: 80, y: 60 }
   phoenixReborn = false
+  // Seconds into the phoenix's entrance (-1 once it has arrived).
+  phoenixArrive = -1
   // When the phoenix was last hit (for its hit flash), and its attacks' state:
   // the swoop's fire trail and embers, and the fire breath's sweep.
   phoenixHitAt = -9
@@ -2344,7 +2346,7 @@ export class Game {
   hurtEnemy(e: Enemy) {
     if (!this.player.alive) return
     // The phoenix can't be hurt while it is being reborn.
-    if (e.kind === "mega" && e.pattern === 5 && this.phoenixRebirth >= 0) return
+    if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0)) return
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
@@ -2492,7 +2494,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : this.isFinalStage() ? 3.2 : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2532,7 +2534,10 @@ export class Game {
         this.popup(this.player.x, this.player.y - 16, "DUAL")
         this.sfx.rescue()
       }
-      if (this.isFinalStage()) this.sfx.finalBreak()
+      if (this.isFinalStage()) {
+        this.sfx.finalBreak()
+        this.sfx.phoenixCry()
+      }
       this.sfx.pulseMusic(0.74, 0.7)
     } else if (scored && this.envId === "sun") {
       this.heat = 0
@@ -3065,6 +3070,20 @@ export class Game {
   tickFinalRuin() {
     const left = this.bossFall
     const cue = (step: number, at: number) => left <= at && this.ruinStep < step
+    if (this.bossPattern === 5) {
+      // The phoenix: a rumble through its last cry, then it explodes.
+      if (left > PHOENIX_FALL - PHOENIX_BURST) this.bump(0.05)
+      if (cue(1, PHOENIX_FALL - PHOENIX_BURST)) {
+        this.ruinStep = 1
+        this.bossFlash = 0.4
+        this.burst(this.bossX, this.bossY, "#fff6d2", 16)
+        this.burst(this.bossX, this.bossY, "#ffb000", 12)
+        this.sfx.explode(true)
+        this.sfx.titanCollapse()
+        this.bump(1)
+      }
+      return
+    }
     if (cue(1, 2.6)) {
       this.ruinStep = 1
       this.bossFlash = 0.25
