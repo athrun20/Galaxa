@@ -429,7 +429,7 @@ export const bossAiMethods = {
       let pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
       if (e.pattern === 4 && this.leviRage) pace *= 0.88
       if (e.pattern === 7 && this.stage === 30 && this.titanRage) pace *= 0.85
-      if (e.pattern === 5 && this.phoenixReborn) pace *= 0.85
+      if (e.pattern === 5 && this.phoenixReborn) pace *= this.phoenixLastStand ? 0.72 : 0.85
       if (e.pattern === 5 && tier >= 2) {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88

@@ -304,7 +304,11 @@ export const drawPlayMethods = {
                     : e.pattern === 3
                       ? "#3ec8b0"
                       : "#3ee0ff"
-        ctx.fillRect(x0, y0, Math.max(0, Math.round((bw * e.hp) / e.hpMax)), 3)
+        const finalPhoenix = e.pattern === 5 && this.isFinalStage()
+        if (finalPhoenix && (this.phoenixReborn || this.phoenixRebirth >= 0)) ctx.fillStyle = this.phoenixLastStand && Math.sin(this.time * 12) > 0 ? "#fff6d2" : "#ffd24a"
+        const fill = finalPhoenix ? this.phoenixBarFill(e) : e.hp / e.hpMax
+        ctx.fillRect(x0, y0, Math.max(0, Math.round(bw * fill)), 3)
+        if (finalPhoenix) this.drawPhoenixLifeIcon(ctx, x0 + bw + 3, y0 + 1)
       }
       if (e.holding) {
         this.stamp(ctx, this.sprites.player, Math.round(e.x - 4), Math.round(e.y + 5), 8, 5)
@@ -315,6 +319,7 @@ export const drawPlayMethods = {
     this.drawFrostAim(ctx)
     this.drawTitanAttacks(ctx)
     this.drawPhoenixAttacks(ctx)
+    this.drawPhoenixPlumes(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
