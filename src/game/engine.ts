@@ -31,6 +31,7 @@ import { installDebugHooks } from "./engine-parts/debug-hooks"
 import { asset } from "./asset"
 import { SHIPS, type ShipId, shipById } from "./ships"
 import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
+import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -75,6 +76,9 @@ export class Game {
   dailyRandom: (() => number) | null = null
   dailyBest: { date: string; score: number } = { date: "", score: 0 }
   pickBeforeDaily = 1
+  // Opening cutscene: plays the first time someone starts a game (Watch Intro replays it).
+  intro: IntroState | null = null
+  introSeen = false
   // Options: screen shake and vibration (vibration only where the device supports it).
   shakeOn = true
   vibrateOn = true
@@ -462,6 +466,10 @@ export class Game {
       if (GAME_KEYS.has(e.code)) e.preventDefault()
       this.keys.add(e.code)
       if (e.repeat) return
+      if (this.mode === "intro") {
+        this.skipIntro()
+        return
+      }
       try {
         this.sfx.unlock()
       } catch {
@@ -567,7 +575,15 @@ export class Game {
       this.continueRun()
       return
     }
+    if (this.mode === "title" && !this.introSeen && this.pickStage === 1) {
+      this.startIntro("play")
+      return
+    }
     this.launch()
+  }
+
+  watchIntro() {
+    if (this.mode === "title") this.startIntro("title")
   }
 
   startDaily() {
@@ -1126,6 +1142,11 @@ export class Game {
     this.updatePopups(dt)
     if (this.muzzle > 0) this.muzzle = Math.max(0, this.muzzle - dt)
 
+    if (this.mode === "intro") {
+      this.tickIntro(dt)
+      this.emit()
+      return
+    }
     if (this.mode === "title" || this.mode === "paused") {
       if (this.mode === "title") {
         this.tickShips()
@@ -3941,6 +3962,7 @@ export class Game {
       if (!plated || (this.mode === "warp" && !skipOval) || this.mode === "victory") this.drawStars(ctx)
       if (this.mode !== "title" && this.envId === "stars" && !plated) paintDecor(ctx, this.decor, this.envId, this.time)
       if (this.mode === "title") this.drawTitleWorld(ctx)
+      else if (this.mode === "intro") this.drawIntro(ctx)
       else if (this.mode === "victory") this.drawEnding(ctx)
       else this.drawPlayWorld(ctx)
       if (this.mode === "warp" && this.descent) this.drawSwallowFront(ctx)
@@ -3954,7 +3976,7 @@ export class Game {
       ctx.fillRect(0, 0, W, H)
     }
     if (this.mode === "title") this.drawTitleHud(ctx)
-    else if (this.mode !== "gameover" && this.mode !== "victory") this.drawHud(ctx)
+    else if (this.mode !== "gameover" && this.mode !== "victory" && this.mode !== "intro") this.drawHud(ctx)
     this.drawBanner(ctx)
   }
 
@@ -4042,6 +4064,7 @@ export class Game {
   musicBed(): Bed {
     if (!this.musicOn) return "off"
     if (this.mode === "victory") return "boss"
+    if (this.mode === "intro") return this.intro && this.intro.t >= 8.3 && this.intro.t < 16.6 ? "boss" : "intro"
     if (this.mode === "paused" || this.mode === "gameover" || this.mode === "capture") return "off"
     if (this.stage === 15 && this.bossDefeatProcessed && this.pendingStage === 16) return "grave"
     if (this.mode === "warp") return this.landing ? "grave" : "hyper"
@@ -4175,6 +4198,7 @@ export class Game {
         shake?: unknown
         vibrate?: unknown
         stats?: unknown
+        introSeen?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -4212,6 +4236,7 @@ export class Game {
           if (ship && !this.unlocked.includes(ship.id)) this.unlocked.push(ship.id)
         }
       }
+      if (typeof data.introSeen === "boolean") this.introSeen = data.introSeen
       if (typeof data.shake === "boolean") this.shakeOn = data.shake
       if (typeof data.vibrate === "boolean") this.vibrateOn = data.vibrate
       if (data.stats && typeof data.stats === "object") {
@@ -4241,7 +4266,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest, shake: this.shakeOn, vibrate: this.vibrateOn, stats: this.stats }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest, shake: this.shakeOn, vibrate: this.vibrateOn, stats: this.stats, introSeen: this.introSeen }),
       )
     } catch {
       /* private mode */
@@ -4254,7 +4279,8 @@ export class Game {
 // work exactly as if they were written inside the class.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface Game
-  extends WavesMethods,
+  extends IntroMethods,
+    WavesMethods,
     BossAiMethods,
     BossIceMethods,
     BossFireMethods,
@@ -4266,4 +4292,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

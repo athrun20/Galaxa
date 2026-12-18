@@ -21,6 +21,7 @@ export const FLASH: Record<string, string> = {
 
 export type Mode =
   | "title"
+  | "intro"
   | "ready"
   | "playing"
   | "down"
