@@ -11,7 +11,8 @@
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
-import { TITAN_CORE, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
+import { TITAN_CORE, TITAN_FALL, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
+import { type CraterMethods, craterMethods } from "./engine-parts/crater"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
@@ -306,8 +307,6 @@ export class Game {
   cloneFlash: HTMLCanvasElement | null = null
   voidCore: HTMLCanvasElement | null = null
   voidFlash: HTMLCanvasElement | null = null
-  lakeFrames: HTMLCanvasElement[] | null = null
-  lakeStamp = 0
   leviBody: HTMLCanvasElement | null = null
   leviJaw: HTMLCanvasElement | null = null
   phoenixClock = 0
@@ -2449,7 +2448,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? 1.45 : this.isFinalStage() ? 3.2 : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : this.isFinalStage() ? 3.2 : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -4403,6 +4402,7 @@ export class Game {
 export interface Game
   extends IntroMethods,
     TitanMethods,
+    CraterMethods,
     WavesMethods,
     BossAiMethods,
     BossIceMethods,
@@ -4415,4 +4415,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, titanMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, titanMethods, craterMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
