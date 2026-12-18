@@ -42,10 +42,17 @@ const FLAP = 0.95
 // Its flame tail starts at this row of the picture.
 const TAIL = 76
 
-// Scratch canvases: the bird as drawn this frame, and its silhouette.
+// How far its wingtips sweep up and down in a wingbeat, and how wide its
+// body is (the part that doesn't bend), in pixels.
+const WING_SWEEP = 14
+const SHOULDER = 13
+
+// Scratch canvases: the bird as drawn this frame (before and after its wings
+// bend), and its silhouette.
+let rip: HTMLCanvasElement | null = null
 let art: HTMLCanvasElement | null = null
 let sil: HTMLCanvasElement | null = null
-const PAD = 4
+const PAD = 13
 function scratch(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null
   const canvas = c ?? document.createElement("canvas")
@@ -58,9 +65,29 @@ function scratch(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasE
 
 export const phoenixMethods = {
   // Where it is in its wingbeat (0..1), and how far its body rises with it.
-  phoenixFlap(this: Game): { phase: number; up: boolean; bob: number } {
+  // `lift` runs from 1 (wings raised high) to -1 (wings swept down): a quick,
+  // strong downstroke, then a slower recovery back up.
+  phoenixFlap(this: Game): { phase: number; up: boolean; bob: number; lift: number } {
     const phase = (this.phoenixWingT % FLAP) / FLAP
-    return { phase, up: phase >= 0.45 && phase < 0.8, bob: Math.round(Math.sin(phase * Math.PI * 2) * 2) }
+    const lift = phase < 0.38 ? Math.cos((Math.PI * phase) / 0.38) : -Math.cos((Math.PI * (phase - 0.38)) / 0.62)
+    // The downstroke lifts its body; it sinks a little as the wings rise again.
+    return { phase, up: lift > 0.55, bob: Math.round(lift * 3), lift }
+  },
+
+  // Where a column of the picture ends up across as the wings spread and fold.
+  phoenixWingX(this: Game, col: number, lift: number): number {
+    const off = col - 60
+    if (Math.abs(off) <= SHOULDER) return col
+    return 60 + Math.sign(off) * (SHOULDER + (Math.abs(off) - SHOULDER) * (1 + 0.07 * lift))
+  },
+
+  // How far a column of the picture moves up (negative) or down as the wings
+  // bend from the shoulder: nothing at the body, most at the wingtips.
+  phoenixWingDy(this: Game, col: number, lift: number): number {
+    if (!lift) return 0
+    const d = Math.abs(col + 0.5 - 60) - SHOULDER
+    if (d <= 0) return 0
+    return -lift * WING_SWEEP * Math.pow(Math.min(1, d / (60 - SHOULDER)), 1.35)
   },
 
   /* Draws the phoenix picture so it stands out and looks alive: its flame tail
@@ -74,26 +101,45 @@ export const phoenixMethods = {
     y: number,
     flash: boolean,
     alpha = 1,
+    lift = 0,
   ): void {
     const w = spr.width + PAD * 2
     const h = spr.height + PAD * 2
+    rip = scratch(rip, w, h)
     art = scratch(art, w, h)
     sil = scratch(sil, w, h)
+    const q = rip?.getContext("2d")
     const a = art?.getContext("2d")
     const s = sil?.getContext("2d")
-    if (!art || !sil || !a || !s) {
+    if (!rip || !art || !sil || !q || !a || !s) {
       ctx.drawImage(spr, x, y)
       return
     }
+    q.imageSmoothingEnabled = false
+    q.clearRect(0, 0, w, h)
     a.imageSmoothingEnabled = false
     a.globalCompositeOperation = "source-over"
     a.clearRect(0, 0, w, h)
     const t = this.phoenixClock
+    const rows = lift ? q : a
     for (let r = 0; r < spr.height; r++) {
       // The tail feathers ripple like flames, more towards their tips.
       const reach = r < TAIL ? 0 : (r - TAIL) / (spr.height - TAIL)
       const dx = Math.round(Math.sin(t * 5 - r * 0.28) * reach * 1.8)
-      a.drawImage(spr, 0, r, spr.width, 1, PAD + dx, PAD + r, spr.width, 1)
+      rows.drawImage(spr, 0, r, spr.width, 1, PAD + dx, PAD + r, spr.width, 1)
+    }
+    if (lift) {
+      // The wings beat: each column bends up or down from the shoulder, and the
+      // wings spread wide at the top of the beat and fold in a little at the bottom.
+      const spread = 1 + 0.07 * lift
+      const mid = PAD + 60
+      for (let c = 0; c < w; c++) {
+        const off = c + 0.5 - mid
+        const src = Math.abs(off) <= SHOULDER ? c : Math.round(mid + Math.sign(off) * (SHOULDER + (Math.abs(off) - SHOULDER) / spread) - 0.5)
+        if (src < 0 || src >= w) continue
+        const dy = Math.round(this.phoenixWingDy(c - PAD, lift))
+        a.drawImage(rip, src, 0, 1, h, c, dy, 1, h)
+      }
     }
     if (this.phoenixReborn) {
       // Reborn: its fire burns hotter, shifting from red towards gold.
