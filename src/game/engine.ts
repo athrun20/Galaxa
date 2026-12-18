@@ -335,6 +335,9 @@ export class Game {
   phoenixGapTo = W - 34
   // Its own wing clock (it beats faster in its last stand) and the last stand.
   phoenixWingT = 0
+  // The ring attack: where each ring's gap will land, and when the last ring burst out.
+  phoenixRingAims: number[] = []
+  phoenixRingAt = -9
   // When its open core last took a hard hit (it flinches).
   phoenixFlinchAt = -9
   phoenixLastStand = false

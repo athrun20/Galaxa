@@ -320,6 +320,7 @@ export const drawPlayMethods = {
     this.drawTitanAttacks(ctx)
     this.drawPhoenixAttacks(ctx)
     this.drawPhoenixPlumes(ctx)
+    this.drawRingGates(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {

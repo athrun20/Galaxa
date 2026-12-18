@@ -905,6 +905,59 @@ export class Sfx {
     }
   }
 
+  // A ring of fire bursting out: a deep whoomp with a rush of flame.
+  phoenixRing() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const o = ctx.createOscillator()
+      o.type = "sine"
+      o.frequency.setValueAtTime(150, t)
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.45)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.27, t + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5)
+      o.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      o.stop(t + 0.52)
+      o.onended = () => {
+        o.disconnect()
+        g.disconnect()
+      }
+      const air = this.rumbleNoise()
+      if (air) {
+        const n = ctx.createBufferSource()
+        n.buffer = air
+        n.loop = true
+        const bp = ctx.createBiquadFilter()
+        bp.type = "bandpass"
+        bp.Q.value = 0.9
+        bp.frequency.setValueAtTime(1800, t)
+        bp.frequency.exponentialRampToValueAtTime(300, t + 0.6)
+        const ng = ctx.createGain()
+        ng.gain.setValueAtTime(0.0001, t)
+        ng.gain.linearRampToValueAtTime(0.24, t + 0.03)
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.65)
+        n.connect(bp)
+        bp.connect(ng)
+        ng.connect(this.sfx)
+        n.start(t)
+        n.stop(t + 0.7)
+        n.onended = () => {
+          n.disconnect()
+          bp.disconnect()
+          ng.disconnect()
+        }
+      }
+      for (let i = 0; i < 4; i++) this.hiss(t + 0.05 + Math.random() * 0.4, 0.05, 0.06, 1.5 + Math.random())
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The swoop: a falling screech with a rushing whoosh.
   phoenixDive() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
