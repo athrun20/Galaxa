@@ -8,30 +8,39 @@ import { BEE, BUTTER, PAL, bake } from "@/game/sprites"
 // stage 1. It's a pure cutscene: nothing here touches gameplay state.
 
 // The mothership: a big three-hull carrier drawn in the classic fighter's colours.
+// One big carrier: nose and bridge, wing turrets, swept wings with gun pods
+// at the tips, and three engines.
 const MOTHER_HALF = [
   "....................R",
-  "...................WR",
-  "..................WWC",
-  ".................WWWW",
-  "................WWCWW",
-  "...............WWWWWW",
-  "..............KWWWWWW",
-  ".......R.....KKWWWCWW",
-  "......WRW...KKWWWWWWW",
-  ".....WWWWW.KKWWCWWWWW",
-  "....WWWCWWWKWWWWWWWWW",
-  "...WWWWWWWWWWWWWKKKWW",
-  "..WWWWWWWWWWWWWWKCKWW",
-  ".WWWKWWWWKWWWWWWKKKWW",
-  "WWWWKWWWWKWWWWWWWWWWW",
-  "WWWWWWWWWWWWWCWWWWWWW",
-  "WKKWWWWWWWWWWWWWWWWWW",
-  "W..WW.WWW.WWWWW.WWWWW",
-  "...AA..A...AA....AAAA",
-  "...Y...Y...Y......YYY",
+  "...................LW",
+  "...................LW",
+  "..................KLW",
+  "..................KLC",
+  ".................GKLW",
+  ".................GKLW",
+  "................GKLLW",
+  "................GCCCC",
+  "...............GKLLLW",
+  "..............GKKLLBW",
+  ".............GKLLLLBW",
+  "R...........GKLLLLLBW",
+  "W..........GKLLWWLLBW",
+  "L.........GKLLGKKGLBW",
+  "LK.......GKLLLGCCGLBW",
+  "LK......GKRLLLGKKGLBW",
+  "LKG....GKRRLLLLLLLLBW",
+  "LKKG..GKRRMLLLLLLLLBW",
+  "LKRRGGKRRMMLLLLGGLLBW",
+  "LKRRRRRRMMLLLLGKKGLLW",
+  "GKKKKKKMMMLLLLGKKGLLW",
+  ".GGKKKKKKKKKKKGKKGGKW",
+  "...GGGGGKKKKKGGGGGGKK",
+  ".........GGGG.GAAG.GA",
+  "..............AYYA..Y",
+  "...............YY....",
 ]
 export const MOTHER = MOTHER_HALF.map((half) => half.slice(0, -1) + half.slice(-1) + [...half.slice(0, -1)].reverse().join(""))
-const MOTHER_PAL = { ...PAL, K: "#6e7896" }
+const MOTHER_PAL = { ...PAL, K: "#6e7896", L: "#b8c2d8", G: "#3c4462", M: "#8a95b4" }
 const MOTHER_SCALE = 2
 
 // Captions. `voice` names an optional narration clip in public/voice/ (add the
@@ -203,11 +212,19 @@ export const introMethods = {
       s.fireClock -= dt
       if (s.fireClock <= 0) {
         s.fireClock = t > DUEL_FROM ? 0.22 : 0.16
-        const guns = [-15, -7, 0, 7, 15]
-        const gx = s.motherX + (guns[Math.floor(t * 9) % guns.length] ?? 0)
+        // Wingtip pods, wing turrets and the nose gun, as offsets from the centre.
+        const guns = [
+          [-40, -4],
+          [-9, -3],
+          [0, -27],
+          [9, -3],
+          [40, -4],
+        ] as const
+        const [ox, oy] = guns[Math.floor(t * 9) % guns.length] ?? [0, -27]
+        const gx = s.motherX + ox
         const target = t > DUEL_FROM ? { x: s.coreX, y: s.coreY } : s.foes.find((f) => f.alive && f.dive >= -1 && Math.abs(f.x - gx) < 40)
         const vx = target ? clamp((target.x - gx) * 1.4, -60, 60) : 0
-        s.shots.push({ x: gx, y: s.motherY - 18, vx, vy: -190, big: false, alive: true })
+        s.shots.push({ x: gx, y: s.motherY + oy, vx, vy: -190, big: false, alive: true })
         this.sfx.shoot()
       }
     }
@@ -245,7 +262,7 @@ export const introMethods = {
           s.coreHurt = 0.06
           this.burst(b.x, b.y, "#ffb000", 3)
         }
-      } else if (s.motherAlive && Math.abs(b.x - s.motherX) < 36 && b.y > s.motherY - 16) {
+      } else if (s.motherAlive && Math.abs(b.x - s.motherX) < 36 && b.y > s.motherY - 20) {
         b.alive = false
         if (Math.random() < 0.5) s.hurt = 0.04
         this.burst(b.x, b.y, "#ff5a78", 8)
@@ -373,7 +390,9 @@ export const introMethods = {
         const y = Math.round(s.motherY - h / 2)
         ctx.drawImage(img, x, y, w, h)
         ctx.fillStyle = Math.floor(t * 12) % 2 ? "#ffb000" : "#ff5a78"
-        for (const ex of [-25, -1, 23]) ctx.fillRect(Math.round(s.motherX + ex), y + h, 2, 2 + (Math.floor(t * 20) % 2))
+        const flick = Math.floor(t * 20) % 2
+        for (const ex of [-11, 7]) ctx.fillRect(Math.round(s.motherX + ex), y + h, 4, 2 + flick)
+        ctx.fillRect(Math.round(s.motherX - 1), y + h - 2, 2, 2 + flick)
       }
     }
 
