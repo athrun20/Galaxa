@@ -1,7 +1,6 @@
 import type { Game } from "@/game/engine"
 import { H, W, clamp, lerp } from "./shared"
-import { bake } from "@/game/sprites"
-import { MOTHER, MOTHER_PAL, MOTHER_SCALE } from "./intro"
+import { EARTH_R, type EarthMap, type WreckDebris, type WreckPiece, buildEarthRows, buildWreck, newEarthMap, paintEarth } from "./ending-art"
 
 // Ending cutscene (about 21 seconds, skippable), played after the Phoenix
 // falls and before the GALAXA COMPLETE screen:
@@ -13,8 +12,6 @@ import { MOTHER, MOTHER_PAL, MOTHER_SCALE } from "./intro"
 // It's a pure cutscene: the score and high-score entry were settled before it.
 
 export const ENDING_END = 21
-// The wreck is far off, so it's drawn smaller than the mothership was.
-const WRECK_SIZE = 0.65
 const JUMP = 3.5
 const ARRIVE = 7.3
 const SQUAD = 12.6
@@ -27,105 +24,20 @@ export const ENDING_LINES: { from: number; to: number; text: string; color: stri
   { from: 13.0, to: 16.2, text: "THE LAST FIGHTER RETURNS", color: "#f4f4f4", y: 24 },
 ]
 
-// Earth: a big globe that rises from the bottom of the screen.
-const R = 118
-const TEX_W = 256
-const TEX_H = 128
-
 type Ember = { x: number; y: number; vx: number; vy: number; life: number; max: number }
-type Wreck = { sx: number; sw: number; x: number; y: number; vx: number; vy: number; a: number; va: number }
 type Wing = { ox: number; oy: number; delay: number }
 
 export type EndingState = {
   t: number
   cues: Set<string>
   embers: Ember[]
-  wreck: HTMLCanvasElement
-  pieces: Wreck[]
+  pieces: WreckPiece[]
+  debris: WreckDebris[]
+  gas: { x: number; y: number; vx: number; vy: number; life: number; max: number }[]
+  earth: EarthMap
   globe: HTMLCanvasElement | null
   globeData: ImageData | null
   sparks: { x: number; y: number; life: number }[]
-}
-
-// Smooth noise that wraps around the globe, for continents and clouds.
-function makeNoise(seed: number) {
-  let s = seed
-  const rand = () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 4294967296
-  }
-  const grids = [12, 24, 48, 96].map((n) => ({ n, v: Array.from({ length: n * (n / 2 + 1) }, rand) }))
-  return (u: number, v: number) => {
-    let sum = 0
-    let amp = 1
-    let total = 0
-    for (const g of grids) {
-      const gw = g.n
-      const gh = g.n / 2
-      const x = u * gw
-      const y = v * gh
-      const x0 = Math.floor(x)
-      const y0 = Math.floor(y)
-      const fx = x - x0
-      const fy = y - y0
-      const sx = fx * fx * (3 - 2 * fx)
-      const sy = fy * fy * (3 - 2 * fy)
-      const at = (ix: number, iy: number) => g.v[(((ix % gw) + gw) % gw) + Math.min(gh, Math.max(0, iy)) * gw] ?? 0
-      const top = lerp(at(x0, y0), at(x0 + 1, y0), sx)
-      const bottom = lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), sx)
-      sum += lerp(top, bottom, sy) * amp
-      total += amp
-      amp *= 0.5
-    }
-    return sum / total
-  }
-}
-
-let texture: { land: Float32Array; cloud: Float32Array } | null = null
-let sphere: { lon: Float32Array; lat: Float32Array; lit: Float32Array; rim: Float32Array } | null = null
-
-function earthTexture() {
-  if (texture) return texture
-  const landNoise = makeNoise(7)
-  const cloudNoise = makeNoise(91)
-  const land = new Float32Array(TEX_W * TEX_H)
-  const cloud = new Float32Array(TEX_W * TEX_H)
-  for (let y = 0; y < TEX_H; y++)
-    for (let x = 0; x < TEX_W; x++) {
-      land[y * TEX_W + x] = landNoise(x / TEX_W, y / TEX_H)
-      cloud[y * TEX_W + x] = cloudNoise(x / TEX_W, y / TEX_H)
-    }
-  texture = { land, cloud }
-  return texture
-}
-
-// For every pixel of the globe: where it lands on the map, and how lit it is.
-function earthSphere() {
-  if (sphere) return sphere
-  const size = R * 2
-  const lon = new Float32Array(size * size)
-  const lat = new Float32Array(size * size)
-  const lit = new Float32Array(size * size)
-  const rim = new Float32Array(size * size)
-  const L = [-0.55, -0.55, 0.63]
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const nx = (x + 0.5 - R) / R
-      const ny = (y + 0.5 - R) / R
-      const d2 = nx * nx + ny * ny
-      const i = y * size + x
-      if (d2 > 1) {
-        lit[i] = -1
-        continue
-      }
-      const nz = Math.sqrt(1 - d2)
-      lon[i] = Math.atan2(nx, nz) / (Math.PI * 2)
-      lat[i] = 0.5 + Math.asin(ny) / Math.PI
-      lit[i] = Math.max(0, nx * L[0]! + ny * L[1]! + nz * L[2]!)
-      rim[i] = Math.pow(1 - nz, 2.5)
-    }
-  sphere = { lon, lat, lit, rim }
-  return sphere
 }
 
 const ease = (k: number) => {
@@ -135,29 +47,11 @@ const ease = (k: number) => {
 
 export const endingMethods = {
   startEnding(this: Game): void {
-    const mother = bake(MOTHER, MOTHER_PAL)
-    // The mothership's wreck: its picture, darkened and scorched.
-    const wreck = document.createElement("canvas")
-    wreck.width = mother.width
-    wreck.height = mother.height
-    const w = wreck.getContext("2d")
-    if (w) {
-      w.drawImage(mother, 0, 0)
-      w.globalCompositeOperation = "source-atop"
-      w.fillStyle = "rgba(24, 20, 30, 0.55)"
-      w.fillRect(0, 0, wreck.width, wreck.height)
-    }
-    // Three broken pieces of the hull, drifting and turning slowly.
-    const third = Math.floor(mother.width / 3)
-    const pieces: Wreck[] = [
-      { sx: 0, sw: third, x: W + 20, y: 62, vx: -24, vy: 1.5, a: -0.3, va: -0.06 },
-      { sx: third, sw: mother.width - third * 2, x: W + 40, y: 74, vx: -21, vy: 0.6, a: 0.1, va: 0.03 },
-      { sx: mother.width - third, sw: third, x: W + 62, y: 56, vx: -25, vy: -0.8, a: 0.45, va: 0.07 },
-    ]
+    const wreck = buildWreck()
     const embers: Ember[] = []
     for (let i = 0; i < 26; i++)
       embers.push({ x: 30 + Math.random() * 100, y: 30 + Math.random() * 80, vx: (Math.random() - 0.5) * 14, vy: -6 - Math.random() * 14, life: 1.5 + Math.random() * 2, max: 3.5 })
-    this.ending = { t: 0, cues: new Set(), embers, wreck, pieces, globe: null, globeData: null, sparks: [] }
+    this.ending = { t: 0, cues: new Set(), embers, pieces: wreck.pieces, debris: wreck.debris, gas: [], earth: newEarthMap(), globe: null, globeData: null, sparks: [] }
     for (const p of this.particles) p.alive = false
     this.starPush = 1
     this.player.alive = true
@@ -243,17 +137,32 @@ export const endingMethods = {
     }
     s.embers = s.embers.filter((e) => e.life > 0)
 
-    // The wreck drifts across in front of Earth.
-    if (t > ARRIVE) for (const piece of s.pieces) {
-      piece.x += piece.vx * dt
-      piece.y += piece.vy * dt
-      piece.a += piece.va * dt
+    // Earth's map is built a few rows at a time, long before it's needed.
+    buildEarthRows(s.earth, 6)
+
+    // The wreck: its pieces drift apart, gas vents from the tear, sparks fly.
+    if (t > ARRIVE) {
+      const c = this.endingWreckAt(t)
+      for (const piece of s.pieces) {
+        if (Math.random() > dt * 6 || !piece.vents.length) continue
+        const v = piece.vents[Math.floor(Math.random() * piece.vents.length)]!
+        const tt = t - ARRIVE
+        const a = piece.a + piece.va * tt
+        const px = c.x + piece.ox + piece.vx * tt
+        const py = c.y + piece.oy + piece.vy * tt
+        const wx = px + v.x * Math.cos(a) - v.y * Math.sin(a)
+        const wy = py + v.x * Math.sin(a) + v.y * Math.cos(a)
+        const out = v.dy
+        s.gas.push({ x: wx, y: wy, vx: -Math.sin(a) * out * 6 + (Math.random() - 0.5) * 4, vy: Math.cos(a) * out * 6, life: 1.2, max: 1.2 })
+        if (Math.random() < 0.35) s.sparks.push({ x: wx, y: wy, life: 0.3 })
+      }
     }
-    // Little sparks still flicker on the wreck.
-    if (t > ARRIVE && t < SQUAD + 2 && Math.random() < dt * 12) {
-      const piece = s.pieces[Math.floor(Math.random() * s.pieces.length)]
-      if (piece) s.sparks.push({ x: piece.x + (Math.random() - 0.5) * 20, y: piece.y + (Math.random() - 0.5) * 10, life: 0.25 })
+    for (const g of s.gas) {
+      g.x += g.vx * dt
+      g.y += g.vy * dt
+      g.life -= dt
     }
+    s.gas = s.gas.filter((g) => g.life > 0)
     for (const k of s.sparks) k.life -= dt
     s.sparks = s.sparks.filter((k) => k.life > 0)
 
@@ -287,11 +196,17 @@ export const endingMethods = {
     }
   },
 
+  // Where the wreck's centre is: it drifts across from the right, in front of Earth.
+  endingWreckAt(this: Game, t: number): { x: number; y: number } {
+    const tt = Math.max(0, t - ARRIVE)
+    return { x: W + 56 - tt * 27, y: 66 + Math.sin(tt * 0.4) * 3 }
+  },
+
   // Where Earth's centre is: it rises from below as the fighter arrives.
   endingEarthY(this: Game, t: number): number {
-    if (t < ARRIVE - 0.2) return H + R + 40
+    if (t < ARRIVE - 0.2) return H + EARTH_R + 40
     const rise = ease((t - (ARRIVE - 0.2)) / 3.2)
-    return lerp(H + R + 40, H + R - 78, rise)
+    return lerp(H + EARTH_R + 40, H + EARTH_R - 78, rise)
   },
 
   drawEndingScene(this: Game, ctx: CanvasRenderingContext2D): void {
@@ -331,24 +246,8 @@ export const endingMethods = {
 
     // 3. Earth rises from below, with the mothership's wreck drifting in front.
     const cy = this.endingEarthY(t)
-    if (cy - R < H) this.drawEarth(ctx, W / 2, cy, t)
-    if (t > ARRIVE) {
-      for (const piece of s.pieces) {
-        if (piece.x < -60) continue
-        const sw = piece.sw * MOTHER_SCALE * WRECK_SIZE
-        const sh = s.wreck.height * MOTHER_SCALE * WRECK_SIZE
-        ctx.save()
-        ctx.translate(Math.round(piece.x), Math.round(piece.y))
-        ctx.rotate(piece.a)
-        ctx.imageSmoothingEnabled = false
-        ctx.drawImage(s.wreck, piece.sx, 0, piece.sw, s.wreck.height, -sw / 2, -sh / 2, sw, sh)
-        ctx.restore()
-      }
-      for (const k of s.sparks) {
-        ctx.fillStyle = k.life > 0.12 ? "#fff3b0" : "#ff6a18"
-        ctx.fillRect(Math.round(k.x), Math.round(k.y), 1, 1)
-      }
-    }
+    if (cy - EARTH_R < H) this.drawEarth(ctx, W / 2, cy, t)
+    if (t > ARRIVE) this.drawWreck(ctx, t)
 
     // 4. The squadron rises from Earth and forms up behind the fighter.
     const wings: Wing[] = [
@@ -363,7 +262,7 @@ export const endingMethods = {
     for (const wing of wings) {
       const k = ease((t - SQUAD - wing.delay) / 2.2)
       if (k <= 0) continue
-      const fromY = cy - R + 12
+      const fromY = cy - EARTH_R + 12
       ships.push({ x: lerp(W / 2 + wing.ox * 0.4, p.x + wing.ox, k), y: lerp(fromY, p.y + wing.oy, k), scale: lerp(0.35, 0.85, k), alpha: 1, hero: false })
     }
     ships.push({ x: p.x, y: p.y, scale: 1, alpha: 1, hero: true })
@@ -377,7 +276,7 @@ export const endingMethods = {
       let scale = ship.scale
       let alpha = ship.alpha
       if (t > HOME) {
-        y = lerp(ship.y, cy - R + 18 + (ship.y - 92) * 0.2, dive)
+        y = lerp(ship.y, cy - EARTH_R + 18 + (ship.y - 92) * 0.2, dive)
         x = lerp(ship.x, W / 2 + (ship.x - W / 2) * 0.35, dive)
         scale *= lerp(1, 0.25, dive)
         alpha = 1 - clamp((dive - 0.75) / 0.25, 0, 1)
@@ -435,14 +334,79 @@ export const endingMethods = {
     if (Math.floor(t * 2) % 2 === 0) this.ink(ctx, "TAP TO SKIP", W - 4, H - 8, "#6c6684", "right")
   },
 
-  /* Earth: oceans, continents with deserts and mountains, drifting clouds, a
-     day side and a night side, and a thin blue glow of atmosphere. */
+  /* The broken mothership: its two halves and the wing pod drifting apart and
+     slowly turning, the molten edges of the tear flickering, a red warning
+     light still blinking, gas venting from the break, and bits of hull
+     tumbling around it. */
+  drawWreck(this: Game, ctx: CanvasRenderingContext2D, t: number): void {
+    const s = this.ending
+    if (!s) return
+    const c = this.endingWreckAt(t)
+    if (c.x < -90) return
+    const tt = t - ARRIVE
+    // Gas behind the hull.
+    for (const g of s.gas) {
+      const k = g.life / g.max
+      ctx.globalAlpha = 0.35 * k
+      ctx.fillStyle = "#c8d4e8"
+      const size = Math.round(1 + (1 - k) * 3)
+      ctx.fillRect(Math.round(g.x - size / 2), Math.round(g.y - size / 2), size, size)
+    }
+    ctx.globalAlpha = 1
+    for (const d of s.debris) {
+      const x = c.x + d.x + d.vx * tt
+      const y = c.y + d.y + d.vy * tt
+      const a = d.a + d.va * tt
+      ctx.fillStyle = d.color
+      ctx.beginPath()
+      d.pts.forEach(([px, py], i) => {
+        const rx = x + px * Math.cos(a) - py * Math.sin(a)
+        const ry = y + px * Math.sin(a) + py * Math.cos(a)
+        if (i === 0) ctx.moveTo(rx, ry)
+        else ctx.lineTo(rx, ry)
+      })
+      ctx.closePath()
+      ctx.fill()
+    }
+    for (const piece of s.pieces) {
+      const x = c.x + piece.ox + piece.vx * tt
+      const y = c.y + piece.oy + piece.vy * tt
+      const a = piece.a + piece.va * tt
+      ctx.save()
+      ctx.translate(Math.round(x), Math.round(y))
+      ctx.rotate(a)
+      ctx.imageSmoothingEnabled = false
+      const hw = piece.art.width / 2
+      const hh = piece.art.height / 2
+      ctx.drawImage(piece.art, -hw, -hh)
+      // The molten edges flicker and glow.
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 13 + piece.ox)
+      ctx.drawImage(piece.glow, -hw, -hh)
+      ctx.globalCompositeOperation = "lighter"
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 9 + piece.oy)
+      ctx.drawImage(piece.glow, -hw, -hh - 1)
+      ctx.drawImage(piece.glow, -hw, -hh + 1)
+      ctx.globalCompositeOperation = "source-over"
+      ctx.globalAlpha = 1
+      // A warning light, still blinking.
+      if (piece.light && Math.floor(t * 2.2) % 2 === 0) {
+        ctx.fillStyle = "#ff3030"
+        ctx.fillRect(Math.round(piece.light.x - hw), Math.round(piece.light.y - hh), 1, 1)
+        this.phoenixGlow(ctx, piece.light.x - hw + 0.5, piece.light.y - hh + 0.5, 3, 0.6)
+      }
+      ctx.restore()
+    }
+    for (const k of s.sparks) {
+      ctx.fillStyle = k.life > 0.15 ? "#fff3b0" : "#ff6a18"
+      ctx.fillRect(Math.round(k.x), Math.round(k.y), 1, 1)
+    }
+  },
+
+  /* Earth, drawn pixel by pixel (see ending-art), with a soft glow of
+     atmosphere around it. */
   drawEarth(this: Game, ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number): void {
     const s = this.ending
     if (!s) return
-    const tex = earthTexture()
-    const sph = earthSphere()
-    const size = R * 2
     if (!s.globe) {
       s.globe = document.createElement("canvas")
       s.globe.width = W
@@ -452,75 +416,16 @@ export const endingMethods = {
     const g = s.globe.getContext("2d")
     const data = s.globeData
     if (!g || !data) return
-    const px = data.data
-    px.fill(0)
-    const left = Math.round(cx - R)
-    const top = Math.round(cy - R)
-    const spin = t * 0.012
-    const drift = t * 0.02
-    for (let y = Math.max(0, top); y < Math.min(H, top + size); y++) {
-      const sy = y - top
-      for (let x = Math.max(0, left); x < Math.min(W, left + size); x++) {
-        const sx = x - left
-        const i = sy * size + sx
-        const lit = sph.lit[i]!
-        if (lit < 0) continue
-        const v = Math.min(TEX_H - 1, Math.floor(sph.lat[i]! * TEX_H))
-        const u = Math.floor((((sph.lon[i]! + spin) % 1) + 1) % 1 * TEX_W) % TEX_W
-        const uc = Math.floor((((sph.lon[i]! + spin + drift) % 1) + 1) % 1 * TEX_W) % TEX_W
-        const h = tex.land[v * TEX_W + u]!
-        const c = tex.cloud[v * TEX_W + uc]!
-        const polar = Math.abs(sph.lat[i]! - 0.5) * 2
-        let r: number
-        let gg: number
-        let b: number
-        if (polar > 0.86) {
-          r = 230
-          gg = 240
-          b = 250
-        } else if (h < 0.54) {
-          // Ocean, deeper further from the coast, with a pale shallow edge.
-          const deep = clamp((0.54 - h) / 0.14, 0, 1)
-          r = 34 - deep * 22
-          gg = 110 - deep * 62
-          b = 205 - deep * 60
-        } else if (h > 0.66) {
-          r = 112
-          gg = 98
-          b = 72
-        } else if (polar < 0.28 && h > 0.6) {
-          r = 190
-          gg = 164
-          b = 104
-        } else {
-          r = 52 + (h - 0.54) * 60
-          gg = 140 - (h - 0.54) * 140
-          b = 62
-        }
-        if (c > 0.52) {
-          const k = clamp((c - 0.52) / 0.1, 0, 1) * 0.92
-          r = lerp(r, 245, k)
-          gg = lerp(gg, 248, k)
-          b = lerp(b, 255, k)
-        }
-        const shade = 0.12 + 0.88 * lit
-        const rim = sph.rim[i]!
-        const o = (y * W + x) * 4
-        px[o] = Math.min(255, r * shade + 60 * rim)
-        px[o + 1] = Math.min(255, gg * shade + 120 * rim)
-        px[o + 2] = Math.min(255, b * shade + 255 * rim)
-        px[o + 3] = 255
-      }
-    }
+    data.data.fill(0)
+    paintEarth(data.data, W, H, s.earth, cx, cy, t)
     g.putImageData(data, 0, 0)
-    // The atmosphere's glow around the edge.
     ctx.save()
-    const glow = ctx.createRadialGradient(cx, cy, R - 4, cx, cy, R + 12)
-    glow.addColorStop(0, "rgba(90, 170, 255, 0.55)")
-    glow.addColorStop(1, "rgba(90, 170, 255, 0)")
+    const glow = ctx.createRadialGradient(cx, cy, EARTH_R - 2, cx, cy, EARTH_R + 14)
+    glow.addColorStop(0, "rgba(110, 180, 255, 0.5)")
+    glow.addColorStop(1, "rgba(110, 180, 255, 0)")
     ctx.fillStyle = glow
     ctx.beginPath()
-    ctx.arc(cx, cy, R + 12, 0, Math.PI * 2)
+    ctx.arc(cx, cy, EARTH_R + 14, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
     ctx.drawImage(s.globe, 0, 0)
