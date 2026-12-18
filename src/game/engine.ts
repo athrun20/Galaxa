@@ -316,6 +316,15 @@ export class Game {
   phoenixRebirth = -1
   phoenixRebirthFrom = { x: 80, y: 60 }
   phoenixReborn = false
+  // When the phoenix was last hit (for its hit flash), and its attacks' state:
+  // the swoop's fire trail and embers, and the fire breath's sweep.
+  phoenixHitAt = -9
+  phoenixTrail: { x: number; y: number; at: number }[] = []
+  phoenixEmberAt = 0
+  phoenixBreathFrom = 10
+  phoenixBreathTo = 150
+  phoenixBreathX = 10
+  phoenixBreathOn = false
   phoenixFeathers = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }>()
   shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   leviClock = 0
@@ -1561,6 +1570,8 @@ export class Game {
     this.titanRoar = 0
     this.phoenixRebirth = -1
     this.phoenixReborn = false
+    this.phoenixTrail = []
+    this.phoenixBreathOn = false
     this.titanLiftL = 0
     this.titanLiftR = 0
     this.titanSlamX = -1
@@ -2337,6 +2348,7 @@ export class Game {
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
+      if (e.pattern === 5) this.phoenixHitAt = this.time
       e.hp -= exposed ? 2 : 1
       e.hurt = exposed ? 0.22 : 0.18
       if (e.pattern !== 5) {

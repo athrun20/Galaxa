@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
+import { type Bullet, type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
 
 // The phoenix (the final boss, stage 35): how it is drawn so it looks alive,
 // and its rebirth: the first time its health runs out it burns, collapses
@@ -16,6 +16,11 @@ const CRACK = 2.8
 export const REBIRTH = 3.6
 // Where the egg forms.
 const NEST = { x: W / 2, y: 82 }
+// The floor row the player flies along.
+const FLOOR = H - 18
+// The fire breath: how wide the stream is at the beak and at the floor.
+const BREATH_NEAR = 3
+const BREATH_FAR = 12
 // One flap of its wings, in seconds.
 const FLAP = 0.95
 // Its flame tail starts at this row of the picture.
@@ -83,7 +88,7 @@ export const phoenixMethods = {
     }
     if (flash) {
       a.globalCompositeOperation = "source-atop"
-      a.fillStyle = "rgba(255, 236, 170, 0.22)"
+      a.fillStyle = "rgba(255, 236, 170, 0.16)"
       a.fillRect(0, 0, w, h)
       a.globalCompositeOperation = "source-over"
     }
@@ -327,6 +332,234 @@ export const phoenixMethods = {
     if (!on) return
     ctx.fillStyle = "rgba(14, 2, 0, 0.38)"
     ctx.fillRect(0, 16, W, H - 32)
+  },
+
+  /* Fire breath: a glow builds at its beak while the floor it will sweep
+     glows and a dotted line shows where the stream will start, out at the far
+     side from the player; then it sweeps a cone of fire about 60% of the way
+     across (and, reborn, back again). The player's side stays safe. */
+  runPhoenixBreath(this: Game, e: Enemy, k: number): void {
+    e.x = this.bossFromX
+    e.y = lerp(e.y, 74, 0.08)
+    if (this.bossFall > 0 || !e.alive || e.hp <= 0) {
+      this.phoenixBreathOn = false
+      return
+    }
+    if (!e.shotB) {
+      e.shotB = true
+      const fromLeft = this.player.x > W / 2
+      this.phoenixBreathFrom = fromLeft ? 10 : W - 10
+      this.phoenixBreathTo = fromLeft ? Math.round(W * 0.6) : Math.round(W * 0.4)
+      this.phoenixBreathX = this.phoenixBreathFrom
+      this.phoenixBreathOn = false
+      this.sfx.novaCharge()
+    }
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.3)
+    if (k < 0.3) return
+    const end = this.phoenixReborn ? 0.9 : 0.82
+    if (k >= end) {
+      this.phoenixBreathOn = false
+      this.bossPose = "idle"
+      if (k > 0.9) e.open = true
+      return
+    }
+    if (!this.phoenixBreathOn) {
+      this.phoenixBreathOn = true
+      this.sfx.flame()
+    }
+    if (Math.floor(k * 30) !== Math.floor((k - 0.01) * 30) && Math.floor(k * 30) % 3 === 0) this.sfx.flame()
+    const u = (k - 0.3) / (end - 0.3)
+    const d = easeInOut(this.phoenixReborn ? (u < 0.5 ? u * 2 : 2 - u * 2) : u)
+    this.phoenixBreathX = lerp(this.phoenixBreathFrom, this.phoenixBreathTo, d)
+    const beak = this.phoenixBeak(e)
+    const along = (this.player.y - beak.y) / (FLOOR - beak.y)
+    if (along > 0) {
+      const at = beak.x + (this.phoenixBreathX - beak.x) * along
+      const half = BREATH_NEAR + (BREATH_FAR - BREATH_NEAR) * along
+      if (Math.abs(this.player.x - at) <= half) this.nickFrost()
+    }
+  },
+
+  /* The swoop's fire trail: it leaves burning afterglow along its path and,
+     on the way down, sheds embers that rain onto the player's row. */
+  phoenixSwoopTrail(this: Game, e: Enemy, diving: boolean): void {
+    this.phoenixTrail.push({ x: e.x, y: e.y + 6, at: this.time })
+    while (this.phoenixTrail.length && this.time - this.phoenixTrail[0]!.at > 1.1) this.phoenixTrail.shift()
+    if (!diving || this.time - this.phoenixEmberAt < 0.09) return
+    this.phoenixEmberAt = this.time
+    this.armFoe(e.x + (Math.random() - 0.5) * 30, e.y + 18, (Math.random() - 0.5) * 16, 74 + Math.random() * 20, 1, "magma")
+  },
+
+  // Warnings and effects for the phoenix's own attacks, drawn over everything else.
+  drawPhoenixAttacks(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.isFinalStage() || this.wave !== "boss" || this.bossPattern !== 5 || this.bossFall > 0) return
+    const e = this.enemies.find((q) => q.alive && q.kind === "mega")
+    if (!e || this.phoenixRebirth >= 0) return
+    const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
+    const t = this.time
+    // The swoop's burning trail fades behind it.
+    for (const p of this.phoenixTrail) {
+      const age = t - p.at
+      if (age > 1.1) continue
+      this.phoenixGlow(ctx, p.x, p.y, 7 * (1 - age / 1.1) + 2, 0.5 * (1 - age / 1.1), this.phoenixReborn)
+    }
+    if (this.bossAct === "swoop" && !e.shotA) {
+      // Before it dives: a glowing dashed path to where it will strike, and where its embers will fall.
+      const marks = this.phoenixDiveMarks(e.hpMax > 0 ? e.hp / e.hpMax : 1)
+      const c = clamp(k / marks.commit, 0, 1)
+      const tx = clamp(this.bossFromX + clamp(this.bossAimX - this.bossFromX, -58, 58), 50, W - 50)
+      const ty = 122
+      ctx.save()
+      ctx.setLineDash([4, 4])
+      ctx.lineDashOffset = -t * 40
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = `rgba(255, 214, 120, ${0.35 + 0.55 * c})`
+      ctx.beginPath()
+      ctx.moveTo(e.x, e.y + 10)
+      ctx.quadraticCurveTo(e.x, ty, tx, ty)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.restore()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = `rgba(255, 250, 225, ${0.5 + 0.4 * c})`
+      ctx.beginPath()
+      ctx.arc(tx, ty, 10 - c * 4, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.save()
+      ctx.translate(tx, FLOOR - 2)
+      ctx.scale(1, 0.25)
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 22)
+      g.addColorStop(0, `rgba(255, 196, 64, ${0.45 * c})`)
+      g.addColorStop(1, "rgba(255, 90, 20, 0)")
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(0, 0, 22, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    if (this.bossAct === "solar" && k < 0.4 && e.shotB) {
+      // Before the feathers fly: faint lines show where each one will land.
+      const c = clamp(k / 0.4, 0, 1)
+      ctx.save()
+      ctx.setLineDash([2, 4])
+      ctx.lineDashOffset = -t * 24
+      ctx.lineWidth = 1
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.2 + 0.45 * c})`
+      for (const q of this.solarFeatherPaths(e, this.bossAimX)) {
+        ctx.beginPath()
+        ctx.moveTo(q.x, q.y)
+        ctx.lineTo(q.land, FLOOR + 2)
+        ctx.stroke()
+        this.phoenixGlow(ctx, q.x, q.y, 2 + c * 3, 0.5 + 0.4 * c)
+      }
+      ctx.restore()
+    }
+    if (this.bossAct === "firebreath") this.drawPhoenixBreathFire(ctx, e, k)
+  },
+
+  drawPhoenixBreathFire(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, k: number): void {
+    const t = this.time
+    const beak = this.phoenixBeak(e)
+    if (!this.phoenixBreathOn) {
+      if (k >= 0.3) return
+      const c = clamp(k / 0.3, 0, 1)
+      // The floor it will sweep glows, with a bright edge where it will stop.
+      const lo = Math.min(this.phoenixBreathFrom, this.phoenixBreathTo) - BREATH_FAR
+      const hi = Math.max(this.phoenixBreathFrom, this.phoenixBreathTo) + BREATH_FAR
+      const band = ctx.createLinearGradient(0, FLOOR - 14, 0, FLOOR + 4)
+      band.addColorStop(0, "rgba(255, 90, 20, 0)")
+      band.addColorStop(1, `rgba(255, 120, 30, ${(0.2 + 0.3 * c) * (0.8 + 0.2 * Math.sin(t * 16))})`)
+      ctx.fillStyle = band
+      ctx.fillRect(lo, FLOOR - 14, hi - lo, 18)
+      const stop = this.phoenixBreathTo + (this.phoenixBreathTo > this.phoenixBreathFrom ? BREATH_FAR : -BREATH_FAR)
+      ctx.fillStyle = `rgba(255, 230, 160, ${0.5 + 0.4 * c})`
+      ctx.fillRect(Math.round(stop), FLOOR - 16, 1, 20)
+      this.phoenixGlow(ctx, beak.x, beak.y, 3 + c * 7, 0.5 + 0.45 * c, this.phoenixReborn)
+      ctx.save()
+      ctx.setLineDash([3, 4])
+      ctx.lineDashOffset = -t * 30
+      ctx.lineWidth = 1
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.35 + 0.55 * c})`
+      ctx.beginPath()
+      ctx.moveTo(beak.x, beak.y + 3)
+      ctx.lineTo(this.phoenixBreathFrom, FLOOR + 2)
+      ctx.stroke()
+      ctx.restore()
+      return
+    }
+    const fx = this.phoenixBreathX
+    const len = FLOOR + 2 - beak.y
+    const wob = (along: number) => Math.sin(t * 30 + along * 14) * along * 1.4
+    // The cone of fire, wider towards the floor, with flickering edges.
+    const edge = (side: number) => {
+      const pts: [number, number][] = []
+      for (let i = 0; i <= 12; i++) {
+        const along = i / 12
+        const cx = beak.x + (fx - beak.x) * along
+        const cy = beak.y + len * along
+        const half = BREATH_NEAR + (BREATH_FAR - BREATH_NEAR) * along + wob(along) * side
+        // The same half-width the hit test uses.
+        pts.push([cx + side * half, cy])
+      }
+      return pts
+    }
+    const left = edge(-1)
+    const right = edge(1)
+    const body = ctx.createLinearGradient(beak.x, beak.y, fx, FLOOR)
+    const reborn = this.phoenixReborn
+    body.addColorStop(0, "rgba(255, 255, 240, 0.95)")
+    body.addColorStop(0.25, reborn ? "rgba(255, 230, 140, 0.9)" : "rgba(255, 196, 64, 0.9)")
+    body.addColorStop(1, reborn ? "rgba(255, 170, 60, 0.75)" : "rgba(255, 90, 20, 0.75)")
+    ctx.fillStyle = body
+    ctx.beginPath()
+    ctx.moveTo(left[0]![0], left[0]![1])
+    for (const [x, y] of left) ctx.lineTo(x, y)
+    for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i]![0], right[i]![1])
+    ctx.closePath()
+    ctx.fill()
+    // The white-hot core.
+    ctx.strokeStyle = "rgba(255, 255, 235, 0.85)"
+    ctx.lineWidth = 2
+    ctx.lineCap = "round"
+    ctx.beginPath()
+    ctx.moveTo(beak.x, beak.y)
+    ctx.lineTo(beak.x + (fx - beak.x) * 0.7, beak.y + len * 0.7)
+    ctx.stroke()
+    this.phoenixGlow(ctx, beak.x, beak.y, 8, 0.9, reborn)
+    // Flames and sparks where it scorches the floor.
+    this.phoenixGlow(ctx, fx, FLOOR, 14, 0.75, reborn)
+    for (let i = 0; i < 8; i++) {
+      const f = (t * 3 + i / 8) % 1
+      const dir = i % 2 ? 1 : -1
+      ctx.fillStyle = `rgba(255, 214, 120, ${1 - f})`
+      ctx.beginPath()
+      ctx.arc(fx + dir * f * (8 + (i % 3) * 5), FLOOR - Math.sin(f * Math.PI) * (6 + (i % 3) * 3), 1, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  },
+
+  // An ember shed by the swooping phoenix: a glowing drop with a short tail.
+  drawPhoenixEmber(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const sp = Math.hypot(b.vx, b.vy) || 1
+    const tx = b.x - (b.vx / sp) * 8
+    const ty = b.y - (b.vy / sp) * 8
+    const trail = ctx.createLinearGradient(tx, ty, b.x, b.y)
+    trail.addColorStop(0, "rgba(255, 90, 20, 0)")
+    trail.addColorStop(1, this.phoenixReborn ? "rgba(255, 230, 150, 0.9)" : "rgba(255, 170, 50, 0.9)")
+    ctx.strokeStyle = trail
+    ctx.lineWidth = 2.5
+    ctx.lineCap = "round"
+    ctx.beginPath()
+    ctx.moveTo(tx, ty)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+    this.phoenixGlow(ctx, b.x, b.y, 4.5, 0.9, this.phoenixReborn)
+  },
+
+  // A soft glow behind each burning feather.
+  drawQuillGlow(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    this.phoenixGlow(ctx, b.x, b.y, 6, 0.45, this.phoenixReborn)
   },
 }
 

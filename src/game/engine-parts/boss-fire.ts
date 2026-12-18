@@ -184,6 +184,8 @@ export const bossFireMethods = {
     }
     if (k < 0.4) {
       this.bossPose = "idle"
+      // Aim at the player until the feathers fly; it locks on a moment before.
+      if (k < 0.3) this.bossAimX = clamp(this.player.x, 24, W - 24)
       if (!e.shotB) {
         e.shotB = true
         this.sfx.novaCharge()
@@ -194,7 +196,6 @@ export const bossFireMethods = {
     this.bossWind = Math.max(this.bossWind, 0.28)
     if (!e.shotA && this.mode === "playing") {
       e.shotA = true
-      this.bossAimX = clamp(this.player.x, 24, W - 24)
       this.launchSolarFeathers(e)
       this.sfx.flame()
     }
@@ -205,11 +206,17 @@ export const bossFireMethods = {
   },
 
   launchSolarFeathers(this: Game, e: Enemy): void {
+    for (const q of this.solarFeatherPaths(e, this.bossAimX)) this.armFoe(q.x, q.y, q.vx, q.vy, 1, "quill")
+  },
+
+  // Where each of the nine feathers starts, lands and how fast it flies (also used to show the warning).
+  solarFeatherPaths(this: Game, e: Enemy, aimX: number): { x: number; y: number; land: number; vx: number; vy: number }[] {
     const tier = this.bossPhase(e)
     const speed = tier >= 3 ? 58 : tier >= 2 ? 52 : 46
     const wide = tier >= 3 ? 1.18 : tier >= 2 ? 1.08 : 1
-    const aim = clamp(this.bossAimX, 36, W - 36)
+    const aim = clamp(aimX, 36, W - 36)
     const lane: Record<number, number> = { [-4]: 18, [-3]: 40, [-2]: 58, [-1]: 76, 1: 100, 2: 118, 3: 136, 4: 148 }
+    const out: { x: number; y: number; land: number; vx: number; vy: number }[] = []
     for (const slot of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) {
       const mag = Math.abs(slot)
       const side = Math.sign(slot)
@@ -224,8 +231,9 @@ export const bossFireMethods = {
       const dy = 172 - y
       const len = Math.hypot(dx, dy) || 1
       const scale = drop / (dy / len)
-      this.armFoe(x, y, (dx / len) * scale, (dy / len) * scale, 1, "quill")
+      out.push({ x, y, land, vx: (dx / len) * scale, vy: (dy / len) * scale })
     }
+    return out
   },
 
   runSolarRings(this: Game, e: Enemy, k: number): void {
@@ -463,6 +471,7 @@ export const bossFireMethods = {
       const ease = 1 - (1 - u) * (1 - u)
       e.x = lerp(homeX, this.swoopX, ease)
       e.y = lerp(homeY, this.swoopY, ease)
+      this.phoenixSwoopTrail(e, true)
       return
     }
     if (k < marks.unfold) {
@@ -481,6 +490,7 @@ export const bossFireMethods = {
     const ease = u * u * (3 - 2 * u)
     e.x = lerp(this.swoopX, homeX, ease)
     e.y = lerp(this.swoopY, homeY, ease)
+    if (u < 0.6) this.phoenixSwoopTrail(e, false)
     if (k > 0.86) e.open = true
   },
 }
