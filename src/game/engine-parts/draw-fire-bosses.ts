@@ -313,15 +313,24 @@ export const drawFireBossesMethods = {
     const sheet = this.trimPhoenixSkirt(spr)
     const rx = Math.round(x)
     const ry = Math.round(y)
+    // The wings beat, except while it holds them out to launch its solar
+    // feathers (so they leave from the wingtips) or when it is still.
+    const lift = pose.defeat || calm || solar ? 0 : flap.lift
+    const tips = lift
+      ? sheet.tips.map((tip) => {
+          const tx = Math.round(this.phoenixWingX(tip.x, lift))
+          return { ...tip, x: tx, y: tip.y + Math.round(this.phoenixWingDy(tx, lift)) }
+        })
+      : sheet.tips
     ctx.save()
     ctx.imageSmoothingEnabled = false
     const alive = this.isFinalStage() && !pose.defeat
     if (alive) this.drawPhoenixHalo(ctx, rx, ry)
-    this.drawPhoenixBody(ctx, sheet.canvas, rx, ry, pose.hurt)
-    this.flickerFeatherTips(ctx, rx, ry, sheet.tips, spr === up)
-    if (!pose.defeat) this.drawPhoenixFlames(ctx, rx, ry, sheet.tips)
-    if (alive) this.drawPhoenixLife(ctx, rx, ry, sheet.tips, charging || (solar && pose.k < 0.34) || (pose.act === "firebreath" && pose.k < 0.3) || (pose.act === "rain" && pose.k < 0.22))
-    if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, sheet.tips)
+    this.drawPhoenixBody(ctx, sheet.canvas, rx, ry, pose.hurt, 1, lift)
+    this.flickerFeatherTips(ctx, rx, ry, tips, spr === up)
+    if (!pose.defeat) this.drawPhoenixFlames(ctx, rx, ry, tips)
+    if (alive) this.drawPhoenixLife(ctx, rx, ry, tips, charging || (solar && pose.k < 0.34) || (pose.act === "firebreath" && pose.k < 0.3) || (pose.act === "rain" && pose.k < 0.22))
+    if (solar && pose.k < 0.48) this.drawSolarCharge(ctx, rx, ry, pose.k, tips)
     if (ring && pose.k < 0.3) this.drawSolarCore(ctx, rx, ry, pose.k)
     if (ring && pose.k < 0.24) {
       // Embers swirl into its chest as it gathers the fire.
