@@ -24,6 +24,8 @@ const FORMED = 2.3
 // feathers, and the screen fades out into the victory scene.
 export const PHOENIX_FALL = 3.6
 export const PHOENIX_BURST = 0.9
+// Below this share of its health in its second life, it makes its last stand.
+const LAST_STAND = 0.3
 // The feather rain: when in its act it falls, and half the safe gap's width.
 const RAIN_START = 0.22
 const RAIN_END = 0.84
@@ -57,7 +59,7 @@ function scratch(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasE
 export const phoenixMethods = {
   // Where it is in its wingbeat (0..1), and how far its body rises with it.
   phoenixFlap(this: Game): { phase: number; up: boolean; bob: number } {
-    const phase = (this.phoenixClock % FLAP) / FLAP
+    const phase = (this.phoenixWingT % FLAP) / FLAP
     return { phase, up: phase >= 0.45 && phase < 0.8, bob: Math.round(Math.sin(phase * Math.PI * 2) * 2) }
   },
 
@@ -114,8 +116,8 @@ export const phoenixMethods = {
     s.globalCompositeOperation = "source-over"
     const was = ctx.globalAlpha
     if (this.phoenixReborn) {
-      const pulse = 0.8 + 0.2 * Math.sin(t * 6)
-      this.phoenixGlow(ctx, x + spr.width / 2, y + spr.height * 0.42, 60, 0.26 * alpha * pulse, true)
+      const pulse = this.phoenixLastStand ? 0.85 + 0.35 * Math.sin(t * 11) : 0.8 + 0.2 * Math.sin(t * 6)
+      this.phoenixGlow(ctx, x + spr.width / 2, y + spr.height * 0.42, this.phoenixLastStand ? 72 : 60, (this.phoenixLastStand ? 0.36 : 0.26) * alpha * pulse, true)
     }
     ctx.globalAlpha = was * alpha * 0.5
     for (const [ox, oy] of [
@@ -751,7 +753,107 @@ export const phoenixMethods = {
       keep.push(f)
     }
     this.phoenixRain = keep
-    void e
+    // Its last stand: near death in its second life it cries out, its wings
+    // beat faster, it sheds embers, and it attacks with shorter pauses.
+    if (this.phoenixReborn && !this.phoenixLastStand && e.hpMax > 0 && e.hp / e.hpMax <= LAST_STAND) {
+      this.phoenixLastStand = true
+      this.sfx.phoenixCry()
+      this.sfx.pulseMusic(0.4, 1.2)
+      this.bossFlash = 0.3
+      this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.06 : 0.5))
+      this.burst(e.x, e.y, "#fff6d2", 10)
+      this.popup(W / 2, 64, "FINAL FLAME", "#ffd24a")
+    }
+    if (this.phoenixLastStand && this.time - this.phoenixShedAt > 0.08) {
+      this.phoenixShedAt = this.time
+      const side = Math.random() < 0.5 ? -1 : 1
+      this.phoenixPlumes.push({
+        x: e.x + side * (8 + Math.random() * 30),
+        y: e.y - 6 + Math.random() * 20,
+        vx: side * (4 + Math.random() * 8),
+        vy: 10 + Math.random() * 14,
+        spin: (Math.random() - 0.5) * 6,
+        at: this.time,
+        life: 1 + Math.random() * 0.6,
+        ember: Math.random() < 0.6,
+      })
+    }
+  },
+
+  /* A hit knocks a burning feather or two off where the shot landed. */
+  phoenixPlume(this: Game, e: Enemy): void {
+    if (this.phoenixPlumes.length > 36) return
+    const x = clamp(this.player.x, e.x - 26, e.x + 26) + (Math.random() - 0.5) * 6
+    const y = e.y + 6 + Math.random() * 14
+    for (let i = 0; i < (Math.random() < 0.5 ? 1 : 2); i++)
+      this.phoenixPlumes.push({
+        x,
+        y,
+        vx: (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random() * 60),
+        vy: -22 - Math.random() * 26,
+        spin: (Math.random() - 0.5) * 10,
+        at: this.time,
+        life: 0.8 + Math.random() * 0.4,
+        ember: false,
+      })
+  },
+
+  /* Draws the loose feathers and embers: they flutter, fall, sway, cool from
+     flame to grey and fade. */
+  drawPhoenixPlumes(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.phoenixPlumes.length) return
+    this.phoenixPlumes = this.phoenixPlumes.filter((p) => this.time - p.at < p.life)
+    for (const p of this.phoenixPlumes) {
+      const age = this.time - p.at
+      const u = age / p.life
+      const x = p.x + p.vx * age + Math.sin(age * 7 + p.spin) * 3 * age
+      const y = p.y + p.vy * age + 34 * age * age
+      if (p.ember) {
+        this.phoenixGlow(ctx, x, y, 2.5, 0.8 * (1 - u), this.phoenixReborn)
+        continue
+      }
+      const heat = 1 - u
+      if (heat > 0.4) this.phoenixGlow(ctx, x, y, 4, 0.5 * heat, this.phoenixReborn)
+      ctx.save()
+      ctx.translate(Math.round(x), Math.round(y))
+      ctx.rotate(p.spin * age + Math.sin(age * 9) * 0.6)
+      ctx.globalAlpha = Math.min(1, 1.6 * (1 - u))
+      ctx.fillStyle = "#2a0a02"
+      ctx.fillRect(-2, -4, 4, 9)
+      ctx.fillStyle = heat > 0.5 ? (this.phoenixReborn ? "#ffd24a" : "#ff8a20") : "#b0705a"
+      ctx.fillRect(-1, -3, 2, 7)
+      ctx.fillStyle = heat > 0.6 ? "#fff0b0" : "#ff6a18"
+      ctx.fillRect(-1, 2, 2, 2)
+      ctx.restore()
+    }
+    ctx.globalAlpha = 1
+  },
+
+  /* A little flame next to its health bar shows it has a life to spare: it
+     burns out during the rebirth while the bar refills, and once reborn the
+     bar burns gold. */
+  phoenixBarFill(this: Game, e: Enemy): number {
+    if (this.phoenixRebirth >= 0) return clamp((this.phoenixRebirth - COLLAPSE) / (REBIRTH - COLLAPSE), 0, 1)
+    return e.hpMax > 0 ? e.hp / e.hpMax : 0
+  },
+
+  drawPhoenixLifeIcon(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const out = this.phoenixReborn ? 1 : this.phoenixRebirth >= 0 ? clamp(this.phoenixRebirth / BURN, 0, 1) : 0
+    const flick = Math.sin(this.time * 17) > 0 ? 1 : 0
+    if (out >= 1) {
+      // A burnt-out wisp.
+      ctx.fillStyle = "#4a3a36"
+      ctx.fillRect(x + 1, y + 3, 2, 2)
+      return
+    }
+    const h = Math.max(1, Math.round(6 * (1 - out)))
+    this.phoenixGlow(ctx, x + 2, y + 4, 4, 0.6 * (1 - out))
+    ctx.fillStyle = "#2a0a02"
+    ctx.fillRect(x - 1, y + 5 - h, 6, h + 2)
+    ctx.fillStyle = "#ff5a12"
+    ctx.fillRect(x, y + 6 - h, 4, h)
+    ctx.fillStyle = "#ffd24a"
+    ctx.fillRect(x + 1, y + 7 - Math.max(1, h - 2) - flick, 2, Math.max(1, h - 2))
   },
 
   /* Its reborn-only attack, a rain of burning feathers: it rears up and the
@@ -845,6 +947,7 @@ export const phoenixMethods = {
         (this.bossAct === "rain" && k < RAIN_START) ||
         (this.bossAct === "swoop" && !this.enemies.some((q) => q.alive && q.kind === "mega" && q.shotA))
       heat = charging ? 0.6 + 0.4 * Math.sin(this.time * 14) * 0.5 : this.bossAct === "rain" ? 0.35 : 0
+      if (this.phoenixLastStand) heat = Math.max(heat, 0.35 + 0.15 * Math.sin(this.time * 9))
     }
     const dt = clamp(this.time - this.phoenixSunAt, 0, 0.1)
     this.phoenixSunAt = this.time

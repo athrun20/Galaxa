@@ -333,6 +333,12 @@ export class Game {
   phoenixGap = W / 2
   phoenixGapFrom = 34
   phoenixGapTo = W - 34
+  // Its own wing clock (it beats faster in its last stand) and the last stand.
+  phoenixWingT = 0
+  phoenixLastStand = false
+  phoenixShedAt = 0
+  // Feathers knocked off by hits, and embers it sheds in its last stand.
+  phoenixPlumes: { x: number; y: number; vx: number; vy: number; spin: number; at: number; life: number; ember: boolean }[] = []
   // Whether its wings were up last frame (for the wing-beat sound).
   phoenixFlapUp = false
   // How brightly the sun behind it is flaring, eased frame to frame.
@@ -1204,6 +1210,7 @@ export class Game {
     }
     if (this.mode === "playing" || this.mode === "ready" || this.mode === "finale" || this.mode === "down") {
       this.phoenixClock += dt
+      this.phoenixWingT += dt * (this.phoenixLastStand ? 1.7 : 1)
       this.leviClock += dt
       // Leviathan jaw: wide open to attack; otherwise it breathes slowly and
       // every few seconds gapes and snaps shut.
@@ -1587,6 +1594,8 @@ export class Game {
     this.phoenixBreathOn = false
     this.phoenixRain = []
     this.phoenixSunHeat = 0
+    this.phoenixLastStand = false
+    this.phoenixPlumes = []
     this.titanLiftL = 0
     this.titanLiftR = 0
     this.titanSlamX = -1
@@ -2363,7 +2372,10 @@ export class Game {
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
-      if (e.pattern === 5) this.phoenixHitAt = this.time
+      if (e.pattern === 5) {
+        this.phoenixHitAt = this.time
+        if (this.isFinalStage()) this.phoenixPlume(e)
+      }
       e.hp -= exposed ? 2 : 1
       e.hurt = exposed ? 0.22 : 0.18
       if (e.pattern !== 5) {
