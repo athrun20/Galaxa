@@ -60,6 +60,42 @@ function splitLeviathan(src: HTMLCanvasElement): LeviParts | null {
   return leviParts
 }
 
+// Scratch canvases for drawing the leviathan with an outline.
+const LEVI_PAD = 6
+const LEVI_PAD_BOTTOM = 14
+const LEVI_COMP = 0
+const LEVI_SIL = 1
+const leviScratch: (HTMLCanvasElement | null)[] = [null, null]
+function leviCanvas(slot: number, w: number, h: number): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null
+  let c = leviScratch[slot] ?? null
+  if (!c) {
+    c = document.createElement("canvas")
+    leviScratch[slot] = c
+  }
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  return c
+}
+const RING1: [number, number][] = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+]
+const RING2: [number, number][] = [
+  [-2, 0],
+  [2, 0],
+  [0, -2],
+  [0, 2],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+]
+
 // The eye in the leviathan picture, and how shut the eyelid is right now (0-1).
 export const LEVI_EYE = { x: 116, y: 27, w: 7, h: 5 }
 export function leviLid(t: number, hurt: boolean): number {
@@ -158,26 +194,64 @@ export const drawIceVoidBossesMethods = {
     const h = spr.height
     const t = this.leviClock
     const open = clamp(this.leviJawAnim, 0, 7)
+    const art = leviCanvas(LEVI_COMP, w + LEVI_PAD * 2, h + LEVI_PAD + LEVI_PAD_BOTTOM)
+    const ag = art?.getContext("2d")
+    // Draw the moving dragon into its own canvas first, so an outline can be put round it.
+    const out = ag ?? ctx
+    const ox = ag ? LEVI_PAD : x0
+    const oy = ag ? LEVI_PAD : y0
+    if (ag && art) {
+      ag.imageSmoothingEnabled = false
+      ag.clearRect(0, 0, art.width, art.height)
+    }
     for (let x = 0; x < w; x++) {
       // 0 at the tail end of the picture, 1 at the neck; the head (x >= 104) stays still.
       const tail = clamp((104 - x) / 104, 0, 1)
       const amp = tail * tail * 3 + tail * 0.6
       const dy = Math.round(Math.sin(t * 2.3 + x * 0.085) * amp)
-      ctx.drawImage(parts.head, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
+      out.drawImage(parts.head, x, 0, 1, h, ox + x, oy + dy, 1, h)
       if (x < JAW_HINGE) continue
       // The lower jaw swings down from its hinge: columns further out drop further.
       const drop = Math.round((open * (x - JAW_HINGE)) / 30)
-      if (drop > 0) ctx.drawImage(parts.mouth, x, 0, 1, h, x0 + x, y0 + dy, 1, h)
-      ctx.drawImage(parts.jaw, x, 0, 1, h, x0 + x, y0 + dy + drop, 1, h)
+      if (drop > 0) out.drawImage(parts.mouth, x, 0, 1, h, ox + x, oy + dy, 1, h)
+      out.drawImage(parts.jaw, x, 0, 1, h, ox + x, oy + dy + drop, 1, h)
     }
     // Eyelid: the scales just above the eye slide down over it.
     const lid = Math.round(leviLid(t, hurt) * LEVI_EYE.h)
     if (lid > 0) {
-      ctx.drawImage(parts.head, LEVI_EYE.x, LEVI_EYE.y - 1, LEVI_EYE.w, 1, x0 + LEVI_EYE.x, y0 + LEVI_EYE.y, LEVI_EYE.w, lid)
-      ctx.fillStyle = "#0c1a36"
-      ctx.fillRect(x0 + LEVI_EYE.x, y0 + LEVI_EYE.y + lid - 1, LEVI_EYE.w, 1)
+      out.drawImage(parts.head, LEVI_EYE.x, LEVI_EYE.y - 1, LEVI_EYE.w, 1, ox + LEVI_EYE.x, oy + LEVI_EYE.y, LEVI_EYE.w, lid)
+      out.fillStyle = "#0c1a36"
+      out.fillRect(ox + LEVI_EYE.x, oy + LEVI_EYE.y + lid - 1, LEVI_EYE.w, 1)
     }
-    if (hurt) {
+    if (ag && art) {
+      const sil = leviCanvas(LEVI_SIL, art.width, art.height)
+      const sg = sil?.getContext("2d")
+      const ax = x0 - LEVI_PAD
+      const ay = y0 - LEVI_PAD
+      if (sil && sg) {
+        // A dark outline (and a softer second ring) so it stands out from the blue sky.
+        sg.globalCompositeOperation = "copy"
+        sg.drawImage(art, 0, 0)
+        sg.globalCompositeOperation = "source-in"
+        sg.fillStyle = "#020814"
+        sg.fillRect(0, 0, sil.width, sil.height)
+        sg.globalCompositeOperation = "source-over"
+        ctx.globalAlpha = 0.45
+        for (const [dx, dy] of RING2) ctx.drawImage(sil, ax + dx, ay + dy)
+        ctx.globalAlpha = 1
+        for (const [dx, dy] of RING1) ctx.drawImage(sil, ax + dx, ay + dy)
+      }
+      ctx.drawImage(art, ax, ay)
+      if (hurt && sil && sg) {
+        sg.globalCompositeOperation = "source-in"
+        sg.fillStyle = "#ffffff"
+        sg.fillRect(0, 0, sil.width, sil.height)
+        sg.globalCompositeOperation = "source-over"
+        ctx.globalAlpha = 0.3
+        ctx.drawImage(sil, ax, ay)
+        ctx.globalAlpha = 1
+      }
+    } else if (hurt) {
       const white = leviWhite(spr)
       if (white) {
         ctx.globalAlpha = 0.4
@@ -460,11 +534,17 @@ export const drawIceVoidBossesMethods = {
     const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
     const blink = Math.floor(this.time * 12) % 2 === 0
     if (this.bossAct === "ice" && k >= 0.24 && k < 0.46) {
-      ctx.fillStyle = blink ? "#f4f4f4" : "#9ee7ff"
-      ctx.fillRect(Math.round(this.bossX) - 1, 22, 3, 2)
+      // Icicles form where they will fall, with dashed lines down their columns.
+      const c = (k - 0.24) / 0.22
+      const crawl = Math.floor(this.time * 40) % 8
       for (const x of this.iceCols()) {
         if (Math.abs(x - this.iceGap) < 20) continue
-        this.drawIceShard(ctx, x, 48, 0)
+        ctx.globalAlpha = 0.3 + 0.4 * c
+        ctx.fillStyle = blink ? "#ffffff" : "#9ee7ff"
+        for (let y = 58 + crawl; y < H - 20; y += 8) ctx.fillRect(x, y, 1, 4)
+        ctx.globalAlpha = 1
+        const shake = blink ? 1 : 0
+        this.drawIceShard(ctx, x + shake, 48, 0)
       }
       return
     }
@@ -472,6 +552,21 @@ export const drawIceVoidBossesMethods = {
       const mouth = this.leviMouth(this.bossX, this.bossY)
       const mx = Math.round(mouth.x)
       const my = Math.round(mouth.y)
+      // A glow builds in the mouth and faint lines show the fan of shards to come.
+      const c = (k - 0.16) / 0.26
+      const r = 2 + Math.round(c * 3)
+      ctx.globalAlpha = 0.35 + 0.3 * c
+      ctx.fillStyle = "#9ee7ff"
+      ctx.fillRect(mx - r, my - r + 1, r * 2 + 1, r * 2 + 1)
+      ctx.globalAlpha = 1
+      const base = Math.atan2(166 - my, this.bossAimX - mx)
+      ctx.fillStyle = blink ? "#ffffff" : "#9ee7ff"
+      ctx.globalAlpha = 0.25 + 0.45 * c
+      for (const off of [-0.7, -0.46, -0.23, 0, 0.23, 0.46, 0.7]) {
+        const a = base + off
+        for (let d = 10; d < 10 + c * 38; d += 5) ctx.fillRect(Math.round(mx + Math.cos(a) * d), Math.round(my + 2 + Math.sin(a) * d), 1, 1)
+      }
+      ctx.globalAlpha = 1
       ctx.fillStyle = blink ? "#f4fcff" : "#d8f4ff"
       ctx.fillRect(mx, my, 1, 1)
       ctx.fillStyle = "#7ee8ff"
@@ -490,6 +585,9 @@ export const drawIceVoidBossesMethods = {
         const x = lanes[i] ?? 80
         ctx.fillRect(x - 2, 16, 5, 1)
         ctx.fillRect(x, 17, 1, 3)
+        ctx.globalAlpha = 0.45
+        for (let y = 24 + (Math.floor(this.time * 40) % 8); y < H - 20; y += 8) ctx.fillRect(x, y, 1, 4)
+        ctx.globalAlpha = 1
         ctx.fillStyle = "#2f5fd0"
         ctx.fillRect(x - 1, 18, 1, 1)
         ctx.fillRect(x + 1, 18, 1, 1)
@@ -531,6 +629,28 @@ export const drawIceVoidBossesMethods = {
      solid stream (white core, cyan body, blue glow) that shoots out from the
      mouth, flows downward with swirling flakes, and splashes into ice where
      it lands. Uses breathCone, so it covers exactly the area that hurts. */
+  // A bright halo and a short trail behind the leviathan's ice projectiles,
+  // so they read clearly against the blue planet. Hitboxes are unchanged.
+  drawIceGlow(this: Game, ctx: CanvasRenderingContext2D, b: Bullet, r: number): void {
+    const x = Math.round(b.x)
+    const y = Math.round(b.y)
+    const sp = Math.hypot(b.vx, b.vy) || 1
+    const tx = -b.vx / sp
+    const ty = -b.vy / sp
+    // Three overlapping bars make a soft, rounded glow that is brightest in the middle.
+    ctx.fillStyle = "#9ee7ff"
+    ctx.globalAlpha = 0.2
+    ctx.fillRect(x - 1, y - r - 2, 3, r * 2 + 5)
+    ctx.fillRect(x - 2, y - r, 5, r * 2 + 1)
+    ctx.fillRect(x - 3, y - r + 2, 7, Math.max(1, r * 2 - 3))
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.5 - i * 0.13
+      ctx.fillStyle = "#d8f4ff"
+      ctx.fillRect(Math.round(x + tx * (r + i * 2)), Math.round(y + ty * (r + i * 2)), 1, 1)
+    }
+    ctx.globalAlpha = 1
+  },
+
   drawFrostBreath(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossAct !== "breath" || this.bossActDur <= 0) return
     const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)

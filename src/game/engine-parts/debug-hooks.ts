@@ -30,7 +30,7 @@ declare global {
       drop: (kind: string) => void
       wave: () => string
       warp: (stage: number) => void
-      boss: () => { x: number; y: number; hp: number; pattern: number } | null
+      boss: () => { x: number; y: number; hp: number; pattern: number; flip: boolean } | null
       banner: () => number
       prize: () => string
       smash: () => void
@@ -93,7 +93,7 @@ export function installDebugHooks(game: Game): void {
     boss: () => {
       const e = game.enemies.find((en) => en.alive && en.kind === "mega")
       if (!e) return null
-      return { x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pattern: e.pattern, open: e.open, act: game.bossAct, pose: game.bossPose }
+      return { x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pattern: e.pattern, open: e.open, act: game.bossAct, pose: game.bossPose, flip: e.pattern === 4 ? game.leviFlip(e) : false }
     },
     banner: () => game.bannerT,
     prize: () => game.prize?.word || game.prize?.kind || "",

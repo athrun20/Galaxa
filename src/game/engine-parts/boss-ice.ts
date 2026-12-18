@@ -82,8 +82,10 @@ export const bossIceMethods = {
       this.frostHit = false
       this.frostFace = e.x < W * 0.45
       const goRight = e.x < W / 2
-      this.frostFrom = goRight ? 40 : 120
-      this.frostTo = goRight ? 120 : 40
+      // Keep the whole head on screen at both ends of the sweep.
+      const [lo, hi] = this.frostFace ? [34, 114] : [46, 126]
+      this.frostFrom = goRight ? lo : hi
+      this.frostTo = goRight ? hi : lo
     }
     const y = Math.max(this.bossFromY, 46)
     if (k < 0.26) {
