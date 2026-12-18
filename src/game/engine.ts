@@ -4064,7 +4064,12 @@ export class Game {
   musicBed(): Bed {
     if (!this.musicOn) return "off"
     if (this.mode === "victory") return "boss"
-    if (this.mode === "intro") return this.intro && this.intro.t >= 8.3 && this.intro.t < 16.6 ? "boss" : "intro"
+    if (this.mode === "intro") {
+      // Battle music for the fight, the boss theme when the CORE arrives, then
+      // silence after the mothership falls so the launch jingle stands out.
+      const t = this.intro?.t ?? 0
+      return t < 8.3 ? "war" : t < 16.6 ? "boss" : "off"
+    }
     if (this.mode === "paused" || this.mode === "gameover" || this.mode === "capture") return "off"
     if (this.stage === 15 && this.bossDefeatProcessed && this.pendingStage === 16) return "grave"
     if (this.mode === "warp") return this.landing ? "grave" : "hyper"
