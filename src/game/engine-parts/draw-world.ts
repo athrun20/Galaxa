@@ -185,7 +185,7 @@ export const drawWorldMethods = {
   },
 
   drawStars(this: Game, ctx: CanvasRenderingContext2D): void {
-    const push = this.mode === "warp" || this.mode === "victory" ? this.starPush : 1
+    const push = this.mode === "warp" || this.mode === "victory" || this.mode === "ending" ? this.starPush : 1
     const len = Math.min(16, Math.max(1, Math.round(push * 0.7)))
     const heat = this.envId === "sun" && this.mode !== "warp" && !this.reduced
     for (const s of this.stars) {
