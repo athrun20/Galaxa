@@ -134,6 +134,12 @@ export const introMethods = {
     this.syncSky()
     for (const p of this.particles) p.alive = false
     this.mode = "intro"
+    // Start the sound here: the intro begins from a tap, before launch() would.
+    try {
+      this.sfx.unlock()
+    } catch {
+      /* sound must not block the intro */
+    }
     this.emit()
   },
 
