@@ -14,6 +14,9 @@ const BURN = 0.9
 const COLLAPSE = 1.4
 const CRACK = 2.8
 export const REBIRTH = 4.2
+// The deadly part of the pillar, as a share of its full width (its soft,
+// flickering edges are safe).
+const PILLAR_HIT = 0.82
 // When, after the egg cracks, the reborn bird spreads its wings and cries.
 const SPREAD = 0.42
 // Its entrance: an ember falls from the sun, flares, and ignites into the
@@ -235,6 +238,7 @@ export const phoenixMethods = {
 
   // Its health has run out for the first time: it begins to burn.
   startPhoenixRebirth(this: Game, e: Enemy): void {
+    this.phoenixPillarHit = false
     this.phoenixRebirth = 0
     this.phoenixRebirthFrom = { x: e.x, y: e.y }
     e.hp = 0
@@ -278,6 +282,14 @@ export const phoenixMethods = {
       this.bump(1)
       this.bossFlash = 0.5
       this.burst(e.x, e.y, "#fff6d2", 16)
+    }
+    // The pillar burns anything standing in it while it's at full strength.
+    if (t > CRACK + 0.05 && t < CRACK + 0.95 && !this.phoenixPillarHit && this.player.alive) {
+      const half = this.phoenixPillarHalf(this.player.y) * PILLAR_HIT
+      if (Math.abs(this.player.x - e.x) < half) {
+        this.phoenixPillarHit = true
+        this.nickFrost()
+      }
     }
     if (crossed(CRACK + SPREAD)) {
       // The reborn phoenix spreads its wings inside the flame and cries out.
@@ -350,6 +362,7 @@ export const phoenixMethods = {
         this.phoenixGlow(ctx, px, py, (1 - life) * 7 * fire + 1, (1 - life) * 0.85 * fire)
       }
     }
+    this.drawPhoenixPillarWarning(ctx, e, t)
     // The egg of embers.
     const grow = clamp((t - BURN) / (COLLAPSE - BURN), 0, 1)
     if (grow <= 0) return
@@ -406,6 +419,45 @@ export const phoenixMethods = {
     if (t >= CRACK) this.drawPhoenixPillar(ctx, e, t - CRACK)
   },
 
+  // Half the width of the pillar of fire at height y: narrower at the top,
+  // widest at the floor.
+  phoenixPillarHalf(this: Game, y: number): number {
+    const low = clamp((y - 16) / (H - 34), 0, 1)
+    return 20 + 16 * low
+  },
+
+  /* The floor warns where the pillar will erupt: it glows red under the egg,
+     faint lines rise along the pillar's edges, and it pulses faster as the
+     egg is about to crack. */
+  drawPhoenixPillarWarning(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, t: number): void {
+    const start = COLLAPSE + 0.2
+    if (t < start || t >= CRACK) return
+    const k = (t - start) / (CRACK - start)
+    const floor = H - 18
+    const half = this.phoenixPillarHalf(floor) * PILLAR_HIT
+    const pulse = 0.5 + 0.5 * Math.sin((t - start) * (8 + k * 22))
+    ctx.save()
+    const g = ctx.createLinearGradient(0, floor - 30, 0, floor)
+    g.addColorStop(0, "rgba(255, 60, 20, 0)")
+    g.addColorStop(1, `rgba(255, 60, 20, ${(0.4 + 0.4 * pulse) * Math.min(1, k * 3)})`)
+    ctx.fillStyle = g
+    ctx.fillRect(Math.round(e.x - half), floor - 30, Math.round(half * 2), 30)
+    ctx.fillStyle = `rgba(255, 200, 120, ${0.5 + 0.5 * pulse})`
+    ctx.fillRect(Math.round(e.x - half), floor - 30, 1, 30)
+    ctx.fillRect(Math.round(e.x + half), floor - 30, 1, 30)
+    ctx.fillStyle = `rgba(255, 200, 120, ${0.5 + 0.5 * pulse})`
+    ctx.fillRect(Math.round(e.x - half), floor - 1, Math.round(half * 2), 1)
+    // Dashed lines rising along where the pillar's edges will be.
+    ctx.globalAlpha = (0.45 + 0.45 * pulse) * Math.min(1, k * 2)
+    ctx.fillStyle = "#ffa04a"
+    for (let y = floor - 2; y > 20; y -= 6) {
+      const hw = this.phoenixPillarHalf(y) * PILLAR_HIT
+      ctx.fillRect(Math.round(e.x - hw), y, 1, 3)
+      ctx.fillRect(Math.round(e.x + hw), y, 1, 3)
+    }
+    ctx.restore()
+  },
+
   drawPhoenixPillar(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, u: number): void {
     const span = REBIRTH - CRACK
     const clock = this.phoenixClock
@@ -417,8 +469,7 @@ export const phoenixMethods = {
     const thin = 0.55 + 0.45 * fade
     const tip = floor - (floor - top + 20) * rise
     const edge = (y: number, scale: number) => {
-      const low = (y - top) / (floor - top)
-      let hw = (11 + 12 * low) * thin
+      let hw = this.phoenixPillarHalf(y) * thin
       // Flickering, licking edges, rising up the column like real flame.
       hw += Math.sin(clock * 17 + y * 0.31) * 2 + Math.sin(clock * 11 - y * 0.13) * 1.6 + Math.sin(clock * 29 + y * 0.7) * 1.1
       if (y - tip < 22) hw *= clamp((y - tip) / 22, 0, 1)
