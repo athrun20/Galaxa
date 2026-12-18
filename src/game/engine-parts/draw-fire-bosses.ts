@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
-import { type Bullet, type Enemy, W, clamp, lerp } from "./shared"
+import { type Bullet, type Enemy, H, W, clamp, lerp } from "./shared"
 import { TITAN_RIM } from "./titan"
+import { CRATER } from "./crater"
 
 // Drawing the phoenix, dragon, solar, core and titan bosses and their attacks.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -426,7 +427,7 @@ export const drawFireBossesMethods = {
     ctx: CanvasRenderingContext2D,
     anchorX: number,
     head: number,
-    flags: { look: number; face: number; open: boolean; hurt: boolean; attack: boolean; crust: number },
+    flags: { look: number; face: number; open: boolean; hurt: boolean; attack: boolean; crust: number; lakeHeat?: number },
   ): void {
     const spr = this.titan
     if (spr) {
@@ -434,7 +435,7 @@ export const drawFireBossesMethods = {
       const y = Math.round(head) + breath
       const x = Math.round(anchorX - spr.width / 2)
       const rim = TITAN_RIM
-      this.drawMagmaLake(ctx, anchorX)
+      this.drawCrater(ctx, flags.lakeHeat ?? 1)
       ctx.save()
       ctx.beginPath()
       ctx.rect(0, 16, W, rim - 16)
@@ -445,6 +446,7 @@ export const drawFireBossesMethods = {
       this.drawTitanEyes(ctx, x, y, flags.look, flags.attack)
       ctx.restore()
       this.drawTitanWaterline(ctx, x, y, spr)
+      this.drawLavaRipple(ctx, anchorX, rim + 3, this.time % 1.6, 0.6)
       this.drawTitanDrips(ctx, x, y)
       return
     }
@@ -540,97 +542,145 @@ export const drawFireBossesMethods = {
     return { head, mask: 0, clear: head <= 90 && u > 0.22, u }
   },
 
+  /* The titan's entrance: the crater fades in sealed under dark crust with
+     glowing cracks, which spread and melt as the ground shakes; it erupts (a
+     fountain, a shockwave across the lake, a flash and arcing lava), and the
+     titan rises through a bulge of lava with lava pouring off it. */
   drawMoltenRise(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.stage !== 30 || this.wave !== "boss" || this.eruptPlayed || this.eruptT <= 0) return
     const t = this.eruptT
     const wake = clamp(t / 1.15, 0, 1)
     const blasted = t >= 1.15
+    const age = t - 1.15
     const pose = this.titanRisePose(t)
-    const shake = this.reduced ? 0 : Math.round(Math.sin(this.time * (blasted ? 30 : 42)) * wake)
-    if (wake > 0.2) this.drawMagmaLake(ctx, 80)
-    const seams: { x: number; y: number; dx: number; len: number }[] = [
-      { x: 34, y: 134, dx: 1, len: 36 },
-      { x: 126, y: 136, dx: -1, len: 36 },
-      { x: 42, y: 146, dx: 1, len: 28 },
-      { x: 118, y: 148, dx: -1, len: 28 },
-      { x: 50, y: 126, dx: 1, len: 20 },
-      { x: 110, y: 128, dx: -1, len: 20 },
-    ]
-    seams.forEach((seam, n) => {
-      const local = clamp((wake - n * 0.06) / 0.7, 0, 1)
-      const shown = Math.round(seam.len * local)
-      for (let i = 0; i < shown; i++) {
-        const x = seam.x + seam.dx * i
-        const y = seam.y + Math.floor(i / 12) + shake
-        if (blasted) {
-          const dx = (x - 80) / 56
-          const dy = (y - 126) / 20
-          if (dx * dx + dy * dy < 1) continue
-        }
-        ctx.fillStyle = "#1a0808"
-        ctx.fillRect(x, y, 2, 1)
-        if (i % 6 === 0) {
-          ctx.fillStyle = "#ff5a12"
-          ctx.fillRect(x, y - 1, 1, 1)
+    const heat = blasted ? 0.7 + 0.3 * clamp(age / 0.8, 0, 1) : 0.05 + wake * wake * 0.55
+    this.drawCrater(ctx, heat, clamp(t / 0.35, 0, 1))
+    const cx = CRATER.x
+    const cy = CRATER.y - 2
+    if (!blasted) {
+      // Lava pushing up under the crust: a growing, pulsing glow in the middle.
+      const r = 3 + wake * 16 + Math.sin(this.time * 18) * wake * 2
+      const rows = Math.max(1, Math.round(r * 0.32))
+      for (let dy = -rows; dy <= rows; dy++) {
+        const half = Math.round(r * Math.sqrt(1 - (dy / (rows + 0.5)) ** 2))
+        ctx.globalAlpha = 0.3 + wake * 0.5
+        ctx.fillStyle = "#ffb024"
+        ctx.fillRect(cx - half, cy + dy, half * 2 + 1, 1)
+        if (Math.abs(dy) <= rows / 2) {
+          ctx.fillStyle = "#fff6d2"
+          ctx.fillRect(cx - Math.round(half / 2), cy + dy, Math.round(half / 2) * 2 + 1, 1)
         }
       }
-    })
-    if (blasted) {
-      const age = t - 1.15
-      if (age < 0.4) {
-        const ring = age / 0.4
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * Math.PI * 2
-          ctx.fillStyle = ring < 0.4 ? "#ffb024" : "#ff5a12"
-          ctx.fillRect(Math.round(80 + Math.cos(a) * (16 + ring * 36)), Math.round(136 + Math.sin(a) * (6 + ring * 12)), 2, 1)
-        }
+      ctx.globalAlpha = 1
+      return
+    }
+    // The eruption: a lava fountain, a shockwave across the lake and arcing lava.
+    if (age < 0.75) {
+      const tall = Math.round(70 * (1 - age / 0.75) * Math.min(1, age / 0.08))
+      for (let y = cy - tall; y <= cy; y++) {
+        const wob = Math.round(Math.sin(this.time * 34 + y * 0.5) * 2)
+        const wide = 5 + Math.round((y - (cy - tall)) / 8)
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(cx - wide + wob, y, wide * 2 + 1, 1)
+        ctx.fillStyle = (y + Math.floor(this.time * 80)) % 5 < 2 ? "#fff6d2" : "#ffb024"
+        ctx.fillRect(cx - Math.max(1, wide - 3) + wob, y, Math.max(1, wide - 3) * 2 + 1, 1)
       }
-      if (age < 1.1) {
-        for (let i = 0; i < 8; i++) {
-          const dir = i % 2 === 0 ? -1 : 1
-          const vx = dir * (30 + (i % 4) * 16)
-          const vy = -36 - (i % 3) * 10
-          const x = Math.round(80 + vx * age)
-          const y = Math.round(128 + vy * age + 46 * age * age)
-          if (y > 168 || x < 2 || x > 156) continue
-          ctx.fillStyle = i % 2 === 0 ? "#140c0c" : "#3a2018"
-          ctx.fillRect(x, y, 4, 3)
-          ctx.fillStyle = "#ff5a12"
-          ctx.fillRect(x + 1, y, 2, 1)
-        }
+    }
+    this.drawLavaRipple(ctx, cx, cy + 2, age * 0.8, 1.4)
+    this.drawLavaRipple(ctx, cx, cy + 2, age * 0.8 - 0.25, 1)
+    if (age < 1.6) {
+      for (let i = 0; i < 16; i++) {
+        const dir = i % 2 === 0 ? -1 : 1
+        const vx = dir * (18 + ((i * 7) % 9) * 9)
+        const vy = -70 - ((i * 5) % 6) * 14
+        const x = Math.round(cx + vx * age)
+        const y = Math.round(cy - 6 + vy * age + 120 * age * age)
+        if (y > H - 14 || x < 1 || x > W - 2) continue
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(x, y - 1, 1, 2)
+        ctx.fillStyle = i % 3 === 0 ? "#fff6d2" : "#ffb024"
+        ctx.fillRect(x, y, 2, 2)
       }
+      for (let i = 0; i < 6; i++) {
+        const dir = i % 2 === 0 ? -1 : 1
+        const x = Math.round(cx + dir * (26 + (i % 3) * 18) * age)
+        const y = Math.round(cy - 4 + (-46 - (i % 3) * 12) * age + 80 * age * age)
+        if (y > H - 14 || x < 2 || x > W - 4) continue
+        ctx.fillStyle = i % 2 === 0 ? "#140c0c" : "#3a2018"
+        ctx.fillRect(x, y, 4, 3)
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(x + 1, y, 2, 1)
+      }
+    }
+    if (!this.reduced && age < 0.25) {
+      ctx.globalAlpha = (1 - age / 0.25) * 0.32
+      ctx.fillStyle = "#fff6d2"
+      ctx.fillRect(0, 16, W, H - 32)
+      ctx.globalAlpha = 1
     }
     if (t < 1.2) return
     const spr = this.titan
     const head = pose.head
     const flags = { open: pose.clear, hurt: false, attack: pose.clear }
-    const lip = 132
+    const rim = TITAN_RIM
     if (!spr) {
-      this.drawTitanBody(ctx, 80, head, { look: 0, face: pose.clear ? 1 : 0, ...flags, crust: lip })
-      this.drawMagmaLake(ctx, 80, "front")
+      this.drawTitanBody(ctx, 80, head, { look: 0, face: pose.clear ? 1 : 0, ...flags, crust: rim })
       return
     }
     const y = head
     const x = Math.round(80 - spr.width / 2)
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, 16, W, lip - 16)
+    ctx.rect(0, 16, W, rim - 16)
     ctx.clip()
-    ctx.drawImage(spr, x, y)
+    ctx.imageSmoothingEnabled = false
+    this.drawTitanRows(ctx, spr, x, y, 0, false, false)
     this.drawTitanGlow(ctx, x, y, flags)
-    ctx.restore()
-    if (y < lip && y + spr.height > lip) {
-      const push = Math.sin(Math.min(1, pose.u) * Math.PI)
-      const left = x + 14
-      const right = x + spr.width - 14
-      for (let i = left; i < right; i += 6) {
-        const h = 2 + Math.round(push * 4) + ((i + Math.floor(this.time * 14)) % 3)
-        ctx.fillStyle = (i / 6) % 2 === 0 ? "#ffb024" : "#ff5a12"
-        ctx.fillRect(i, lip - h, 2, h)
-      }
+    if (pose.clear) this.drawTitanEyes(ctx, x, y, 0, true)
+    // Lava dripping off its horns, shoulders and arms as it rises, easing off as it drains.
+    const pour = 1 - clamp((pose.u - 0.6) / 0.4, 0, 1)
+    if (pour > 0) {
+      const spots: [number, number][] = [
+        [6, 56],
+        [17, 46],
+        [31, 34],
+        [36, 6],
+        [72, 6],
+        [77, 34],
+        [91, 46],
+        [102, 56],
+      ]
+      spots.forEach(([px, py], n) => {
+        const fall = ((this.time * 1.7 + n * 0.29) % 1) * 22
+        const sx = x + px
+        const sy = Math.round(y + py + fall)
+        if (sy >= rim || (n * 37) % 100 > pour * 100) return
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(sx, sy - 3, 1, 3)
+        ctx.fillStyle = "#fff6d2"
+        ctx.fillRect(sx, sy, 1, 2)
+      })
     }
+    ctx.restore()
+    if (y < rim && y + spr.height > rim) {
+      // A bulge of lava where it breaks the surface, settling as it finishes rising.
+      const push = Math.sin(Math.min(1, pose.u) * Math.PI) * 0.8 + 0.2 * (1 - pose.u)
+      const half = spr.width / 2 + 6
+      for (let i = -half; i <= half; i++) {
+        const k = 1 - (i / half) * (i / half)
+        const h = Math.round(push * 6 * k + (Math.sin(this.time * 9 + i * 0.5) + 1) * 0.6)
+        if (h <= 0) continue
+        const sx = Math.round(80 + i)
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(sx, rim - h + 1, 1, h)
+        ctx.fillStyle = h > 4 ? "#fff6d2" : "#ffb024"
+        ctx.fillRect(sx, rim - h, 1, 1)
+      }
+      this.drawTitanWaterline(ctx, x, y, spr)
+    }
+    this.drawLavaRipple(ctx, 80, rim + 3, (t * 1.6) % 0.9, 1)
+    this.drawLavaRipple(ctx, 80, rim + 3, ((t * 1.6) % 0.9) + 0.45, 0.8)
     this.drawTitanDrips(ctx, x, y)
-    this.drawMagmaLake(ctx, 80, "front")
   },
 
   phoenixSide(this: Game): number {

@@ -5,6 +5,8 @@ import { type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
 // drawn so it looks alive, and where shots hit it.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
+// How long its defeat lasts: it sinks into the lava, then the crater cools and fades.
+export const TITAN_FALL = 2.2
 // Screen y of the top of the picture while it stands in the lake.
 export const TITAN_TOP = 30
 // The surface of the lava lake: the body is hidden below this line.
@@ -138,14 +140,20 @@ export const titanMethods = {
       if (!near) continue
       const sx = x + px
       if (sx < 0 || sx >= W) continue
-      const wave = Math.sin(t * 5 + px * 0.6) + Math.sin(t * 3.1 - px * 0.27)
-      const top = TITAN_RIM - 2 + (wave > 0.6 ? -1 : 0)
-      ctx.fillStyle = "#6a1408"
-      ctx.fillRect(sx, TITAN_RIM + 1, 1, 1)
+      // Lava lapping against its body: a wavy surface with bright crests.
+      const wave = Math.sin(t * 5 + px * 0.55) + Math.sin(t * 3.1 - px * 0.23) * 0.8 + Math.sin(px * 1.7) * 0.3
+      const top = TITAN_RIM - 1 - Math.round((wave + 2) * 0.9)
+      ctx.fillStyle = "#c43a0a"
+      ctx.fillRect(sx, TITAN_RIM, 1, 2)
       ctx.fillStyle = "#ff5a12"
       ctx.fillRect(sx, top + 1, 1, TITAN_RIM - top)
-      ctx.fillStyle = wave > 1.1 ? "#fff6d2" : "#ffb024"
+      ctx.fillStyle = wave > 1.25 ? "#fff6d2" : wave > 0.2 ? "#ffb024" : "#ff7a1a"
       ctx.fillRect(sx, top, 1, 1)
+      if ((px + Math.floor(t * 3)) % 17 === 0) {
+        // A scrap of dark crust bobbing on the surface.
+        ctx.fillStyle = "#2a1410"
+        ctx.fillRect(sx, top + 1, 2, 1)
+      }
     }
     // Bubbles and splashes along the waterline.
     for (let i = 0; i < 4; i++) {

@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
 import { type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
+import { TITAN_FALL } from "./titan"
 import { drawText } from "@/game/font"
 import { paintBossCloud } from "@/game/worlds"
 
@@ -802,17 +803,24 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 7 && this.stage === 30) {
-      this.drawMagmaLake(ctx, this.bossX)
-      if (this.bossFall > 1.2) {
-        this.drawTitanBody(ctx, this.bossX, 30, {
+      // Defeated, the titan sinks into its lava, flickering; then the lava
+      // crusts over and the crater fades away.
+      const fall = TITAN_FALL - this.bossFall
+      const heat = 1 - clamp((fall - 1) / 1, 0, 1) * 0.85
+      const fade = 1 - clamp((fall - 1.7) / 0.5, 0, 1)
+      const sink = clamp(fall / 1.6, 0, 1)
+      if (sink < 1) {
+        this.drawTitanBody(ctx, this.bossX, 30 + Math.round(sink * sink * 104), {
           look: 0,
           face: 1,
           open: true,
-          hurt: true,
+          hurt: Math.floor(this.time * 12) % 2 === 0,
           attack: false,
           crust: 160,
+          lakeHeat: heat,
         })
-      }
+      } else this.drawCrater(ctx, heat, fade)
+      if (fall < 1.8) this.drawLavaRipple(ctx, this.bossX, 133, (fall * 1.4) % 1.1, 1.2)
       this.drawTitanRocks(ctx)
       return
     }
