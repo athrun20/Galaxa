@@ -1343,13 +1343,21 @@ export class Game {
       if (this.isFinalStage()) this.tickFinalRuin()
       if (!this.isFinalStage()) this.bump(0.04)
       if (this.bossPattern === 7 && this.stage === 30) {
-        if (TITAN_FALL - this.bossFall < TITAN_ROAR) this.bump(0.07)
+        const fall = TITAN_FALL - this.bossFall
+        if (fall < TITAN_ROAR) this.bump(0.07)
         else if (!this.titanBurst) {
           this.titanBurst = true
           this.spawnTitanRocks(this.bossX)
-          this.sfx.explode(true)
-          this.sfx.magmaBlast()
+          this.sfx.titanCollapse()
           this.bump(1)
+          this.titanCrumble = 0.25
+        } else if (fall < TITAN_ROAR + 1.6) {
+          // Rocks crumbling off it as it sinks.
+          this.titanCrumble -= dt
+          if (this.titanCrumble <= 0) {
+            this.titanCrumble = 0.14 + Math.random() * 0.2
+            this.sfx.crumble()
+          }
         }
         for (const rock of this.titanRocks) {
           if (rock.life <= 0) continue
@@ -2467,7 +2475,9 @@ export class Game {
         // Its last roar; it bursts when the roar ends (see the boss-fall tick).
         this.titanRoar = TITAN_ROAR
         this.titanBurst = false
-        this.sfx.screech()
+        this.sfx.titanRoar()
+        // Let the roar and the collapse be heard over the music.
+        this.sfx.pulseMusic(0.3, TITAN_FALL)
         this.bump(0.8)
       } else {
         this.firework(e.x - 10, e.y + 2, "#ffb000", true)

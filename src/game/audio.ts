@@ -197,6 +197,8 @@ export class Sfx {
   private music: GainNode | null = null
   private sfx: GainNode | null = null
   private noiseBuf: AudioBuffer | null = null
+  // A second of steady noise, for long rumbles (made the first time it's needed).
+  private rumbleBuf: AudioBuffer | null = null
   private nextNote = 0
   private step = 0
   private theme: Theme = "off"
@@ -1298,6 +1300,180 @@ export class Sfx {
     if (!this.sfx) return
     const t = this.now()
     ;[0, 0.28, 0.56, 0.84].forEach((at) => this.blip(740, t + at, 0.06, "square", 0.035, this.sfx!, 520))
+  }
+
+  private rumbleNoise(): AudioBuffer | null {
+    if (!this.ctx) return null
+    if (!this.rumbleBuf) {
+      const len = this.ctx.sampleRate
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+      this.rumbleBuf = buf
+    }
+    return this.rumbleBuf
+  }
+
+  // The molten titan's last roar: a deep, wavering growl that swells and fades.
+  titanRoar() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const dur = 1.05
+    try {
+      const lp = ctx.createBiquadFilter()
+      lp.type = "lowpass"
+      lp.frequency.setValueAtTime(380, t)
+      lp.frequency.linearRampToValueAtTime(1100, t + 0.45)
+      lp.frequency.linearRampToValueAtTime(320, t + dur)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(0.24, t + 0.16)
+      g.gain.setValueAtTime(0.24, t + 0.72)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+      lp.connect(g)
+      g.connect(this.sfx)
+      // A fast wobble in pitch makes it growl.
+      const lfo = ctx.createOscillator()
+      lfo.frequency.value = 11
+      const depth = ctx.createGain()
+      depth.gain.value = 8
+      lfo.connect(depth)
+      const voices: [number, number, OscillatorType][] = [
+        [92, 62, "sawtooth"],
+        [97, 66, "sawtooth"],
+        [46, 31, "square"],
+      ]
+      const oscs = voices.map(([from, to, type]) => {
+        const o = ctx.createOscillator()
+        o.type = type
+        o.frequency.setValueAtTime(from, t)
+        o.frequency.exponentialRampToValueAtTime(to, t + dur)
+        depth.connect(o.frequency)
+        o.connect(lp)
+        o.start(t)
+        o.stop(t + dur + 0.05)
+        return o
+      })
+      lfo.start(t)
+      lfo.stop(t + dur + 0.05)
+      // Breath: rushing noise behind the growl.
+      const rumble = this.rumbleNoise()
+      if (rumble) {
+        const n = ctx.createBufferSource()
+        n.buffer = rumble
+        n.loop = true
+        n.playbackRate.value = 0.6
+        const bp = ctx.createBiquadFilter()
+        bp.type = "bandpass"
+        bp.frequency.value = 520
+        bp.Q.value = 0.7
+        const ng = ctx.createGain()
+        ng.gain.setValueAtTime(0.0001, t)
+        ng.gain.exponentialRampToValueAtTime(0.12, t + 0.2)
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+        n.connect(bp)
+        bp.connect(ng)
+        ng.connect(this.sfx)
+        n.start(t)
+        n.stop(t + dur + 0.05)
+        n.onended = () => {
+          n.disconnect()
+          bp.disconnect()
+          ng.disconnect()
+        }
+      }
+      oscs[0]!.onended = () => {
+        for (const o of oscs) o.disconnect()
+        lfo.disconnect()
+        depth.disconnect()
+        lp.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The molten titan bursting apart: a long, low explosion with a deep rumble.
+  titanCollapse() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const rumble = this.rumbleNoise()
+      if (rumble) {
+        const n = ctx.createBufferSource()
+        n.buffer = rumble
+        n.loop = true
+        n.playbackRate.value = 0.45
+        const lp = ctx.createBiquadFilter()
+        lp.type = "lowpass"
+        lp.frequency.setValueAtTime(1400, t)
+        lp.frequency.exponentialRampToValueAtTime(140, t + 1.6)
+        const ng = ctx.createGain()
+        ng.gain.setValueAtTime(0.34, t)
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 1.8)
+        n.connect(lp)
+        lp.connect(ng)
+        ng.connect(this.sfx)
+        n.start(t)
+        n.stop(t + 1.85)
+        n.onended = () => {
+          n.disconnect()
+          lp.disconnect()
+          ng.disconnect()
+        }
+      }
+      const boom = ctx.createOscillator()
+      boom.type = "sine"
+      boom.frequency.setValueAtTime(78, t)
+      boom.frequency.exponentialRampToValueAtTime(26, t + 1.3)
+      const bg = ctx.createGain()
+      bg.gain.setValueAtTime(0.38, t)
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.4)
+      boom.connect(bg)
+      bg.connect(this.sfx)
+      boom.start(t)
+      boom.stop(t + 1.45)
+      boom.onended = () => {
+        boom.disconnect()
+        bg.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+    this.explode(true)
+  }
+
+  // A rock crumbling off the sinking titan.
+  crumble() {
+    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const n = ctx.createBufferSource()
+      n.buffer = this.noiseBuf
+      n.playbackRate.value = 0.5 + Math.random() * 0.4
+      const bp = ctx.createBiquadFilter()
+      bp.type = "bandpass"
+      bp.frequency.value = 300 + Math.random() * 500
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.32, t)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+      n.connect(bp)
+      bp.connect(g)
+      g.connect(this.sfx)
+      n.start(t)
+      n.stop(t + 0.18)
+      n.onended = () => {
+        n.disconnect()
+        bp.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
   }
 
   finalBreak() {
