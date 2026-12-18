@@ -13,7 +13,9 @@ export const PHOENIX_LIFE = 44
 const BURN = 0.9
 const COLLAPSE = 1.4
 const CRACK = 2.8
-export const REBIRTH = 3.6
+export const REBIRTH = 4.2
+// When, after the egg cracks, the reborn bird spreads its wings and cries.
+const SPREAD = 0.42
 // Its entrance: an ember falls from the sun, flares, and ignites into the
 // phoenix, which spreads its wings with a cry.
 export const PHOENIX_ARRIVE = 2.8
@@ -270,12 +272,47 @@ export const phoenixMethods = {
     }
     if (t > COLLAPSE && t < CRACK && Math.floor(t / 0.55) !== Math.floor(before / 0.55)) this.sfx.finalHit()
     if (crossed(CRACK)) {
+      // The egg shatters and a pillar of fire erupts from the floor.
       this.sfx.finalArrive()
+      this.sfx.phoenixBreath(1.1)
       this.bump(1)
       this.bossFlash = 0.5
       this.burst(e.x, e.y, "#fff6d2", 16)
     }
+    if (crossed(CRACK + SPREAD)) {
+      // The reborn phoenix spreads its wings inside the flame and cries out.
+      this.sfx.phoenixCry()
+      this.bump(0.6)
+      for (const side of [-1, 1])
+        for (let i = 0; i < 7; i++)
+          this.phoenixPlumes.push({
+            x: e.x + side * (30 + Math.random() * 28),
+            y: e.y - 20 + Math.random() * 24,
+            vx: side * (20 + Math.random() * 40),
+            vy: -20 - Math.random() * 30,
+            spin: (Math.random() - 0.5) * 8,
+            at: this.time,
+            life: 0.7 + Math.random() * 0.6,
+            ember: i % 2 === 0,
+          })
+    }
+    if (crossed(CRACK + 0.95)) {
+      // The pillar breaks apart into embers.
+      for (let i = 0; i < 16; i++)
+        this.phoenixPlumes.push({
+          x: e.x + (Math.random() - 0.5) * 30,
+          y: 30 + Math.random() * (H - 60),
+          vx: (Math.random() - 0.5) * 80,
+          vy: -10 - Math.random() * 20,
+          spin: 0,
+          at: this.time,
+          life: 0.6 + Math.random() * 0.6,
+          ember: true,
+        })
+    }
     if (t < REBIRTH) return
+    // Start its wingbeat at the top of a stroke, so the wings carry straight on.
+    this.phoenixWingT = 0
     this.phoenixRebirth = -1
     this.phoenixReborn = true
     e.hp = e.hpMax
@@ -287,7 +324,6 @@ export const phoenixMethods = {
     this.bossAct = "center"
     this.bossActT = 0.6
     this.bossActDur = 0.6
-    this.sfx.screech()
     this.popup(W / 2, 64, "REBORN", "#fff6d2")
     this.say(`[BOSS] Phoenix reborn`)
   },
@@ -365,27 +401,105 @@ export const phoenixMethods = {
         ctx.fillRect(Math.round(e.x + Math.cos(a) * d), Math.round(e.y + Math.sin(a) * d * 0.8), 1, 1)
       }
     }
-    // It hatches: a flash, a ring of fire, and the reborn phoenix unfurling.
-    if (burst > 0) {
-      this.phoenixGlow(ctx, e.x, e.y, 20 + burst * 90, 0.9 * (1 - burst), true)
-      ctx.strokeStyle = `rgba(255, 246, 210, ${0.9 * (1 - burst)})`
-      ctx.lineWidth = 2
+    // It hatches: a pillar of fire erupts from the floor to the sky, and the
+    // reborn phoenix rises out of it, spreading its wings in one huge stroke.
+    if (t >= CRACK) this.drawPhoenixPillar(ctx, e, t - CRACK)
+  },
+
+  drawPhoenixPillar(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, u: number): void {
+    const span = REBIRTH - CRACK
+    const clock = this.phoenixClock
+    const floor = H - 18
+    const top = 16
+    // It shoots up fast, burns at full strength, then breaks apart.
+    const rise = easeInOut(clamp(u / 0.2, 0, 1))
+    const fade = 1 - clamp((u - 0.95) / (span - 0.95), 0, 1)
+    const thin = 0.55 + 0.45 * fade
+    const tip = floor - (floor - top + 20) * rise
+    const edge = (y: number, scale: number) => {
+      const low = (y - top) / (floor - top)
+      let hw = (11 + 12 * low) * thin
+      // Flickering, licking edges, rising up the column like real flame.
+      hw += Math.sin(clock * 17 + y * 0.31) * 2 + Math.sin(clock * 11 - y * 0.13) * 1.6 + Math.sin(clock * 29 + y * 0.7) * 1.1
+      if (y - tip < 22) hw *= clamp((y - tip) / 22, 0, 1)
+      return Math.max(0, hw * scale)
+    }
+    const column = (scale: number, color: string | CanvasGradient, alpha: number) => {
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = color
       ctx.beginPath()
-      ctx.arc(e.x, e.y, 8 + burst * 70, 0, Math.PI * 2)
-      ctx.stroke()
-      const up = this.phoenixUp ?? base
-      if (up) {
-        const sheet = this.trimPhoenixSkirt(up)
-        const scale = 0.55 + 0.45 * easeInOut(burst)
-        const was = this.phoenixReborn
-        this.phoenixReborn = true
-        ctx.save()
-        ctx.translate(e.x, e.y)
-        ctx.scale(scale, scale)
-        this.drawPhoenixBody(ctx, sheet.canvas, -up.width / 2, -up.height / 2, false, burst)
-        ctx.restore()
-        this.phoenixReborn = was
-      }
+      const y0 = Math.max(top, Math.floor(tip))
+      for (let y = y0; y <= floor; y += 2) ctx.lineTo(e.x - edge(y, scale), y)
+      for (let y = floor; y >= y0; y -= 2) ctx.lineTo(e.x + edge(y, scale), y)
+      ctx.closePath()
+      ctx.fill()
+    }
+    // A flash as the egg shatters.
+    if (u < 0.25) this.phoenixGlow(ctx, e.x, e.y, 30 + u * 260, 0.95 * (1 - u / 0.25), true)
+    ctx.save()
+    // Its light floods the floor and the air around it.
+    this.phoenixGlow(ctx, e.x, floor, 70, 0.6 * fade * rise, true)
+    this.phoenixGlow(ctx, e.x, e.y, 64, 0.45 * fade * rise, true)
+    // The pillar, behind the bird: hottest at its base, deep red at its edges.
+    const shade = (a: string, b: string, c: string) => {
+      const g = ctx.createLinearGradient(0, top, 0, floor)
+      g.addColorStop(0, a)
+      g.addColorStop(0.55, b)
+      g.addColorStop(1, c)
+      return g
+    }
+    ctx.globalCompositeOperation = "lighter"
+    column(1.45, "rgba(255, 70, 10, 0.45)", fade)
+    ctx.globalCompositeOperation = "source-over"
+    column(1, shade("rgba(170, 20, 6, 0.75)", "#d8300c", "#ff5a12"), 0.95 * fade)
+    column(0.66, shade("rgba(255, 120, 30, 0.8)", "#ff9a1e", "#ffc040"), 0.95 * fade)
+    column(0.34, shade("rgba(255, 220, 120, 0.7)", "#ffe27a", "#fff6d2"), 0.9 * fade)
+    // Tongues of flame breaking off its edges and rising.
+    for (let i = 0; i < 18; i++) {
+      const f = (clock * 2.4 + i * 0.29) % 1
+      const sy = floor - f * (floor - Math.max(top, tip)) - 4
+      const side = i % 2 ? 1 : -1
+      const sx = e.x + side * (edge(sy, 1) + 1 + f * 4)
+      ctx.globalAlpha = fade * (1 - f)
+      ctx.fillStyle = f < 0.3 ? "#ffd24a" : "#ff6a18"
+      ctx.fillRect(Math.round(sx), Math.round(sy), 1, 2)
+    }
+    // Burning feathers and sparks swept up inside it.
+    for (let i = 0; i < 22; i++) {
+      const f = (clock * 1.6 + i * 0.173) % 1
+      const sy = floor - f * (floor - Math.max(top, tip))
+      const sx = e.x + Math.sin(clock * 6 + i * 1.9 + f * 5) * edge(sy, 0.7)
+      ctx.globalAlpha = fade * (0.6 + 0.4 * (1 - f))
+      ctx.fillStyle = i % 3 === 0 ? "#fffef2" : i % 3 === 1 ? "#ffd24a" : "#ff6a18"
+      if (i % 4 === 0) ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 2, 2, 4)
+      else ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1)
+    }
+    ctx.restore()
+    // The reborn phoenix rises out of the flame: wings folded down at first,
+    // then one huge stroke up and out, ending raised so its wingbeat carries on.
+    const base = this.phoenix
+    if (base && u > 0.12) {
+      const emerge = easeInOut(clamp((u - 0.12) / 0.5, 0, 1))
+      const sheet = this.trimPhoenixSkirt(base)
+      const lift = u < SPREAD - 0.08 ? -0.8 : -0.8 + 1.8 * easeInOut(clamp((u - (SPREAD - 0.08)) / 0.34, 0, 1))
+      const scale = 0.7 + 0.3 * emerge
+      const rise = (1 - easeInOut(clamp((u - 0.12) / 0.9, 0, 1))) * 26
+      const was = this.phoenixReborn
+      this.phoenixReborn = true
+      ctx.save()
+      ctx.translate(e.x, e.y + rise)
+      ctx.scale(scale, scale)
+      ctx.imageSmoothingEnabled = false
+      this.drawPhoenixBody(ctx, sheet.canvas, -base.width / 2, -base.height / 2, false, clamp(emerge * 1.6, 0, 1), lift)
+      ctx.restore()
+      this.phoenixReborn = was
+    }
+    // The white-hot heart of the pillar, in front, thinning away as the bird emerges.
+    const veil = 1 - clamp((u - 0.12) / 0.4, 0, 1)
+    if (veil > 0) {
+      ctx.save()
+      column(0.3, "#fff3c0", 0.9 * veil * fade)
+      ctx.restore()
     }
   },
 
@@ -984,7 +1098,7 @@ export const phoenixMethods = {
       heat = fall < PHOENIX_BURST ? fall / PHOENIX_BURST : Math.max(0, 1 - (fall - PHOENIX_BURST) / 0.4)
       dim = clamp((fall - PHOENIX_BURST) / 1.6, 0, 1)
     } else if (this.phoenixRebirth >= 0) {
-      heat = 0.35 + 0.35 * Math.max(0, Math.sin(this.phoenixRebirth * 11.4))
+      heat = this.phoenixRebirth >= CRACK ? 1 : 0.35 + 0.35 * Math.max(0, Math.sin(this.phoenixRebirth * 11.4))
     } else if (this.phoenixArrive >= 0) {
       heat = Math.max(0, 1 - this.phoenixArrive / 0.6)
     } else if (this.bossEntered) {
