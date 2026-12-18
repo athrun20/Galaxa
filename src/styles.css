@@ -253,6 +253,12 @@
   box-shadow: inset 0 3px 0 #ff2bd6;
 }
 
+/* Skip button shown in the control dock while the intro plays. */
+.dock-skip {
+  flex: 1;
+  align-self: center;
+}
+
 /* Stats panel */
 .stats {
   display: grid;
@@ -834,6 +840,16 @@ a.pxbtn {
   .move-well {
     min-height: 0;
     height: 100%;
+  }
+
+  .dock > .dock-skip {
+    z-index: 1;
+    grid-column: 3;
+    grid-row: 2;
+    align-self: center;
+    justify-self: stretch;
+    width: auto;
+    margin: 0.8rem;
   }
 
   .dock > .fire {

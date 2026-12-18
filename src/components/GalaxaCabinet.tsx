@@ -107,6 +107,7 @@ function useShipPictures() {
 
 function statusLine(hud: Hud) {
   if (hud.mode === "title") return `Title screen. Start on stage ${hud.pick}.`
+  if (hud.mode === "intro") return "Intro playing. Tap or press any key to skip."
   if (hud.naming) return "New high score. Slide Move to change the letter. Fire locks it."
   if (hud.mode === "paused") return "Paused."
   if (hud.mode === "gameover" && hud.daily) return `Game over. Daily Challenge score ${hud.score}.`
@@ -266,7 +267,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
     else gameRef.current?.pointerGrabStick(toStick(event.clientX), event.pointerId)
   }
 
-  const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory"
+  const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory" && hud.mode !== "intro"
   const canPause = hud.mode === "playing" || hud.mode === "ready" || hud.mode === "bonus" || hud.mode === "down" || hud.mode === "paused"
   const sector = sectorFor(hud.mode === "title" ? hud.pick : hud.stage)
   const ended = hud.mode === "gameover" || hud.mode === "victory"
@@ -338,7 +339,8 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
             className="glass"
             ref={glassRef}
             onPointerDown={() => {
-              if (hud.mode === "title" && panel === "menu") gameRef.current?.tap()
+              if (hud.mode === "intro") gameRef.current?.skipIntro()
+              else if (hud.mode === "title" && panel === "menu") gameRef.current?.tap()
             }}
             onContextMenu={(event) => event.preventDefault()}
           >
@@ -515,6 +517,9 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   <li>Pause is at the top left. Sound and music are in Options.</li>
                   <li>On a keyboard, A and D or the arrow keys move. Space fires. P or Esc pauses.</li>
                 </ul>
+                <button type="button" className="pxbtn" onClick={() => gameRef.current?.watchIntro()}>
+                  Watch Intro
+                </button>
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
                 </button>
@@ -560,6 +565,14 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
               </>
             )}
           </section>
+        )}
+
+        {hud.mode === "intro" && (
+          <div className="dock">
+            <button type="button" className="pxbtn dock-skip" onClick={() => gameRef.current?.skipIntro()}>
+              Skip Intro
+            </button>
+          </div>
         )}
 
         {(inRun || ended) && (
