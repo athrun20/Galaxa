@@ -55,7 +55,7 @@ const FIGHTER_FROM = 18.0
 type Foe = { x: number; y: number; sx: number; sy: number; tx: number; ty: number; bee: boolean; alive: boolean; dive: number; delay: number }
 type Shot = { x: number; y: number; vx: number; vy: number; big: boolean; alive: boolean }
 type Chunk = { x: number; y: number; vx: number; vy: number; size: number; color: string; life: number }
-const CORE_SCALE = 2 // the same size the CORE has in its boss fight
+const CORE_HALF = 52
 
 export type IntroState = {
   t: number
@@ -145,9 +145,9 @@ export const introMethods = {
     run()
   },
 
+  // Half the CORE's width, as drawn by drawDreadnought.
   introCoreHalf(this: Game): number {
-    const art = this.bossArt[7] ?? this.bossArt[0]
-    return art ? (art.idle.width * CORE_SCALE) / 2 : 30
+    return CORE_HALF
   },
 
   tickIntro(this: Game, dt: number): void {
@@ -350,16 +350,10 @@ export const introMethods = {
       ctx.drawImage(img, Math.round(f.x - img.width / 2), Math.round(f.y - img.height / 2))
     }
 
-    // CORE
+    // CORE: drawn exactly as in its stage 5 boss fight.
     if (t >= CORE_IN) {
-      const art = this.bossArt[7] ?? this.bossArt[0]
-      if (art) {
-        const firing = t > DUEL_FROM && t < BREAK_FROM + 0.8 && s.coreClock > 0.22
-        const img = s.coreHurt > 0 && art.die[0] ? art.die[0] : firing ? art.open : art.idle
-        const w = img.width * CORE_SCALE
-        const h = img.height * CORE_SCALE
-        ctx.drawImage(img, Math.round(s.coreX - w / 2), Math.round(s.coreY - h / 2), w, h)
-      }
+      const firing = t > DUEL_FROM && t < BREAK_FROM + 0.8 && s.coreClock > 0.22
+      this.drawDreadnought(ctx, s.coreX, s.coreY, { open: firing, hurt: s.coreHurt > 0, attack: firing, gap: firing ? 1 : 0 })
     }
 
     // Mothership (with engine glow, hit flashes and flicker while breaking up).
