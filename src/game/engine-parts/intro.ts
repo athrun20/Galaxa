@@ -40,8 +40,8 @@ const MOTHER_HALF = [
   "...............YY....",
 ]
 export const MOTHER = MOTHER_HALF.map((half) => half.slice(0, -1) + half.slice(-1) + [...half.slice(0, -1)].reverse().join(""))
-const MOTHER_PAL = { ...PAL, K: "#6e7896", L: "#b8c2d8", G: "#3c4462", M: "#8a95b4" }
-const MOTHER_SCALE = 2
+export const MOTHER_PAL = { ...PAL, K: "#6e7896", L: "#b8c2d8", G: "#3c4462", M: "#8a95b4" }
+export const MOTHER_SCALE = 2
 
 // Captions. `voice` names an optional narration clip in public/voice/ (add the
 // file name here once the clip exists, and it plays with the caption).

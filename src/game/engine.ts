@@ -35,6 +35,7 @@ import { asset } from "./asset"
 import { SHIPS, type ShipId, shipById } from "./ships"
 import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
+import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -81,6 +82,8 @@ export class Game {
   pickBeforeDaily = 1
   // Opening cutscene: plays the first time someone starts a game (Watch Intro replays it).
   intro: IntroState | null = null
+  // The ending cutscene, while it plays.
+  ending: EndingState | null = null
   introSeen = false
   // Options: screen shake and vibration (vibration only where the device supports it).
   shakeOn = true
@@ -528,6 +531,10 @@ export class Game {
       if (e.repeat) return
       if (this.mode === "intro") {
         this.skipIntro()
+        return
+      }
+      if (this.mode === "ending") {
+        this.skipEnding()
         return
       }
       try {
@@ -1014,6 +1021,10 @@ export class Game {
     } catch {
       /* sound must not block input */
     }
+    if (on && this.mode === "ending") {
+      this.skipEnding()
+      return
+    }
     if (on && which === "fire" && !this.nameOn && (this.mode === "title" || this.mode === "victory" || (this.mode === "gameover" && this.bannerT <= 0))) {
       this.start()
       return
@@ -1207,6 +1218,11 @@ export class Game {
       this.emit()
       return
     }
+    if (this.mode === "ending") {
+      this.tickEndingScene(dt)
+      this.emit()
+      return
+    }
     if (this.mode === "title" || this.mode === "paused") {
       if (this.mode === "title") {
         this.tickShips()
@@ -1262,7 +1278,7 @@ export class Game {
     if (this.mode === "victory") {
       this.tickEnding(dt)
       if (this.nameOn) this.tickName()
-      else if (this.victoryT > 8) {
+      else if (this.victoryT > 11) {
         this.pickStage = 1
         this.start()
         return
@@ -3084,9 +3100,6 @@ export class Game {
     this.shipScale = 1
     this.shipSpin = 0
     this.vx = 0
-    this.sfx.pulseMusic(0.62, 3.2)
-    this.sfx.mission()
-    this.sfx.fanfare()
     const fresh = this.score > this.runHigh && this.score > 0
     if (this.score > this.high) this.high = this.score
     this.name = [0, 0, 0]
@@ -3098,6 +3111,8 @@ export class Game {
     if (fresh) this.sfx.extra()
     this.persist()
     this.say(`[VICTORY] stage=${this.stage} score=${this.score} kills=${this.kills} bosses=${this.bossesDown}`)
+    // The ending cutscene plays first, then the GALAXA COMPLETE screen.
+    this.startEnding()
   }
 
   tickFinalRuin() {
@@ -4062,7 +4077,7 @@ export class Game {
   }
 
   updateStars(dt: number) {
-    const push = this.mode === "warp" || this.mode === "victory" ? this.starPush : 1
+    const push = this.mode === "warp" || this.mode === "victory" || this.mode === "ending" ? this.starPush : 1
     for (const s of this.stars) {
       s.y += s.v * push * dt
       if (s.y >= H) {
@@ -4101,7 +4116,7 @@ export class Game {
 
   updateDecor(dt: number) {
     if (!this.envId || this.envId === "stars") return
-    const push = this.mode === "warp" || this.mode === "victory" ? this.starPush : 1
+    const push = this.mode === "warp" || this.mode === "victory" || this.mode === "ending" ? this.starPush : 1
     stepDecor(this.decor, dt, push)
   }
 
@@ -4166,7 +4181,7 @@ export class Game {
     ctx.globalCompositeOperation = "source-over"
     ctx.filter = "none"
     ctx.imageSmoothingEnabled = false
-    ctx.fillStyle = this.envId && this.mode !== "title" ? skyColor(this.envId) : "#000000"
+    ctx.fillStyle = this.envId && this.mode !== "title" && this.mode !== "ending" && this.mode !== "victory" ? skyColor(this.envId) : "#000000"
     ctx.fillRect(0, 0, W, H)
     const mag = this.shakeOn ? this.trauma * this.trauma * 2.4 : 0
     const ox = Math.round(Math.sin(this.time * 91.7) * Math.sin(this.time * 37.2) * mag)
@@ -4174,14 +4189,15 @@ export class Game {
     ctx.save()
     try {
       ctx.translate(ox, oy)
-      const plated = this.mode !== "title" && this.mode !== "victory" && this.drawWorldPlate(ctx)
+      const plated = this.mode !== "title" && this.mode !== "victory" && this.mode !== "ending" && this.drawWorldPlate(ctx)
       const skipOval = this.descent || this.landing
       if (this.mode === "warp" && !skipOval) this.drawBend(ctx)
       if (this.mode === "warp" && this.landing) this.drawLanding(ctx)
       if (!plated || (this.mode === "warp" && !skipOval) || this.mode === "victory") this.drawStars(ctx)
-      if (this.mode !== "title" && this.envId === "stars" && !plated) paintDecor(ctx, this.decor, this.envId, this.time)
+      if (this.mode !== "title" && this.mode !== "ending" && this.envId === "stars" && !plated) paintDecor(ctx, this.decor, this.envId, this.time)
       if (this.mode === "title") this.drawTitleWorld(ctx)
       else if (this.mode === "intro") this.drawIntro(ctx)
+      else if (this.mode === "ending") this.drawEndingScene(ctx)
       else if (this.mode === "victory") this.drawEnding(ctx)
       else this.drawPlayWorld(ctx)
       if (this.mode === "warp" && this.descent) this.drawSwallowFront(ctx)
@@ -4195,7 +4211,7 @@ export class Game {
       ctx.fillRect(0, 0, W, H)
     }
     if (this.mode === "title") this.drawTitleHud(ctx)
-    else if (this.mode !== "gameover" && this.mode !== "victory" && this.mode !== "intro") this.drawHud(ctx)
+    else if (this.mode !== "gameover" && this.mode !== "victory" && this.mode !== "intro" && this.mode !== "ending") this.drawHud(ctx)
     this.drawBanner(ctx)
   }
 
@@ -4283,6 +4299,12 @@ export class Game {
   musicBed(): Bed {
     if (!this.musicOn) return "off"
     if (this.mode === "victory") return "boss"
+    if (this.mode === "ending") {
+      // Quiet as the sun calms, the hyperspace theme for the jump, then the
+      // game's main theme for the homecoming (an echo of the intro).
+      const t = this.ending?.t ?? 0
+      return t < 3.4 ? "off" : t < 7.3 ? "hyper" : "intro"
+    }
     if (this.mode === "intro") {
       // Battle music for the fight, the boss theme when the CORE arrives, then
       // silence after the mothership falls so the launch jingle stands out.
@@ -4504,6 +4526,7 @@ export class Game {
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface Game
   extends IntroMethods,
+    EndingMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4519,4 +4542,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

@@ -108,6 +108,7 @@ function useShipPictures() {
 function statusLine(hud: Hud) {
   if (hud.mode === "title") return `Title screen. Start on stage ${hud.pick}.`
   if (hud.mode === "intro") return "Intro playing. Tap or press any key to skip."
+  if (hud.mode === "ending") return "Ending playing. Tap or press any key to skip."
   if (hud.naming) return "New high score. Slide Move to change the letter. Fire locks it."
   if (hud.mode === "paused") return "Paused."
   if (hud.mode === "gameover" && hud.daily) return `Game over. Daily Challenge score ${hud.score}.`
@@ -267,7 +268,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
     else gameRef.current?.pointerGrabStick(toStick(event.clientX), event.pointerId)
   }
 
-  const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory" && hud.mode !== "intro"
+  const inRun = hud.mode !== "title" && hud.mode !== "gameover" && hud.mode !== "victory" && hud.mode !== "intro" && hud.mode !== "ending"
   const canPause = hud.mode === "playing" || hud.mode === "ready" || hud.mode === "bonus" || hud.mode === "down" || hud.mode === "paused"
   const sector = sectorFor(hud.mode === "title" ? hud.pick : hud.stage)
   const ended = hud.mode === "gameover" || hud.mode === "victory"
@@ -340,6 +341,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
             ref={glassRef}
             onPointerDown={() => {
               if (hud.mode === "intro") gameRef.current?.skipIntro()
+              else if (hud.mode === "ending") gameRef.current?.skipEnding()
               else if (hud.mode === "title" && panel === "menu") gameRef.current?.tap()
             }}
             onContextMenu={(event) => event.preventDefault()}
@@ -571,6 +573,14 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
           <div className="dock">
             <button type="button" className="pxbtn dock-skip" onClick={() => gameRef.current?.skipIntro()}>
               Skip Intro
+            </button>
+          </div>
+        )}
+
+        {hud.mode === "ending" && (
+          <div className="dock">
+            <button type="button" className="pxbtn dock-skip" onClick={() => gameRef.current?.skipEnding()}>
+              Skip Ending
             </button>
           </div>
         )}
