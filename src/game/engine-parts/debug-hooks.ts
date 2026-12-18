@@ -32,6 +32,7 @@ declare global {
       warp: (stage: number) => void
       boss: () => { x: number; y: number; hp: number; pattern: number; flip: boolean } | null
       banner: () => number
+      titan: () => { slam: number; impact: number; beams: number[]; rage: boolean }
       prize: () => string
       smash: () => void
       entry: () => void
@@ -96,6 +97,7 @@ export function installDebugHooks(game: Game): void {
       return { x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pattern: e.pattern, open: e.open, act: game.bossAct, pose: game.bossPose, flip: e.pattern === 4 ? game.leviFlip(e) : false }
     },
     banner: () => game.bannerT,
+    titan: () => ({ slam: game.titanSlamX, impact: game.titanImpact, beams: [game.titanBeamL, game.titanBeamR], rage: game.titanRage }),
     prize: () => game.prize?.word || game.prize?.kind || "",
     smash: () => {
       if (game.mode === "ready") {

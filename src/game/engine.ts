@@ -324,6 +324,15 @@ export class Game {
   titanRage = false
   titanRoar = 0
   titanCrumble = 0
+  // Titan attacks: how far each arm is raised (negative) or slammed down,
+  // where a slam lands, and where the eye beams meet the floor.
+  titanLiftL = 0
+  titanLiftR = 0
+  titanSlamX = -1
+  titanImpact = -1
+  titanBeamL = -1
+  titanBeamR = -1
+  titanBeamOn = false
   leviSway = 0
   leviRows = Array.from({ length: 68 }, () => 0)
   leviPixels: ImageData | null = null
@@ -1528,6 +1537,13 @@ export class Game {
     this.leviRoar = 0
     this.titanRage = false
     this.titanRoar = 0
+    this.titanLiftL = 0
+    this.titanLiftR = 0
+    this.titanSlamX = -1
+    this.titanImpact = -1
+    this.titanBeamL = -1
+    this.titanBeamR = -1
+    this.titanBeamOn = false
     this.bossDefeatProcessed = false
     this.bossWarningShown = false
     this.bossState = "NO_BOSS"

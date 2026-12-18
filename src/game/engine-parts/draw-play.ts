@@ -308,6 +308,7 @@ export const drawPlayMethods = {
     this.drawGlazeBeam(ctx)
     // Leviathan warnings are drawn over the dragon so they are never hidden by it.
     this.drawFrostAim(ctx)
+    this.drawTitanAttacks(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
@@ -379,6 +380,7 @@ export const drawPlayMethods = {
         ctx.fillStyle = "#fff6d2"
         ctx.fillRect(b.x | 0, b.y | 0, 1, 1)
       } else if (b.style === "magma") {
+        if (this.bossPattern === 7 && this.stage === 30 && this.wave === "boss") this.drawTitanOrbGlow(ctx, b.x, b.y)
         ctx.fillStyle = "#1a0c08"
         ctx.fillRect((b.x - 2) | 0, (b.y - 4) | 0, 5, 7)
         this.shot(ctx, (b.x - 1) | 0, (b.y - 3) | 0, 3, 5, "#ff4a10")
