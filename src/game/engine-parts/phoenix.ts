@@ -351,6 +351,7 @@ export const phoenixMethods = {
     ctx.fillStyle = "rgba(14, 2, 0, 0.38)"
     ctx.fillRect(0, 16, W, H - 32)
     this.drawPhoenixSun(ctx)
+    this.drawPhoenixFloorLight(ctx)
   },
 
   /* Fire breath: a glow builds at its beak while the floor it will sweep
@@ -982,6 +983,120 @@ export const phoenixMethods = {
       ctx.fillStyle = g
       ctx.fillRect(0, 16, 110, H - 32)
     }
+  },
+
+  /* Its heartbeat, 0 to 1: a strong beat and a softer one after it, like a
+     real heart. It quickens once reborn and races in its last stand. */
+  phoenixHeart(this: Game): number {
+    const period = this.phoenixLastStand ? 0.55 : this.phoenixReborn ? 0.8 : 1.05
+    const ph = (this.phoenixClock % period) / period
+    const lub = Math.exp(-((ph / 0.07) ** 2)) + Math.exp(-(((ph - 1) / 0.07) ** 2))
+    const dub = 0.65 * Math.exp(-(((ph - 0.22) / 0.07) ** 2))
+    return Math.min(1, lub + dub)
+  },
+
+  /* A halo of fire behind its head: a thin ring of flame with sparks running
+     round it, brighter on each heartbeat. Reborn, it burns gold. */
+  drawPhoenixHalo(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, alpha = 1): void {
+    const cx = x + 60
+    const cy = y + 33
+    const beat = this.phoenixHeart()
+    const r = 21 + beat * 1.2
+    const gold = this.phoenixReborn
+    ctx.save()
+    this.phoenixGlow(ctx, cx, cy, r + 8, (0.24 + 0.16 * beat) * alpha, gold)
+    ctx.globalAlpha = (0.65 + 0.35 * beat) * alpha
+    ctx.strokeStyle = gold ? "#ffe27a" : "#ff9a2a"
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    // Little flames licking outward from the ring.
+    const t = this.phoenixClock
+    for (let i = 0; i < 14; i++) {
+      const a = (Math.PI * 2 * i) / 14 + t * 0.6
+      const lick = 1.5 + 2.5 * (0.5 + 0.5 * Math.sin(t * 9 + i * 2.1))
+      ctx.strokeStyle = i % 2 ? (gold ? "#fff0b0" : "#ffb000") : gold ? "#ffd24a" : "#ff5a12"
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+      ctx.lineTo(cx + Math.cos(a + 0.08) * (r + lick), cy + Math.sin(a + 0.08) * (r + lick))
+      ctx.stroke()
+    }
+    // Two sparks chasing each other round it.
+    for (let i = 0; i < 2; i++) {
+      const a = t * 2.2 + i * Math.PI
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1)
+    }
+    ctx.restore()
+  },
+
+  /* Its face and fire, drawn over the body: eyes that glow, glance towards
+     the player's ship and blink now and then (and blaze white while it
+     charges an attack), a heart that beats, and sparks rising off its
+     feathers the whole time. */
+  drawPhoenixLife(
+    this: Game,
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    tips: { x: number; y: number; hot: boolean; seed: number }[],
+    charging: boolean,
+  ): void {
+    const t = this.phoenixClock
+    // Eyes.
+    const cx = x + 60
+    const look = this.player.alive ? (this.player.x < cx - 12 ? -1 : this.player.x > cx + 12 ? 1 : 0) : 0
+    const cycle = t % 4.3
+    const blink = cycle < 0.11 || (Math.floor(t / 4.3) % 3 === 1 && cycle > 0.22 && cycle < 0.32)
+    for (const ex of [x + 53, x + 65]) {
+      if (blink) {
+        ctx.fillStyle = "#6a0c04"
+        ctx.fillRect(ex, y + 36, 2, 1)
+        ctx.fillStyle = "#2a0402"
+        ctx.fillRect(ex, y + 37, 2, 1)
+        continue
+      }
+      this.phoenixGlow(ctx, ex + 1, y + 36.5, charging ? 5 : 3, charging ? 0.9 : 0.5, charging || this.phoenixReborn)
+      ctx.fillStyle = charging ? "#ffffff" : "#ffd24a"
+      ctx.fillRect(ex, y + 36, 2, 1)
+      ctx.fillStyle = "#fffef2"
+      ctx.fillRect(ex + (look < 0 ? 0 : look > 0 ? 1 : Math.floor(t * 0.7) % 2), y + 36, 1, 1)
+    }
+    // Heart.
+    const beat = this.phoenixHeart()
+    if (beat > 0.05) this.phoenixGlow(ctx, x + 60, y + 54, 6 + beat * 8, 0.55 * beat, this.phoenixReborn)
+    // Sparks rising off its feathers: fire rises.
+    if (tips.length) {
+      for (let i = 0; i < 12; i++) {
+        const tip = tips[(i * 7 + 3) % tips.length]
+        if (!tip) continue
+        const life = 1.1 + (i % 4) * 0.25
+        const u = ((t + i * 0.37) % life) / life
+        const sx = x + tip.x + Math.sin(t * 3 + i) * 2 * u
+        const sy = y + tip.y - u * (14 + (i % 3) * 6)
+        ctx.globalAlpha = (1 - u) * 0.9
+        ctx.fillStyle = u < 0.3 ? "#fffef2" : u < 0.65 ? "#ffd24a" : "#ff6a18"
+        ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1)
+      }
+      ctx.globalAlpha = 1
+    }
+  },
+
+  /* Its warm light on the floor below it, pulsing with its heartbeat. */
+  drawPhoenixFloorLight(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.isFinalStage() || this.wave !== "boss" || this.bossPattern !== 5 || this.bossFall > 0) return
+    const e = this.enemies.find((q) => q.alive && q.kind === "mega")
+    if (!e || this.phoenixArrive >= 0) return
+    const beat = this.phoenixHeart()
+    const near = clamp(1 - (H - 18 - e.y) / 140, 0.35, 1)
+    ctx.save()
+    ctx.translate(e.x, H - 20)
+    ctx.scale(1, 0.28)
+    this.phoenixGlow(ctx, 0, 0, 54, (0.22 + 0.1 * beat) * near, this.phoenixReborn)
+    ctx.restore()
   },
 }
 
