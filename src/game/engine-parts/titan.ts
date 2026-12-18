@@ -41,7 +41,19 @@ const EYE_Y = TITAN_TOP + 22
 const SLAM_Y = H - 25
 
 // Eased arm swing and head turn, kept between frames.
-const pose = { out: 0, look: 0 }
+const pose = { out: 0, look: 0, turn: 0, dxL: 0, dyL: 0, dxR: 0, dyR: 0 }
+
+// The lava veins in the picture, each pixel with its distance from the core
+// (made once), for the heartbeat that pulses out through them.
+let veinsOf: HTMLCanvasElement | null = null
+let veins: { x: number; y: number; d: number; hot: boolean }[] = []
+
+// Where the eyes and mouth are in the picture.
+const EYE_BOXES: [number, number, number, number][] = [
+  [45, 21, 5, 4],
+  [57, 21, 5, 4],
+]
+const MOUTH = { x: 54, y: 31 }
 
 let pixelsOf: HTMLCanvasElement | null = null
 let pixels: ImageData | null = null
@@ -85,14 +97,25 @@ export const titanMethods = {
     const t = this.time
     // Eased, so the arms and head glide instead of snapping.
     pose.out += ((attack ? 2 : 0) - pose.out) * 0.12
-    pose.look += (look - pose.look) * 0.08
+    // Its gaze follows the player, drifting a little on its own.
+    pose.look += (look + Math.sin(t * 0.37) * 0.5 - pose.look) * 0.08
     const roar = this.titanRoar > 0 ? Math.round(Math.sin(t * 31)) : 0
     const out = Math.round(pose.out)
     const dxL = -out + Math.round(Math.sin(t * 0.9) * 0.8) + roar
     const dxR = out + Math.round(Math.sin(t * 0.9 + 2.4) * 0.8) - roar
-    const dyL = Math.round(this.titanLiftL)
-    const dyR = Math.round(this.titanLiftR)
+    // Now and then it clenches a fist, lifting that arm a little.
+    const flex = (u: number) => (u > 0 && u < 1 ? Math.sin(u * Math.PI) : 0)
+    const cycle = (t % 6.3) / 6.3
+    const flexL = attack || this.titanLiftL !== 0 ? 0 : flex((cycle - 0.12) / 0.07)
+    const flexR = attack || this.titanLiftR !== 0 ? 0 : flex((cycle - 0.61) / 0.07)
+    const dyL = Math.round(this.titanLiftL - flexL * 2)
+    const dyR = Math.round(this.titanLiftR - flexR * 2)
     const turn = Math.round(pose.look * 1.4)
+    pose.turn = turn
+    pose.dxL = dxL
+    pose.dyL = dyL
+    pose.dxR = dxR
+    pose.dyR = dyR
     const w = spr.width
     const h = spr.height
     // On a hit, a faint warm flash is laid over the normal picture.
@@ -117,6 +140,7 @@ export const titanMethods = {
 
   // The eyes: a steady glow that flares when it attacks and burns white-hot when enraged.
   drawTitanEyes(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, look: number, attack: boolean): void {
+    if (this.titanBlinking()) return
     const pulse = 0.5 + 0.5 * Math.sin(this.time * (this.titanRage ? 9 : 2.2))
     const hot = attack || this.titanRage || this.titanRoar > 0
     const turn = Math.round(pose.look * 1.4)
@@ -720,6 +744,100 @@ export const titanMethods = {
       const f = (p - 0.75) / 0.25
       this.glowAt(ctx, core.x, core.y, 20 + f * 70, 0.85 * f)
     }
+  },
+
+  /* The titan's living details, drawn over its body: a heartbeat that pulses
+     out from the core through every lava vein, blinking eyes, the core
+     flaring when it is hit, and smoke from its mouth and shoulders. */
+  drawTitanLife(this: Game, ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement, x: number, y: number, hurt: boolean): void {
+    const t = this.time
+    if (veinsOf !== spr) {
+      veinsOf = spr
+      veins = []
+      const data = spr.getContext("2d")?.getImageData(0, 0, spr.width, spr.height)
+      if (data) {
+        for (let py = 0; py < spr.height; py++) {
+          for (let px = 0; px < spr.width; px++) {
+            const i = (py * spr.width + px) * 4
+            const r = data.data[i] ?? 0
+            const g = data.data[i + 1] ?? 0
+            const b = data.data[i + 2] ?? 0
+            if ((data.data[i + 3] ?? 0) > 20 && r > 180 && g > 60 && b < 90) {
+              veins.push({ x: px, y: py, d: Math.hypot(px - TITAN_CORE.x, (py - TITAN_CORE.y) * 1.1), hot: g > 170 })
+            }
+          }
+        }
+      }
+    }
+    const offset = (px: number, py: number): [number, number] => {
+      if (py < NECK) return [pose.turn, 0]
+      if (py >= SHOULDER && px < ARM_L) return [pose.dxL, pose.dyL]
+      if (py >= SHOULDER && px >= ARM_R) return [pose.dxR, pose.dyR]
+      return [0, 0]
+    }
+    // Heartbeat: a double beat ("lub-dub"), faster when enraged.
+    const period = this.titanRage ? 0.95 : 1.6
+    const beat = t % period
+    for (const delay of [0, 0.2]) {
+      const age = beat - delay
+      if (age < 0 || age > 1.3) continue
+      const front = age * 85
+      const fade = 1 - age / 1.3
+      // The whole network lights up for a moment on each thump...
+      const thump = age < 0.35 ? (1 - age / 0.35) * (delay ? 0.25 : 0.4) : 0
+      for (const v of veins) {
+        const gap = Math.abs(v.d - front)
+        // ...and a bright wave runs out from the core.
+        const wave = gap < 5 ? (1 - gap / 5) * fade * (delay ? 0.75 : 1) : 0
+        const a = Math.max(wave, thump)
+        if (a <= 0.02) continue
+        const [ox, oy] = offset(v.x, v.y)
+        ctx.globalAlpha = a
+        ctx.fillStyle = v.hot || gap < 2 ? "#ffffff" : "#ffe08a"
+        ctx.fillRect(x + v.x + ox, y + v.y + oy, 1, 1)
+      }
+      if (age < 0.25) this.glowAt(ctx, x + TITAN_CORE.x, y + TITAN_CORE.y, 7 + (1 - age / 0.25) * 6, (delay ? 0.45 : 0.7) * (1 - age / 0.25))
+    }
+    ctx.globalAlpha = 1
+    // Hit: the core flares.
+    if (hurt) this.glowAt(ctx, x + TITAN_CORE.x, y + TITAN_CORE.y, 12, 0.8)
+    // Blink: the eyes shut briefly every few seconds (not while it roars or attacks).
+    if (this.titanBlinking()) {
+      for (const [ex, ey, w, h] of EYE_BOXES) {
+        ctx.fillStyle = "#241c22"
+        ctx.fillRect(x + ex + pose.turn, y + ey, w, h)
+        ctx.fillStyle = "#4a3a3e"
+        ctx.fillRect(x + ex + pose.turn, y + ey + h - 1, w, 1)
+      }
+    }
+    // Smoke from its mouth as it breathes out, and heat steaming off its shoulders.
+    const breath = Math.sin(t * 1.15)
+    const puffs: [number, number, number, number][] = [
+      [MOUTH.x + pose.turn, MOUTH.y, 0, breath < -0.2 ? 1 : 0.25],
+      [20 + pose.dxL, SHOULDER - 8, -1, 0.55],
+      [88 + pose.dxR, SHOULDER - 8, 1, 0.55],
+    ]
+    puffs.forEach(([px, py, drift, strength], n) => {
+      for (let i = 0; i < 4; i++) {
+        const life = (t * 0.55 + i / 4 + n * 0.13) % 1
+        const r = 1.2 + life * 4
+        const sx = x + px + drift * life * 6 + Math.sin(t * 1.7 + i + n) * life * 2
+        const sy = y + py - life * 22
+        const a = (1 - life) * 0.32 * strength
+        if (a <= 0.01) continue
+        ctx.fillStyle = `rgba(${life < 0.3 ? "200, 150, 120" : "170, 156, 160"}, ${a * 1.3})`
+        ctx.beginPath()
+        ctx.arc(sx, sy, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    })
+  },
+
+  // Whether its eyes are shut for a blink right now.
+  titanBlinking(this: Game): boolean {
+    if (this.titanRoar > 0 || this.bossPose === "attack" || this.bossWind > 0) return false
+    const p = this.time % 3.7
+    return p < 0.13 || (Math.floor(this.time / 3.7) % 3 === 1 && p > 0.3 && p < 0.42)
   },
 }
 
