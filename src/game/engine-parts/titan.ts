@@ -35,6 +35,11 @@ const ARM_REACH = 42
 const ERUPT = 13
 const WAVE_RANGE = 46
 const EYE_Y = TITAN_TOP + 22
+// The row the slam's target, pillar and waves sit on: the player's own row.
+const SLAM_Y = H - 25
+
+// Eased arm swing and head turn, kept between frames.
+const pose = { out: 0, look: 0 }
 
 let pixelsOf: HTMLCanvasElement | null = null
 let pixels: ImageData | null = null
@@ -61,9 +66,10 @@ export const titanMethods = {
     return (data.data[(py * data.width + px) * 4 + 3] ?? 0) > 20 ? "armor" : "none"
   },
 
-  /* Draws the titan picture one row at a time so it moves without changing
-     the artwork: the head turns towards the player, and the arms sway (and
-     swing out when it attacks, or tremble when it is enraged). */
+  /* Draws the titan so it moves without changing the artwork: the head turns
+     a little towards the player, and each arm moves as one solid piece. They
+     sway gently, swing out when it attacks, rise and fall for a fist slam,
+     and only tremble while it roars. */
   drawTitanRows(
     this: Game,
     ctx: CanvasRenderingContext2D,
@@ -75,33 +81,33 @@ export const titanMethods = {
     flash: boolean,
   ): void {
     const t = this.time
-    const lift = attack ? 3 : 0
-    const shake = this.titanRage ? Math.round(Math.sin(t * 31)) : 0
-    const swayL = Math.sin(t * 1.1) * 1.6 - lift + shake
-    const swayR = Math.sin(t * 1.1 + 2.4) * 1.6 + lift - shake
+    // Eased, so the arms and head glide instead of snapping.
+    pose.out += ((attack ? 2 : 0) - pose.out) * 0.12
+    pose.look += (look - pose.look) * 0.08
+    const roar = this.titanRoar > 0 ? Math.round(Math.sin(t * 31)) : 0
+    const out = Math.round(pose.out)
+    const dxL = -out + Math.round(Math.sin(t * 0.9) * 0.8) + roar
+    const dxR = out + Math.round(Math.sin(t * 0.9 + 2.4) * 0.8) - roar
+    const dyL = Math.round(this.titanLiftL)
+    const dyR = Math.round(this.titanLiftR)
+    const turn = Math.round(pose.look * 1.4)
     const w = spr.width
+    const h = spr.height
     // On a hit, a faint warm flash is laid over the normal picture.
     const layers: [HTMLCanvasElement, number][] = [[spr, 1]]
     if (flash && this.titanFlash) layers.push([this.titanFlash, 0.3])
     for (const [src, alpha] of layers) {
       ctx.globalAlpha = alpha
-      for (let r = 0; r < spr.height; r++) {
-        const sy = y + r
-        if (sy >= TITAN_RIM + 2) break
-        if (r < SHOULDER) {
-          const turn = r < NECK ? Math.round((look * 2 * (NECK - r)) / NECK) : 0
-          ctx.drawImage(src, 0, r, w, 1, x + turn, sy, w, 1)
-          continue
-        }
-        const reach = (r - SHOULDER) / 100
-        ctx.drawImage(src, ARM_L, r, ARM_R - ARM_L, 1, x + ARM_L, sy, ARM_R - ARM_L, 1)
-        // An arm raised for a slam (negative lift) folds up; slammed down, it reaches further.
-        const liftL = Math.round(this.titanLiftL * reach * 1.4)
-        const liftR = Math.round(this.titanLiftR * reach * 1.4)
-        const tallL = this.titanLiftL > 0 ? 2 : 1
-        const tallR = this.titanLiftR > 0 ? 2 : 1
-        ctx.drawImage(src, 0, r, ARM_L, 1, x + Math.round(swayL * reach * 1.6), sy + liftL, ARM_L, tallL)
-        ctx.drawImage(src, ARM_R, r, w - ARM_R, 1, x + ARM_R + Math.round(swayR * reach * 1.6), sy + liftR, w - ARM_R, tallR)
+      ctx.drawImage(src, 0, 0, w, NECK, x + turn, y, w, NECK)
+      ctx.drawImage(src, 0, NECK, w, SHOULDER - NECK, x, y + NECK, w, SHOULDER - NECK)
+      ctx.drawImage(src, ARM_L, SHOULDER, ARM_R - ARM_L, h - SHOULDER, x + ARM_L, y + SHOULDER, ARM_R - ARM_L, h - SHOULDER)
+      for (const [sx, sw, dx, dy] of [
+        [0, ARM_L, dxL, dyL],
+        [ARM_R, w - ARM_R, dxR, dyR],
+      ] as [number, number, number, number][]) {
+        // Lowered, the arm's top row is stretched to close the gap at the shoulder.
+        if (dy > 0) ctx.drawImage(src, sx, SHOULDER, sw, 1, x + sx + dx, y + SHOULDER, sw, dy)
+        ctx.drawImage(src, sx, SHOULDER, sw, h - SHOULDER, x + sx + dx, y + SHOULDER + dy, sw, h - SHOULDER)
       }
     }
     ctx.globalAlpha = 1
@@ -111,7 +117,7 @@ export const titanMethods = {
   drawTitanEyes(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, look: number, attack: boolean): void {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * (this.titanRage ? 9 : 2.2))
     const hot = attack || this.titanRage || this.titanRoar > 0
-    const turn = Math.round((look * 2 * (NECK - 22)) / NECK)
+    const turn = Math.round(pose.look * 1.4)
     for (const [ex, ey] of EYES) {
       const cx = x + ex + turn
       const cy = y + ey
@@ -192,11 +198,11 @@ export const titanMethods = {
       const d = easeInOut(clamp(k / 0.3, 0, 1))
       e.x = lerp(this.bossFromX, this.bossLane, d)
       this.titanSlamX = clamp(e.x + arm * ARM_REACH, 6, W - 6)
-      setLift(-18 * easeInOut(clamp(k / 0.34, 0, 1)))
+      setLift(-14 * easeInOut(clamp(k / 0.34, 0, 1)))
       return
     }
     if (k < 0.44) {
-      setLift(lerp(-18, 5, (k - 0.38) / 0.06))
+      setLift(lerp(-14, 5, (k - 0.38) / 0.06))
       return
     }
     if (!e.shotA) {
@@ -214,7 +220,8 @@ export const titanMethods = {
     const t = this.titanImpact
     const dx = Math.abs(this.player.x - this.titanSlamX)
     const range = this.titanRage ? WAVE_RANGE + 8 : WAVE_RANGE
-    const erupting = t < (this.titanRage ? 0.5 : 0.35)
+    // The pillar bursts up from the floor a moment after the fist lands.
+    const erupting = t > 0.04 && t < (this.titanRage ? 0.5 : 0.38)
     const wave = 10 + t * 95
     const hit = (erupting && dx <= ERUPT) || (wave <= range && Math.abs(dx - wave) <= 4)
     if (hit && this.player.y > FLOOR - 26) this.nickFrost()
@@ -330,44 +337,9 @@ export const titanMethods = {
     const blink = Math.floor(t * 12) % 2 === 0
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
     if (this.bossAct === "slam" && this.titanSlamX >= 0) {
-      const x = Math.round(this.titanSlamX)
       const range = this.titanRage ? WAVE_RANGE + 8 : WAVE_RANGE
-      if (this.titanImpact < 0) {
-        // Where it will land: the whole danger zone glows on the floor, brightest in the middle.
-        const c = clamp(k / 0.38, 0, 1)
-        ctx.globalAlpha = (0.16 + 0.22 * c) * (blink ? 1 : 0.7)
-        ctx.fillStyle = "#ff5a12"
-        ctx.fillRect(x - range, FLOOR - 12, range * 2 + 1, 16)
-        ctx.globalAlpha = 0.3 + 0.4 * c
-        ctx.fillStyle = blink ? "#fff6d2" : "#ffb024"
-        ctx.fillRect(x - ERUPT, FLOOR - 12, ERUPT * 2 + 1, 16)
-        ctx.globalAlpha = 1
-        ctx.fillStyle = "#ffb024"
-        for (const s of [-1, 1]) ctx.fillRect(x + s * range, FLOOR - 14, 1, 20)
-        return
-      }
-      const it = this.titanImpact
-      // The geyser.
-      if (it < (this.titanRage ? 0.5 : 0.35)) {
-        for (let y = TITAN_RIM - 6; y < H - 14; y += 1) {
-          const wob = Math.round(Math.sin(t * 30 + y * 0.4) * 1.5)
-          ctx.fillStyle = "#ff5a12"
-          ctx.fillRect(x - ERUPT + 2 + wob, y, ERUPT * 2 - 3, 1)
-          ctx.fillStyle = (y + Math.floor(t * 60)) % 6 < 3 ? "#fff6d2" : "#ffb024"
-          ctx.fillRect(x - 4 + wob, y, 9, 1)
-        }
-      }
-      // The two waves rolling out along the floor.
-      const wave = 10 + it * 95
-      if (wave <= range) {
-        for (const s of [-1, 1]) {
-          const wx = Math.round(x + s * wave)
-          for (let i = 0; i < 12; i++) {
-            ctx.fillStyle = i < 3 ? "#fff6d2" : i < 7 ? "#ffb024" : "#ff5a12"
-            ctx.fillRect(wx - 3 + (i % 2), FLOOR - 8 + i, 7 - (i % 2) * 2, 1)
-          }
-        }
-      }
+      if (this.titanImpact < 0) this.drawSlamWarning(ctx, this.titanSlamX, range, clamp(k / 0.38, 0, 1))
+      else this.drawSlamImpact(ctx, this.titanSlamX, range, this.titanImpact)
       return
     }
     if (this.bossAct === "eyes" && this.titanBeamL >= 0) {
@@ -425,6 +397,195 @@ export const titanMethods = {
     ctx.fillRect(px - 2, py - 5, 5, 9)
     ctx.fillRect(px - 4, py - 3, 9, 5)
     ctx.globalAlpha = 1
+  },
+
+  /* The slam's warning: a glowing target on the floor with a ring closing in
+     on it, heat rising from it, and the raised fist glowing. */
+  drawSlamWarning(this: Game, ctx: CanvasRenderingContext2D, x: number, range: number, c: number): void {
+    const t = this.time
+    const fy = SLAM_Y
+    const pulse = 0.75 + 0.25 * Math.sin(t * 16)
+    ctx.save()
+    ctx.translate(x, fy)
+    ctx.scale(1, 0.24)
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, range)
+    glow.addColorStop(0, `rgba(255, 250, 225, ${(0.45 + 0.5 * c) * pulse})`)
+    glow.addColorStop(ERUPT / range, `rgba(255, 196, 60, ${(0.35 + 0.45 * c) * pulse})`)
+    glow.addColorStop(0.8, `rgba(255, 110, 30, ${(0.2 + 0.3 * c) * pulse})`)
+    glow.addColorStop(1, "rgba(255, 90, 18, 0)")
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(0, 0, range, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+    // The edge of the danger zone, and a ring closing in on where the pillar will burst up.
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = `rgba(255, 196, 60, ${0.55 + 0.35 * c * pulse})`
+    ctx.beginPath()
+    ctx.ellipse(x, fy, range, range * 0.24, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    const ring = lerp(range, ERUPT, easeInOut(c))
+    ctx.lineWidth = 2
+    ctx.strokeStyle = `rgba(255, 255, 240, ${0.6 + 0.4 * c})`
+    ctx.beginPath()
+    ctx.ellipse(x, fy, ring, ring * 0.24, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    // A faint ghost of the pillar that is coming.
+    const ghost = ctx.createLinearGradient(0, fy - 60, 0, fy)
+    ghost.addColorStop(0, "rgba(255, 176, 36, 0)")
+    ghost.addColorStop(1, `rgba(255, 196, 60, ${0.3 * c * pulse})`)
+    ctx.fillStyle = ghost
+    ctx.beginPath()
+    ctx.moveTo(x - ERUPT, fy)
+    ctx.quadraticCurveTo(x, fy - 70 * c, x + ERUPT, fy)
+    ctx.closePath()
+    ctx.fill()
+    // Heat shimmering up from the target.
+    for (let i = 0; i < 6; i++) {
+      const life = (t * 1.6 + i / 6) % 1
+      const px = x + Math.sin(i * 2.3 + t) * ERUPT * 0.9
+      const py = fy - life * 16
+      ctx.fillStyle = `rgba(255, 224, 140, ${(1 - life) * (0.4 + 0.5 * c)})`
+      ctx.beginPath()
+      ctx.arc(px, py, 0.8, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    // The fist, raised over the lava, glows hotter as it gathers strength.
+    const fist = ctx.createRadialGradient(x, TITAN_RIM - 4, 0, x, TITAN_RIM - 4, 6 + c * 8)
+    fist.addColorStop(0, `rgba(255, 246, 210, ${0.35 + 0.5 * c})`)
+    fist.addColorStop(0.5, `rgba(255, 138, 36, ${0.25 + 0.35 * c})`)
+    fist.addColorStop(1, "rgba(255, 90, 18, 0)")
+    ctx.fillStyle = fist
+    ctx.beginPath()
+    ctx.arc(x, TITAN_RIM - 4, 6 + c * 8, 0, Math.PI * 2)
+    ctx.fill()
+  },
+
+  /* The slam landing: a flash and a crown of splashing lava where the fist
+     strikes, a glowing crack racing to the target, a pillar of lava bursting
+     up from the floor there, and two curling waves with a shockwave ring. */
+  drawSlamImpact(this: Game, ctx: CanvasRenderingContext2D, x: number, range: number, it: number): void {
+    const t = this.time
+    const fy = SLAM_Y
+    const end = this.titanRage ? 0.5 : 0.38
+    // Flash where the fist hits the lava.
+    if (it < 0.22) {
+      const r = 10 + it * 90
+      const flash = ctx.createRadialGradient(x, TITAN_RIM, 0, x, TITAN_RIM, r)
+      flash.addColorStop(0, `rgba(255, 255, 240, ${0.85 * (1 - it / 0.22)})`)
+      flash.addColorStop(0.4, `rgba(255, 176, 36, ${0.5 * (1 - it / 0.22)})`)
+      flash.addColorStop(1, "rgba(255, 90, 18, 0)")
+      ctx.fillStyle = flash
+      ctx.beginPath()
+      ctx.arc(x, TITAN_RIM, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    // A crown of lava splashing up where the fist landed.
+    if (it < 0.7) {
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI * (1.08 + (0.84 * i) / 11)
+        const sp = 46 + (i % 3) * 16
+        const px = x + Math.cos(a) * sp * it
+        const py = TITAN_RIM + Math.sin(a) * sp * it + 150 * it * it
+        if (py > TITAN_RIM + 2) continue
+        ctx.fillStyle = i % 3 === 0 ? "#fff6d2" : "#ffb024"
+        ctx.beginPath()
+        ctx.arc(px, py, 1.3 - it, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    // A glowing crack racing through the ground to the target.
+    if (it < end + 0.1) {
+      const p = clamp(it / 0.05, 0, 1)
+      const crack = ctx.createLinearGradient(0, TITAN_RIM, 0, fy)
+      const fade = 1 - clamp((it - end) / 0.1, 0, 1)
+      crack.addColorStop(0, `rgba(255, 176, 36, ${0.9 * fade})`)
+      crack.addColorStop(1, `rgba(255, 246, 210, ${0.9 * fade})`)
+      ctx.strokeStyle = crack
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x, TITAN_RIM + 1)
+      for (let yy = TITAN_RIM + 1; yy <= TITAN_RIM + (fy - TITAN_RIM) * p; yy += 4) ctx.lineTo(x + Math.sin(yy * 0.9) * 1.5, yy)
+      ctx.stroke()
+    }
+    // The pillar of lava bursting up from the floor.
+    if (it > 0.04 && it < end + 0.12) {
+      const life = (it - 0.04) / (end - 0.04)
+      const rise = clamp(life / 0.2, 0, 1)
+      const sink = clamp((it - end) / 0.12, 0, 1)
+      const tall = 74 * (1 - (1 - rise) * (1 - rise)) * (1 - sink)
+      const base = fy + 4
+      const top = base - tall
+      const half = (yy: number) => {
+        const u = (base - yy) / Math.max(1, tall)
+        return (ERUPT - u * (ERUPT - 3)) * (1 - sink * 0.5) + Math.sin(t * 26 + yy * 0.35) * 1.2
+      }
+      const body = ctx.createLinearGradient(0, top, 0, base)
+      body.addColorStop(0, "rgba(255, 90, 18, 0.9)")
+      body.addColorStop(0.35, "rgba(255, 150, 30, 0.95)")
+      body.addColorStop(1, "rgba(255, 236, 170, 1)")
+      ctx.fillStyle = body
+      ctx.beginPath()
+      ctx.moveTo(x - half(base), base)
+      for (let yy = base; yy >= top; yy -= 3) ctx.lineTo(x - half(yy), yy)
+      ctx.quadraticCurveTo(x, top - 6, x + half(top), top)
+      for (let yy = top; yy <= base; yy += 3) ctx.lineTo(x + half(yy), yy)
+      ctx.closePath()
+      ctx.fill()
+      // The white-hot core.
+      const core = ctx.createLinearGradient(0, top, 0, base)
+      core.addColorStop(0, "rgba(255, 246, 210, 0)")
+      core.addColorStop(0.3, "rgba(255, 246, 210, 0.85)")
+      core.addColorStop(1, "rgba(255, 255, 255, 0.95)")
+      ctx.fillStyle = core
+      ctx.beginPath()
+      ctx.moveTo(x - half(base) * 0.4, base)
+      ctx.quadraticCurveTo(x, top - 2, x + half(base) * 0.4, base)
+      ctx.closePath()
+      ctx.fill()
+      // Spray off the top.
+      for (let i = 0; i < 8; i++) {
+        const f = (t * 2.4 + i / 8) % 1
+        const dir = i % 2 ? 1 : -1
+        const px = x + dir * (2 + f * (8 + (i % 4) * 3))
+        const py = top - 2 - Math.sin(f * Math.PI) * 10
+        ctx.fillStyle = `rgba(255, 214, 120, ${(1 - f) * (1 - sink)})`
+        ctx.beginPath()
+        ctx.arc(px, py, 1, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    // Two lava waves curling outwards along the floor, with a shockwave ring.
+    const wave = 10 + it * 95
+    if (wave <= range + 4) {
+      const fade = 1 - clamp((wave - range * 0.7) / (range * 0.3 + 4), 0, 1)
+      ctx.strokeStyle = `rgba(255, 246, 210, ${0.6 * fade})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.ellipse(x, fy + 2, wave + 3, (wave + 3) * 0.24, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      for (const s of [-1, 1]) {
+        const wx = x + s * wave
+        const crest = ctx.createLinearGradient(0, fy - 10, 0, fy + 5)
+        crest.addColorStop(0, `rgba(255, 246, 210, ${fade})`)
+        crest.addColorStop(0.45, `rgba(255, 150, 30, ${0.95 * fade})`)
+        crest.addColorStop(1, "rgba(255, 90, 18, 0)")
+        ctx.fillStyle = crest
+        ctx.beginPath()
+        ctx.moveTo(wx - s * 11, fy + 5)
+        ctx.quadraticCurveTo(wx - s * 3, fy - 11, wx + s * 4, fy - 7)
+        ctx.quadraticCurveTo(wx + s * 1, fy - 3, wx + s * 5, fy + 5)
+        ctx.closePath()
+        ctx.fill()
+        // Foam left behind the wave.
+        for (let i = 1; i <= 3; i++) {
+          ctx.fillStyle = `rgba(255, 176, 36, ${(0.6 - i * 0.15) * fade})`
+          ctx.beginPath()
+          ctx.arc(wx - s * (4 + i * 5), fy + 2 - (i % 2), 1, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+    }
   },
 }
 
