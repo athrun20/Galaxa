@@ -380,8 +380,9 @@ export const drawPlayMethods = {
         ctx.fillRect((b.x - 1) | 0, (b.y - 1) | 0, 3, 3)
         ctx.fillStyle = "#fff6d2"
         ctx.fillRect(b.x | 0, b.y | 0, 1, 1)
+      } else if (b.style === "magma" && this.bossPattern === 7 && this.stage === 30 && this.wave === "boss") {
+        this.drawTitanOrb(ctx, b)
       } else if (b.style === "magma") {
-        if (this.bossPattern === 7 && this.stage === 30 && this.wave === "boss") this.drawTitanOrbGlow(ctx, b.x, b.y)
         ctx.fillStyle = "#1a0c08"
         ctx.fillRect((b.x - 2) | 0, (b.y - 4) | 0, 5, 7)
         this.shot(ctx, (b.x - 1) | 0, (b.y - 3) | 0, 3, 5, "#ff4a10")

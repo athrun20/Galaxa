@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
+import { type Bullet, type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
 
 // The molten titan (stage 30): where its parts are in titan.png, how it is
 // drawn so it looks alive, and where shots hit it.
@@ -333,8 +333,6 @@ export const titanMethods = {
     if (this.bossPattern !== 7 || this.stage !== 30 || this.wave !== "boss") return
     const e = this.enemies.find((q) => q.alive && q.kind === "mega")
     if (!e) return
-    const t = this.time
-    const blink = Math.floor(t * 12) % 2 === 0
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
     if (this.bossAct === "slam" && this.titanSlamX >= 0) {
       const range = this.titanRage ? WAVE_RANGE + 8 : WAVE_RANGE
@@ -343,60 +341,151 @@ export const titanMethods = {
       return
     }
     if (this.bossAct === "eyes" && this.titanBeamL >= 0) {
-      for (const [ex, fx] of this.titanEyeBeams(e)) {
-        for (let y = EYE_Y; y <= FLOOR + 4; y++) {
-          const x = Math.round(ex + ((fx - ex) * (y - EYE_Y)) / (FLOOR - EYE_Y))
-          if (!this.titanBeamOn) {
-            // Warning: a dotted line to where the beam will start.
-            if ((y + Math.floor(t * 30)) % 6 !== 0) continue
-            ctx.fillStyle = blink ? "#fff6d2" : "#ff8a3a"
-            ctx.fillRect(x, y, 1, 2)
-            continue
-          }
-          ctx.fillStyle = "#ff5a12"
-          ctx.fillRect(x - 2, y, 5, 1)
-          ctx.fillStyle = blink ? "#ffffff" : "#fff6d2"
-          ctx.fillRect(x - 1, y, 3, 1)
-        }
-        if (this.titanBeamOn) {
-          ctx.fillStyle = "#fff6d2"
-          const fxr = Math.round(fx)
-          ctx.fillRect(fxr - 3, FLOOR + 2, 7, 2)
-          if (blink) ctx.fillRect(fxr - 1, FLOOR - 1, 3, 2)
-        }
+      this.drawTitanBeams(ctx, e, k)
+      return
+    }
+    if (this.bossAct === "burst") this.drawCoreBurst(ctx, e, k)
+  },
+
+  /* Eye beams: while the eyes charge, dashed lines show where the beams will
+     start; then each beam is a soft orange haze around a fiery body and a
+     flickering white-hot core, flaring at the eye and throwing sparks where it
+     scorches the floor. */
+  drawTitanBeams(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, k: number): void {
+    const t = this.time
+    const beams = this.titanEyeBeams(e)
+    ctx.save()
+    ctx.lineCap = "round"
+    for (const [ex, fx] of beams) {
+      const floor = FLOOR + 2
+      if (!this.titanBeamOn) {
+        const c = clamp(k / 0.3, 0, 1)
+        ctx.setLineDash([3, 4])
+        ctx.lineDashOffset = -t * 30
+        ctx.lineWidth = 1
+        ctx.strokeStyle = `rgba(255, 214, 140, ${0.35 + 0.5 * c})`
+        ctx.beginPath()
+        ctx.moveTo(ex, EYE_Y + 2)
+        ctx.lineTo(fx, floor)
+        ctx.stroke()
+        ctx.setLineDash([])
+        this.glowAt(ctx, ex, EYE_Y, 2 + c * 5, 0.4 + 0.5 * c)
+        this.glowAt(ctx, fx, floor, 3 + c * 4, 0.25 + 0.35 * c, 0.3)
+        continue
+      }
+      const flick = 0.85 + 0.15 * Math.sin(t * 50 + ex)
+      for (const [width, color] of [
+        [8, "rgba(255, 90, 18, 0.28)"],
+        [4.5, "rgba(255, 120, 26, 0.85)"],
+        [2.6, "rgba(255, 196, 70, 0.95)"],
+        [1.2, `rgba(255, 255, 240, ${flick})`],
+      ] as [number, string][]) {
+        ctx.lineWidth = width
+        ctx.strokeStyle = color
+        ctx.beginPath()
+        ctx.moveTo(ex, EYE_Y + 1)
+        ctx.lineTo(fx, floor)
+        ctx.stroke()
+      }
+      // Heat running down the beam.
+      for (let i = 0; i < 4; i++) {
+        const f = (t * 2.2 + i / 4) % 1
+        ctx.fillStyle = `rgba(255, 255, 240, ${0.8 * (1 - f)})`
+        ctx.beginPath()
+        ctx.arc(ex + (fx - ex) * f, EYE_Y + (floor - EYE_Y) * f, 1.4, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      this.glowAt(ctx, ex, EYE_Y, 6, 0.9)
+      // Where it scorches the floor: a glow and sparks.
+      this.glowAt(ctx, fx, floor, 9, 0.8, 0.35)
+      for (let i = 0; i < 6; i++) {
+        const f = (t * 3 + i / 6) % 1
+        const dir = i % 2 ? 1 : -1
+        ctx.fillStyle = `rgba(255, 214, 120, ${1 - f})`
+        ctx.beginPath()
+        ctx.arc(fx + dir * f * (6 + (i % 3) * 4), floor - Math.sin(f * Math.PI) * (5 + (i % 3) * 2), 0.9, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+  },
+
+  /* Core burst: a glow swells in the chest with embers spiralling in; when it
+     fires, a shockwave ring bursts out of the core. */
+  drawCoreBurst(this: Game, ctx: CanvasRenderingContext2D, e: Enemy, k: number): void {
+    const t = this.time
+    const cx = e.x
+    const cy = TITAN_TOP + TITAN_CORE.y
+    if (k < 0.46) {
+      const c = k / 0.46
+      this.glowAt(ctx, cx, cy, 6 + c * 12 + Math.sin(t * 20) * c, 0.35 + 0.55 * c)
+      for (let i = 0; i < 10; i++) {
+        const f = (c * 2.5 + i / 10) % 1
+        const a = (Math.PI * 2 * i) / 10 + t * 2.5 + f * 2
+        const d = (1 - f) * 26 + 4
+        ctx.fillStyle = i % 2 ? `rgba(255, 246, 210, ${0.4 + 0.6 * f})` : `rgba(255, 138, 58, ${0.4 + 0.6 * f})`
+        ctx.beginPath()
+        ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, 1, 0, Math.PI * 2)
+        ctx.fill()
       }
       return
     }
-    if (this.bossAct === "burst" && k < 0.46) {
-      // The core gathers heat: embers drawn into it and a growing glow.
-      const cx = Math.round(e.x)
-      const cy = TITAN_TOP + TITAN_CORE.y
-      const c = k / 0.46
-      const r = 4 + Math.round(c * 6)
-      ctx.fillStyle = "#ffb024"
-      ctx.globalAlpha = 0.15 + 0.25 * c
-      ctx.fillRect(cx - r, cy - Math.round(r / 2), r * 2 + 1, r + 1)
-      ctx.fillRect(cx - Math.round(r / 2), cy - r, r + 1, r * 2 + 1)
-      ctx.fillRect(cx - Math.round(r * 0.75), cy - Math.round(r * 0.75), Math.round(r * 1.5) + 1, Math.round(r * 1.5) + 1)
-      ctx.globalAlpha = 1
-      for (let i = 0; i < 8; i++) {
-        const a = (Math.PI * 2 * i) / 8 + t * 2
-        const d = (1 - ((c * 2 + i / 8) % 1)) * 22 + r
-        ctx.fillStyle = i % 2 ? "#fff6d2" : "#ff8a3a"
-        ctx.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 1, 1)
-      }
+    const age = (k - 0.46) * this.bossActDur
+    if (age < 0.45) {
+      const r = 6 + age * 120
+      ctx.lineWidth = 2
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.8 * (1 - age / 0.45)})`
+      ctx.beginPath()
+      ctx.arc(cx, cy + 4, r, 0, Math.PI * 2)
+      ctx.stroke()
+      this.glowAt(ctx, cx, cy, 14 * (1 - age / 0.45) + 4, 0.9 * (1 - age / 0.45))
     }
   },
 
-  // A glow behind the titan's lava orbs so they read against the lava world.
-  drawTitanOrbGlow(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const px = Math.round(x)
-    const py = Math.round(y)
-    ctx.fillStyle = "#ffb024"
-    ctx.globalAlpha = 0.25
-    ctx.fillRect(px - 2, py - 5, 5, 9)
-    ctx.fillRect(px - 4, py - 3, 9, 5)
-    ctx.globalAlpha = 1
+  // A soft round glow: white-hot in the middle, fading through orange. `squash` flattens it.
+  glowAt(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, squash = 1): void {
+    if (r <= 0 || a <= 0) return
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(1, squash)
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r)
+    g.addColorStop(0, `rgba(255, 255, 235, ${a})`)
+    g.addColorStop(0.35, `rgba(255, 190, 60, ${a * 0.75})`)
+    g.addColorStop(1, "rgba(255, 90, 18, 0)")
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(0, 0, r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  },
+
+  // A lava orb from the core burst: a round, glowing orb with a short fiery trail.
+  drawTitanOrb(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const sp = Math.hypot(b.vx, b.vy) || 1
+    const tx = b.x - (b.vx / sp) * 9
+    const ty = b.y - (b.vy / sp) * 9
+    ctx.save()
+    ctx.lineCap = "round"
+    const trail = ctx.createLinearGradient(tx, ty, b.x, b.y)
+    trail.addColorStop(0, "rgba(255, 90, 18, 0)")
+    trail.addColorStop(1, "rgba(255, 150, 40, 0.85)")
+    ctx.strokeStyle = trail
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(tx, ty)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+    ctx.restore()
+    this.glowAt(ctx, b.x, b.y, 5.5, 0.55)
+    const body = ctx.createRadialGradient(b.x - 0.6, b.y - 0.6, 0, b.x, b.y, 3)
+    body.addColorStop(0, "#ffffff")
+    body.addColorStop(0.4, "#ffd27a")
+    body.addColorStop(0.8, "#ff6a14")
+    body.addColorStop(1, "#b02808")
+    ctx.fillStyle = body
+    ctx.beginPath()
+    ctx.arc(b.x, b.y, 3, 0, Math.PI * 2)
+    ctx.fill()
   },
 
   /* The slam's warning: a glowing target on the floor with a ring closing in
