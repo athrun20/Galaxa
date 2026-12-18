@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import "@fontsource/press-start-2p/latin-400.css"
 import { Game, H, W, type Hud } from "@/game/engine"
 import { sectorFor } from "@/game/sectors"
+import { dateLabel } from "@/game/daily"
 import { SHIPS, goalText } from "@/game/ships"
 import { bake } from "@/game/sprites"
 
@@ -11,8 +12,9 @@ import { bake } from "@/game/sprites"
 async function shareScore(hud: Hud): Promise<"shared" | "copied" | "failed" | "cancelled"> {
   const url = window.location.origin + window.location.pathname
   const points = hud.score.toLocaleString("en-US")
-  const text =
-    hud.mode === "victory"
+  const text = hud.daily
+    ? `GALAXA Daily Challenge, ${dateLabel(hud.dailyDate)}: I scored ${points}. Can you beat me?`
+    : hud.mode === "victory"
       ? `I beat GALAXA with ${points} points. Can you?`
       : `I reached stage ${hud.stage} in GALAXA with ${points} points. Can you beat me?`
   if (typeof navigator.share === "function") {
@@ -47,10 +49,14 @@ const INITIAL: Hud = {
   tipKind: "tip",
   ship: "classic",
   unlocked: ["classic"],
+  daily: false,
+  dailyDate: "",
+  dailyRules: "",
+  dailyBest: -1,
   scores: [],
 }
 
-type Panel = "menu" | "ships" | "stages" | "scores" | "help" | "options"
+type Panel = "menu" | "daily" | "ships" | "stages" | "scores" | "help" | "options"
 
 // Picture of each ship, plus an all-grey silhouette for locked ones. Built in the
 // browser after the page loads (the canvas isn't available during server rendering).
@@ -72,6 +78,7 @@ function statusLine(hud: Hud) {
   if (hud.mode === "title") return `Title screen. Start on stage ${hud.pick}.`
   if (hud.naming) return "New high score. Slide Move to change the letter. Fire locks it."
   if (hud.mode === "paused") return "Paused."
+  if (hud.mode === "gameover" && hud.daily) return `Game over. Daily Challenge score ${hud.score}.`
   if (hud.mode === "gameover") return `Game over. Continue on stage ${hud.stage}. Score ${hud.score}.`
   if (hud.mode === "victory") return "Mission complete."
   if (hud.mode === "ready") return `Stage ${hud.stage}. Ready.`
@@ -262,7 +269,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
               <i />
             </span>
           )}
-          <span className="marquee-title">GALAXA</span>
+          <span className="marquee-title">{hud.daily ? "DAILY" : "GALAXA"}</span>
           {ended && !hud.naming ? (
             <button
               type="button"
@@ -313,6 +320,9 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                 <button type="button" className="pxbtn pxbtn-start" onClick={() => gameRef.current?.start()}>
                   Start Game
                 </button>
+                <button type="button" className="pxbtn pxbtn-daily" onClick={() => setPanel("daily")}>
+                  Daily Challenge
+                </button>
                 <div className="menu-grid">
                   <button type="button" className="pxbtn" onClick={() => setPanel("stages")}>
                     Stage Select
@@ -335,6 +345,29 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   <li>Red wings drop gems. Sealed bees split.</li>
                   <li>Every 5th stage is a boss.</li>
                 </ul>
+              </>
+            )}
+            {panel === "daily" && (
+              <>
+                <p className="panel-kicker">Daily Challenge · {dateLabel(hud.dailyDate)}</p>
+                <p className="daily-rules">{hud.dailyRules}</p>
+                <p className="daily-rules">Everyone gets the same challenge today. A new one starts at midnight.</p>
+                <p className="daily-best">
+                  Today&apos;s best: <strong>{hud.dailyBest >= 0 ? hud.dailyBest.toLocaleString("en-US") : "not played yet"}</strong>
+                </p>
+                <button
+                  type="button"
+                  className="pxbtn pxbtn-start"
+                  onClick={() => {
+                    setPanel("menu")
+                    gameRef.current?.startDaily()
+                  }}
+                >
+                  Play Today&apos;s Challenge
+                </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
               </>
             )}
             {panel === "ships" && (
@@ -530,7 +563,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   gameRef.current?.start()
                 }}
               >
-                {hud.mode === "gameover" ? "Continue" : "Again"}
+                {hud.daily ? "Retry" : hud.mode === "gameover" ? "Continue" : "Again"}
               </button>
             )}
           </div>

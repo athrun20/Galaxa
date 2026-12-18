@@ -49,6 +49,10 @@ export type Hud = {
   tipKind: "tip" | "unlock"
   ship: string
   unlocked: string[]
+  daily: boolean
+  dailyDate: string
+  dailyRules: string
+  dailyBest: number
   scores: { name: string; score: number }[]
 }
 
