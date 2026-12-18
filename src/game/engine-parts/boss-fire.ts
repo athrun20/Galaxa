@@ -462,7 +462,7 @@ export const bossFireMethods = {
       this.swoopX = clamp(homeX + clamp(aim - homeX, -58, 58), 50, W - 50)
       this.swoopY = 122
       this.swoopHit = false
-      this.sfx.flame()
+      this.sfx.phoenixDive()
       this.bump(0.28)
     }
     if (k < marks.strike) {

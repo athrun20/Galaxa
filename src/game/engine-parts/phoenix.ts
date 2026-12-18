@@ -24,6 +24,10 @@ const FORMED = 2.3
 // feathers, and the screen fades out into the victory scene.
 export const PHOENIX_FALL = 3.6
 export const PHOENIX_BURST = 0.9
+// The feather rain: when in its act it falls, and half the safe gap's width.
+const RAIN_START = 0.22
+const RAIN_END = 0.84
+const RAIN_GAP = 15
 // Where the egg forms.
 const NEST = { x: W / 2, y: 82 }
 // The floor row the player flies along.
@@ -230,6 +234,8 @@ export const phoenixMethods = {
     e.x = NEST.x
     e.y = NEST.y
     this.bossTier = 1
+    // Reborn, it opens with its new attack, the feather rain.
+    this.bossTick = -1
     this.bossAct = "center"
     this.bossActT = 0.6
     this.bossActDur = 0.6
@@ -342,6 +348,7 @@ export const phoenixMethods = {
     if (!on) return
     ctx.fillStyle = "rgba(14, 2, 0, 0.38)"
     ctx.fillRect(0, 16, W, H - 32)
+    this.drawPhoenixSun(ctx)
   },
 
   /* Fire breath: a glow builds at its beak while the floor it will sweep
@@ -376,9 +383,8 @@ export const phoenixMethods = {
     }
     if (!this.phoenixBreathOn) {
       this.phoenixBreathOn = true
-      this.sfx.flame()
+      this.sfx.phoenixBreath((end - k) * this.bossActDur)
     }
-    if (Math.floor(k * 30) !== Math.floor((k - 0.01) * 30) && Math.floor(k * 30) % 3 === 0) this.sfx.flame()
     const u = (k - 0.3) / (end - 0.3)
     const d = easeInOut(this.phoenixReborn ? (u < 0.5 ? u * 2 : 2 - u * 2) : u)
     this.phoenixBreathX = lerp(this.phoenixBreathFrom, this.phoenixBreathTo, d)
@@ -408,6 +414,7 @@ export const phoenixMethods = {
     if (!e || this.phoenixRebirth >= 0) return
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
     const t = this.time
+    this.drawPhoenixRain(ctx, k)
     // The swoop's burning trail fades behind it.
     for (const p of this.phoenixTrail) {
       const age = t - p.at
@@ -722,6 +729,155 @@ export const phoenixMethods = {
     if (dark > 0) {
       ctx.fillStyle = `rgba(0, 0, 0, ${dark})`
       ctx.fillRect(0, 16, W, H - 32)
+    }
+  },
+
+  /* Every frame of the final fight: a wing-beat whoosh on each downstroke,
+     and the burning feathers of its rain falling (they keep falling after
+     the attack ends). */
+  tickPhoenixLife(this: Game, e: Enemy, dt: number): void {
+    const up = this.phoenixFlap().up
+    if (this.phoenixFlapUp && !up && this.bossAct !== "swoop" && this.bossAct !== "firebreath") this.sfx.phoenixFlap()
+    this.phoenixFlapUp = up
+    const keep: typeof this.phoenixRain = []
+    for (const f of this.phoenixRain) {
+      f.y += f.vy * dt
+      f.x += Math.sin(this.time * 3 + f.seed) * 6 * dt
+      if (f.y > H - 14) continue
+      if (this.player.alive && Math.abs(f.x - this.player.x) < 4 && Math.abs(f.y - this.player.y) < 5) {
+        this.nickFrost()
+        continue
+      }
+      keep.push(f)
+    }
+    this.phoenixRain = keep
+    void e
+  },
+
+  /* Its reborn-only attack, a rain of burning feathers: it rears up and the
+     top of the screen catches fire, then feathers fall everywhere except one
+     safe gap (marked by a gold lane on the floor) that slowly drifts across
+     the screen, so the player has to follow it. */
+  runPhoenixRain(this: Game, e: Enemy, k: number): void {
+    if (!e.shotB) {
+      e.shotB = true
+      this.phoenixGapFrom = this.player.x < W / 2 ? 34 : W - 34
+      this.phoenixGapTo = W - this.phoenixGapFrom
+      this.phoenixGap = this.phoenixGapFrom
+      this.phoenixRainAt = 0
+      this.sfx.phoenixCry()
+      this.bump(0.3)
+    }
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.2)
+    const u = clamp((k - RAIN_START) / (RAIN_END - RAIN_START), 0, 1)
+    this.phoenixGap = lerp(this.phoenixGapFrom, this.phoenixGapTo, easeInOut(u))
+    if (k < RAIN_START || k > RAIN_END) {
+      if (k > 0.92) e.open = true
+      return
+    }
+    if (this.time - this.phoenixRainAt < 0.045) return
+    this.phoenixRainAt = this.time
+    let x = 6 + Math.random() * (W - 12)
+    for (let tries = 0; tries < 6 && Math.abs(x - this.phoenixGap) < RAIN_GAP; tries++) x = 6 + Math.random() * (W - 12)
+    if (Math.abs(x - this.phoenixGap) < RAIN_GAP) return
+    this.phoenixRain.push({ x, y: 18, vy: 78 + Math.random() * 26, seed: Math.random() * 6 })
+    if (Math.random() < 0.25) this.sfx.phoenixFeather()
+  },
+
+  drawPhoenixRain(this: Game, ctx: CanvasRenderingContext2D, k: number): void {
+    const raining = this.bossAct === "rain" && this.bossFall <= 0
+    if (raining && k < RAIN_END + 0.04) {
+      // The sky catches fire along the top while it rears up.
+      const heat = clamp(k / RAIN_START, 0, 1)
+      const g = ctx.createLinearGradient(0, 16, 0, 40)
+      g.addColorStop(0, `rgba(255, 150, 40, ${0.45 * heat})`)
+      g.addColorStop(1, "rgba(255, 90, 20, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 16, W, 24)
+      // The safe lane, glowing gold on the floor, with a light shaft above it.
+      const gx = this.phoenixGap
+      const a = 0.25 + 0.15 * Math.sin(this.time * 8)
+      const shaft = ctx.createLinearGradient(0, H - 70, 0, H - 18)
+      shaft.addColorStop(0, "rgba(255, 236, 150, 0)")
+      shaft.addColorStop(1, `rgba(255, 236, 150, ${a * heat})`)
+      ctx.fillStyle = shaft
+      ctx.fillRect(Math.round(gx - RAIN_GAP + 4), H - 70, (RAIN_GAP - 4) * 2, 52)
+      ctx.fillStyle = `rgba(255, 240, 170, ${0.8 * heat})`
+      ctx.fillRect(Math.round(gx - RAIN_GAP + 4), H - 19, 2, 2)
+      ctx.fillRect(Math.round(gx + RAIN_GAP - 6), H - 19, 2, 2)
+    }
+    for (const f of this.phoenixRain) {
+      this.phoenixGlow(ctx, f.x, f.y, 4, 0.55, this.phoenixReborn)
+      ctx.save()
+      ctx.translate(Math.round(f.x), Math.round(f.y))
+      ctx.rotate(Math.sin(this.time * 5 + f.seed) * 0.5)
+      ctx.fillStyle = "#2a0a02"
+      ctx.fillRect(-2, -4, 4, 8)
+      ctx.fillStyle = "#ff8a20"
+      ctx.fillRect(-1, -3, 2, 6)
+      ctx.fillStyle = "#fff0b0"
+      ctx.fillRect(-1, 1, 2, 2)
+      ctx.restore()
+    }
+  },
+
+  /* The giant sun reacts to the fight: it flares as the phoenix charges an
+     attack, pulses with the egg's heartbeat during the rebirth, flashes when
+     the phoenix explodes, and then slowly goes dark. */
+  drawPhoenixSun(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.isFinalStage() || this.wave !== "boss" || this.reduced) return
+    let heat = 0
+    let dim = 0
+    const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
+    if (this.bossFall > 0 && this.bossPattern === 5) {
+      const fall = PHOENIX_FALL - this.bossFall
+      heat = fall < PHOENIX_BURST ? fall / PHOENIX_BURST : Math.max(0, 1 - (fall - PHOENIX_BURST) / 0.4)
+      dim = clamp((fall - PHOENIX_BURST) / 1.6, 0, 1)
+    } else if (this.phoenixRebirth >= 0) {
+      heat = 0.35 + 0.35 * Math.max(0, Math.sin(this.phoenixRebirth * 11.4))
+    } else if (this.phoenixArrive >= 0) {
+      heat = Math.max(0, 1 - this.phoenixArrive / 0.6)
+    } else if (this.bossEntered) {
+      const charging =
+        (this.bossAct === "firebreath" && k < 0.3) ||
+        (this.bossAct === "solar" && k < 0.3) ||
+        (this.bossAct === "rain" && k < RAIN_START) ||
+        (this.bossAct === "swoop" && !this.enemies.some((q) => q.alive && q.kind === "mega" && q.shotA))
+      heat = charging ? 0.6 + 0.4 * Math.sin(this.time * 14) * 0.5 : this.bossAct === "rain" ? 0.35 : 0
+    }
+    const dt = clamp(this.time - this.phoenixSunAt, 0, 0.1)
+    this.phoenixSunAt = this.time
+    this.phoenixSunHeat += (heat - this.phoenixSunHeat) * Math.min(1, dt * 6)
+    const h = this.phoenixSunHeat
+    if (h > 0.02) {
+      ctx.save()
+      ctx.globalCompositeOperation = "lighter"
+      const g = ctx.createRadialGradient(-30, 104, 20, -30, 104, 120)
+      g.addColorStop(0, `rgba(255, 200, 90, ${0.5 * h})`)
+      g.addColorStop(0.55, `rgba(255, 120, 30, ${0.3 * h})`)
+      g.addColorStop(1, "rgba(255, 60, 0, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 16, 100, H - 32)
+      // Prominences arcing off the edge of the sun.
+      ctx.strokeStyle = `rgba(255, 210, 110, ${0.7 * h})`
+      ctx.lineWidth = 1.5
+      for (let i = 0; i < 3; i++) {
+        const y0 = 46 + i * 44 + Math.sin(this.time + i) * 6
+        const reach = (10 + 14 * h) * (0.7 + 0.3 * Math.sin(this.time * 2.3 + i * 2))
+        ctx.beginPath()
+        ctx.moveTo(58, y0)
+        ctx.quadraticCurveTo(58 + reach, y0 + 9, 58, y0 + 18)
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
+    if (dim > 0) {
+      const g = ctx.createLinearGradient(0, 0, 110, 0)
+      g.addColorStop(0, `rgba(0, 0, 0, ${0.6 * dim})`)
+      g.addColorStop(1, "rgba(0, 0, 0, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 16, 110, H - 32)
     }
   },
 }

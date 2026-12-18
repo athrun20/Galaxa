@@ -812,6 +812,171 @@ export class Sfx {
     this.hiss(t, 0.55, 0.09, 0.55)
   }
 
+  // A short whoosh as the phoenix beats its wings down.
+  phoenixFlap() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const air = this.rumbleNoise()
+      if (!air) return
+      const n = ctx.createBufferSource()
+      n.buffer = air
+      n.loop = true
+      n.playbackRate.value = 0.8
+      const bp = ctx.createBiquadFilter()
+      bp.type = "bandpass"
+      bp.Q.value = 1.4
+      bp.frequency.setValueAtTime(260, t)
+      bp.frequency.exponentialRampToValueAtTime(700, t + 0.12)
+      bp.frequency.exponentialRampToValueAtTime(220, t + 0.3)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.34, t + 0.08)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32)
+      n.connect(bp)
+      bp.connect(g)
+      g.connect(this.sfx)
+      n.start(t)
+      n.stop(t + 0.34)
+      n.onended = () => {
+        n.disconnect()
+        bp.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The fire breath: a roaring hiss with crackles, lasting as long as the stream.
+  phoenixBreath(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const dur = Math.max(0.3, Math.min(4, seconds))
+    try {
+      const roar = this.rumbleNoise()
+      if (roar) {
+        const n = ctx.createBufferSource()
+        n.buffer = roar
+        n.loop = true
+        n.playbackRate.value = 0.7
+        const lp = ctx.createBiquadFilter()
+        lp.type = "lowpass"
+        lp.frequency.setValueAtTime(500, t)
+        lp.frequency.linearRampToValueAtTime(1500, t + 0.2)
+        lp.frequency.linearRampToValueAtTime(1100, t + dur)
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0.0001, t)
+        g.gain.linearRampToValueAtTime(0.26, t + 0.12)
+        g.gain.setValueAtTime(0.22, t + dur - 0.15)
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.2)
+        n.connect(lp)
+        lp.connect(g)
+        g.connect(this.sfx)
+        n.start(t)
+        n.stop(t + dur + 0.25)
+        n.onended = () => {
+          n.disconnect()
+          lp.disconnect()
+          g.disconnect()
+        }
+      }
+      const growl = ctx.createOscillator()
+      growl.type = "sawtooth"
+      growl.frequency.setValueAtTime(70, t)
+      growl.frequency.linearRampToValueAtTime(58, t + dur)
+      const gg = ctx.createGain()
+      gg.gain.setValueAtTime(0.0001, t)
+      gg.gain.linearRampToValueAtTime(0.05, t + 0.1)
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15)
+      growl.connect(gg)
+      gg.connect(this.sfx)
+      growl.start(t)
+      growl.stop(t + dur + 0.2)
+      growl.onended = () => {
+        growl.disconnect()
+        gg.disconnect()
+      }
+      for (let i = 0; i < Math.round(dur * 9); i++) this.hiss(t + Math.random() * dur, 0.05, 0.08, 1.8)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The swoop: a falling screech with a rushing whoosh.
+  phoenixDive() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    this.blip(1500, t, 0.45, "sawtooth", 0.09, this.sfx, 420)
+    this.blip(1120, t + 0.02, 0.4, "square", 0.03, this.sfx, 300)
+    this.hiss(t, 0.5, 0.12, 0.7)
+  }
+
+  // A falling burning feather: a soft, quick tick of flame.
+  phoenixFeather() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    this.hiss(t, 0.09, 0.09, 1.3 + Math.random() * 0.6)
+  }
+
+  // Its death: a boom, a long shriek that fades and falls, and fire crackling out.
+  phoenixDeath() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      const shriek = ctx.createOscillator()
+      shriek.type = "sawtooth"
+      shriek.frequency.setValueAtTime(1250, t)
+      shriek.frequency.exponentialRampToValueAtTime(140, t + 2.2)
+      const wob = ctx.createOscillator()
+      wob.frequency.value = 9
+      const wg = ctx.createGain()
+      wg.gain.value = 40
+      wob.connect(wg)
+      wg.connect(shriek.frequency)
+      const sg = ctx.createGain()
+      sg.gain.setValueAtTime(0.09, t)
+      sg.gain.exponentialRampToValueAtTime(0.0001, t + 2.3)
+      shriek.connect(sg)
+      sg.connect(this.sfx)
+      shriek.start(t)
+      wob.start(t)
+      shriek.stop(t + 2.35)
+      wob.stop(t + 2.35)
+      shriek.onended = () => {
+        shriek.disconnect()
+        wob.disconnect()
+        wg.disconnect()
+        sg.disconnect()
+      }
+      const boom = ctx.createOscillator()
+      boom.type = "sine"
+      boom.frequency.setValueAtTime(90, t)
+      boom.frequency.exponentialRampToValueAtTime(30, t + 1)
+      const bg = ctx.createGain()
+      bg.gain.setValueAtTime(0.4, t)
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.1)
+      boom.connect(bg)
+      bg.connect(this.sfx)
+      boom.start(t)
+      boom.stop(t + 1.15)
+      boom.onended = () => {
+        boom.disconnect()
+        bg.disconnect()
+      }
+      for (let i = 0; i < 22; i++) {
+        const at = t + 0.2 + Math.pow(Math.random(), 1.5) * 2.4
+        this.hiss(at, 0.04 + Math.random() * 0.05, 0.1 * (1 - (at - t) / 2.8), 1.2 + Math.random())
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+    this.explode(true)
+  }
+
   say(name: string) {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
     if (!this.voices.has(name)) {

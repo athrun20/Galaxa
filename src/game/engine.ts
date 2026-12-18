@@ -327,6 +327,17 @@ export class Game {
   phoenixBreathTo = 150
   phoenixBreathX = 10
   phoenixBreathOn = false
+  // The feather rain (reborn only): falling feathers and the safe gap.
+  phoenixRain: { x: number; y: number; vy: number; seed: number }[] = []
+  phoenixRainAt = 0
+  phoenixGap = W / 2
+  phoenixGapFrom = 34
+  phoenixGapTo = W - 34
+  // Whether its wings were up last frame (for the wing-beat sound).
+  phoenixFlapUp = false
+  // How brightly the sun behind it is flaring, eased frame to frame.
+  phoenixSunHeat = 0
+  phoenixSunAt = 0
   phoenixFeathers = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }>()
   shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   leviClock = 0
@@ -1574,6 +1585,8 @@ export class Game {
     this.phoenixReborn = false
     this.phoenixTrail = []
     this.phoenixBreathOn = false
+    this.phoenixRain = []
+    this.phoenixSunHeat = 0
     this.titanLiftL = 0
     this.titanLiftR = 0
     this.titanSlamX = -1
@@ -3075,11 +3088,11 @@ export class Game {
       if (left > PHOENIX_FALL - PHOENIX_BURST) this.bump(0.05)
       if (cue(1, PHOENIX_FALL - PHOENIX_BURST)) {
         this.ruinStep = 1
+        this.phoenixRain = []
         this.bossFlash = 0.4
         this.burst(this.bossX, this.bossY, "#fff6d2", 16)
         this.burst(this.bossX, this.bossY, "#ffb000", 12)
-        this.sfx.explode(true)
-        this.sfx.titanCollapse()
+        this.sfx.phoenixDeath()
         this.bump(1)
       }
       return
