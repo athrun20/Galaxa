@@ -314,6 +314,10 @@ export class Game {
   shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   leviClock = 0
   leviJawAnim = 0
+  // The leviathan enrages at half health: a roar, a glowing eye, faster attacks.
+  leviRage = false
+  leviRoar = 0
+  leviTink = 0
   leviSway = 0
   leviRows = Array.from({ length: 68 }, () => 0)
   leviPixels: ImageData | null = null
@@ -1161,8 +1165,12 @@ export class Game {
       // Leviathan jaw: wide open to attack; otherwise it breathes slowly and
       // every few seconds gapes and snaps shut.
       const chomp = this.leviClock % 4.2
+      if (this.leviRoar > 0) this.leviRoar = Math.max(0, this.leviRoar - dt)
+      if (this.leviTink > 0) this.leviTink = Math.max(0, this.leviTink - dt)
       const jawTarget =
-        this.bossPattern === 4 && (this.bossPose === "attack" || this.bossWind > 0 || this.bossAct === "glaze" || this.bossAct === "ice")
+        this.leviRoar > 0
+          ? 7
+          : this.bossPattern === 4 && (this.bossPose === "attack" || this.bossWind > 0 || this.bossAct === "glaze" || this.bossAct === "ice")
           ? 6.5
           : chomp < 0.55
             ? 5
@@ -1500,6 +1508,8 @@ export class Game {
     this.voidScale = 1
     this.voidClock = 0
     this.bossTier = 1
+    this.leviRage = false
+    this.leviRoar = 0
     this.bossDefeatProcessed = false
     this.bossWarningShown = false
     this.bossState = "NO_BOSS"
@@ -2012,11 +2022,38 @@ export class Game {
     return "#4a74ff"
   }
 
+  // Which way the leviathan picture faces (true: mirrored, head on the left).
+  leviFlip(e: Enemy) {
+    return this.bossAct === "breath" ? this.frostFace : e.x < W * 0.45
+  }
+
   hitsLeviathan(e: Enemy, x: number, y: number) {
     if (Math.abs(x - e.x) <= 16 && Math.abs(y - e.y) <= 12) return true
-    const dir = e.x < W * 0.45 ? 1 : -1
+    const dir = this.leviFlip(e) ? 1 : -1
     const mouthX = e.x + dir * 14
     return Math.abs(x - mouthX) <= 12 && y >= e.y + 2 && y <= e.y + 30
+  }
+
+  /* The leviathan's coils are armor: a shot that hits the body (anywhere the
+     picture is solid, away from the head) bounces off without doing damage. */
+  hitsLeviathanArmor(e: Enemy, x: number, y: number) {
+    const px = this.leviPixels
+    if (!px) return false
+    const rel = Math.round(x - e.x)
+    const ix = (this.leviFlip(e) ? -rel : rel) + 134
+    const iy = Math.round(y - e.y) + 34
+    if (ix < 0 || iy < 0 || ix >= px.width || iy >= px.height) return false
+    return (px.data[(iy * px.width + ix) * 4 + 3] ?? 0) > 20
+  }
+
+  armorTink(x: number, y: number) {
+    // A little spray of ice chips off the armor.
+    this.burst(x, y + 2, "#d8f4ff", 3)
+    this.mote(x, y, "#ffffff")
+    if (this.leviTink <= 0) {
+      this.leviTink = 0.09
+      this.sfx.shieldHit()
+    }
   }
 
   collide() {
@@ -2033,6 +2070,11 @@ export class Game {
         const hw = e.kind === "mega" ? (e.pattern === 7 ? 26 : e.pattern === 5 ? 32 : 16) : e.kind === "boss" || e.kind === "pod" ? 8 : 6
         const hh = e.kind === "mega" ? (e.pattern === 7 ? 12 : e.pattern === 5 ? 22 : 10) : b.pierce ? 8 : 5
         const struck = levi ? this.hitsLeviathan(e, b.x, b.y) : Math.abs(b.x - e.x) <= hw && Math.abs(b.y - e.y) <= hh
+        if (levi && !struck && !b.pierce && this.bossEntered && this.hitsLeviathanArmor(e, b.x, b.y)) {
+          b.alive = false
+          this.armorTink(b.x, b.y)
+          break
+        }
         if (struck) {
           if (this.twinScripted && e.capture) {
             b.alive = !b.pierce
@@ -2241,6 +2283,7 @@ export class Game {
       } else if (e.pattern === 4) this.sfx.iceHit()
       else this.sfx.bossTap()
       const tier = this.notePhase(e)
+      if (e.pattern === 4 && !this.leviRage && e.hp > 0 && e.hp <= e.hpMax / 2) this.enrageLeviathan(e)
       this.hitstop = 0.045
       this.bump(exposed ? 0.34 : 0.12)
       if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7) {
@@ -2270,6 +2313,18 @@ export class Game {
       return
     }
     this.killEnemy(e, true)
+  }
+
+  enrageLeviathan(e: Enemy) {
+    this.leviRage = true
+    this.leviRoar = 1.1
+    this.bossFlash = Math.max(this.bossFlash, 0.5)
+    this.hitstop = Math.max(this.hitstop, 0.22)
+    this.bump(0.7)
+    this.burst(e.x, e.y, "#9ee7ff", 14)
+    this.sfx.screech()
+    this.sfx.icePhase()
+    this.popup(W / 2, 74, "ENRAGED", "#9ee7ff")
   }
 
   misstep() {

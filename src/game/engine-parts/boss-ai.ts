@@ -30,7 +30,8 @@ export const bossAiMethods = {
     if (this.stage === 5) this.bossName = "VOIDWING"
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
-    const hp = this.bossLife()
+    // The leviathan has armor on its coils and a rage phase, and twice the health.
+    const hp = pattern === 4 ? 56 : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
@@ -390,6 +391,7 @@ export const bossAiMethods = {
       this.pickBossAct(e)
       const tier = this.bossPhase(e)
       let pace = this.bossPace(e.pattern) * (tier === 3 ? 0.78 : tier === 2 ? 0.9 : 1)
+      if (e.pattern === 4 && this.leviRage) pace *= 0.88
       if (e.pattern === 5 && tier >= 2) {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88

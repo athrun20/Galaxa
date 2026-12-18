@@ -99,7 +99,9 @@ export const bossIceMethods = {
       return
     }
     if (k < 0.78) {
-      const d = (k - 0.26) / 0.52
+      // Enraged, it sweeps across and back again in the same time.
+      const d0 = (k - 0.26) / 0.52
+      const d = this.leviRage ? (d0 < 0.5 ? d0 * 2 : 2 - d0 * 2) : d0
       const eased = d * d * (3 - 2 * d)
       e.x = lerp(this.frostFrom, this.frostTo, eased)
       e.y = y
@@ -129,7 +131,7 @@ export const bossIceMethods = {
     }
     this.frostHit = false
     this.bossPose = "idle"
-    e.x = this.frostTo
+    e.x = this.leviRage ? this.frostFrom : this.frostTo
     e.y = y
   },
 
