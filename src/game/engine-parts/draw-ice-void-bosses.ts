@@ -441,42 +441,111 @@ export const drawIceVoidBossesMethods = {
     if (this.glazeX < 0) return
   },
 
+  /* The leviathan's frost breath: a charging orb with an aim line, then a
+     solid stream (white core, cyan body, blue glow) that shoots out from the
+     mouth, flows downward with swirling flakes, and splashes into ice where
+     it lands. Uses breathCone, so it covers exactly the area that hurts. */
   drawFrostBreath(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.bossPattern !== 4 || this.wave !== "boss" || this.bossAct !== "breath" || this.bossActDur <= 0) return
     const k = clamp(1 - this.bossActT / this.bossActDur, 0, 1)
     const mouth = this.frostMouth()
     const mx = Math.round(mouth.x)
     const my = Math.round(mouth.y)
-    const tick = Math.floor(this.time * 12)
+    const t = this.time
+    const tick = Math.floor(t * 12)
+    const floor = H - 18
     if (k < 0.26) {
-      const grow = 1 + Math.round(clamp(k / 0.26, 0, 1) * 3)
-      ctx.fillStyle = tick % 2 === 0 ? "#f4fcff" : "#d8f4ff"
-      ctx.fillRect(mx, my, 1, 1)
+      // Charging: an orb swells in the mouth and sparkles are drawn into it.
+      const c = clamp(k / 0.26, 0, 1)
+      const r = 1 + Math.round(c * 3)
+      ctx.globalAlpha = 0.45
+      ctx.fillStyle = "#3ad4ff"
+      ctx.fillRect(mx - r - 1, my - r + 1, r * 2 + 3, r * 2 + 1)
+      ctx.globalAlpha = 1
       ctx.fillStyle = "#7ee8ff"
-      ctx.fillRect(mx - grow, my + 1, grow * 2 + 1, 1)
-      ctx.fillStyle = "#2f5fd0"
-      ctx.fillRect(mx - 1, my + 2, 1, 1)
-      ctx.fillRect(mx + 1, my + 2, 1, 1)
-      if (tick % 2 === 0) {
-        ctx.fillStyle = "#f4fcff"
-        ctx.fillRect(mx - 3, my - 1, 1, 1)
-        ctx.fillRect(mx + 3, my, 1, 1)
+      ctx.fillRect(mx - r, my - r + 1, r * 2 + 1, r * 2 - 1)
+      ctx.fillStyle = tick % 2 === 0 ? "#ffffff" : "#d8f4ff"
+      ctx.fillRect(mx - Math.max(0, r - 2), my - Math.max(0, r - 2) + 1, Math.max(1, r * 2 - 3), Math.max(1, r * 2 - 3))
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + t * 3
+        const d = (1 - ((c * 3 + i / 6) % 1)) * 12 + r
+        ctx.fillStyle = i % 2 ? "#f4fcff" : "#9ee7ff"
+        ctx.fillRect(Math.round(mx + Math.cos(a) * d), Math.round(my + 1 + Math.sin(a) * d * 0.7), 1, 1)
+      }
+      // Where the stream will start: a faint dotted line straight down.
+      if (c > 0.35) {
+        ctx.globalAlpha = 0.45 + 0.45 * c
+        ctx.fillStyle = tick % 2 === 0 ? "#ffffff" : "#9ee7ff"
+        const step = Math.floor(t * 30) % 6
+        for (let y = my + 6 + step; y < floor; y += 6) ctx.fillRect(mx, y, 1, 3)
+        ctx.globalAlpha = 1
       }
       return
     }
     if (k >= 0.78) return
-    const reach = Math.max(28, H - 18 - my)
+    const reach = this.breathReach(my, k)
+    const full = Math.max(28, floor - my)
     for (let i = 0; i <= reach; i++) {
       const y = my + i
       const cone = this.breathCone(mx, my, y)
-      for (let o = -cone.half; o <= cone.half; o++) {
-        const band = Math.abs(o) / Math.max(1, cone.half)
-        const edge = Math.abs(o) >= cone.half - 1
-        const body = band < 0.62 && (i + Math.abs(o)) % 2 === 0
-        const flake = (i * 3 + o * 5 + tick) % 5 === 0
-        if (!edge && !body && !flake) continue
-        ctx.fillStyle = edge ? (tick % 2 === 0 ? "#9ee7ff" : "#1d4e9c") : band < 0.25 && i % 3 === 0 ? "#f4fcff" : "#7ee8ff"
-        ctx.fillRect(cone.cx + o, y, 1, 1)
+      const half = cone.half
+      const cx = cone.cx
+      // Soft outer glow.
+      ctx.globalAlpha = 0.35
+      ctx.fillStyle = "#1d4e9c"
+      ctx.fillRect(cx - half - 1, y, half * 2 + 3, 1)
+      ctx.globalAlpha = 1
+      // Cyan body, with bright pulses flowing down it.
+      const pulse = (i - Math.floor(t * 140)) % 9 === 0 || (i - Math.floor(t * 140)) % 9 === 1
+      const body = Math.max(1, Math.round(half * 0.78))
+      ctx.fillStyle = pulse ? "#9ee7ff" : "#3ad4ff"
+      ctx.fillRect(cx - body, y, body * 2 + 1, 1)
+      // White-hot core.
+      const core = Math.max(0, Math.round(half * 0.32) - (tick % 3 === 0 ? 1 : 0))
+      ctx.fillStyle = pulse ? "#ffffff" : "#d8f4ff"
+      ctx.fillRect(cx - core, y, core * 2 + 1, 1)
+      // Frost crust on the edges.
+      if ((i + tick) % 3 !== 0) {
+        ctx.fillStyle = "#f4fcff"
+        ctx.fillRect(cx - body - 1, y, 1, 1)
+        ctx.fillRect(cx + body + 1, y, 1, 1)
+      }
+    }
+    // Snowflakes swirling around the stream.
+    for (let i = 0; i < 10; i++) {
+      const f = (t * 1.6 + i / 10) % 1
+      const y = my + Math.round(f * full)
+      if (y > my + reach) continue
+      const cone = this.breathCone(mx, my, y)
+      const side = Math.sin(t * 5 + i * 2.1)
+      ctx.fillStyle = i % 3 === 0 ? "#ffffff" : "#d8f4ff"
+      ctx.fillRect(Math.round(cone.cx + side * (cone.half + 2)), y, 1, 1)
+    }
+    // A flaring cap at the mouth.
+    ctx.fillStyle = tick % 2 === 0 ? "#ffffff" : "#d8f4ff"
+    ctx.fillRect(mx - 2, my - 1, 5, 2)
+    ctx.fillStyle = "#7ee8ff"
+    ctx.fillRect(mx - 3, my, 1, 1)
+    ctx.fillRect(mx + 3, my, 1, 1)
+    // Where it lands: an icy splash.
+    if (my + reach >= floor - 1) {
+      const end = this.breathCone(mx, my, floor)
+      const spread = end.half + 4
+      ctx.globalAlpha = 0.5
+      ctx.fillStyle = "#9ee7ff"
+      ctx.fillRect(end.cx - spread, floor - 2, spread * 2 + 1, 2)
+      ctx.globalAlpha = 1
+      for (let i = 0; i < 7; i++) {
+        const sx = end.cx + Math.round(((i / 6) * 2 - 1) * spread)
+        const tall = 2 + ((i * 7 + tick) % 4)
+        ctx.fillStyle = i % 2 ? "#f4fcff" : "#7ee8ff"
+        ctx.fillRect(sx, floor - tall, 1, tall)
+      }
+      for (let i = 0; i < 5; i++) {
+        const f = (t * 2.2 + i / 5) % 1
+        const dir = i % 2 ? 1 : -1
+        ctx.fillStyle = "#d8f4ff"
+        ctx.fillRect(Math.round(end.cx + dir * (end.half + f * 12)), Math.round(floor - 2 - Math.sin(f * Math.PI) * 8), 1, 1)
       }
     }
   },

@@ -68,6 +68,15 @@ export const bossIceMethods = {
     return { half, cx: mouthX + wobble, t }
   },
 
+  // How far the frost breath reaches below the mouth: it shoots out over the
+  // first moment of the attack and draws back at the end.
+  breathReach(this: Game, mouthY: number, k: number): number {
+    const full = Math.max(28, H - 18 - mouthY)
+    const grow = clamp((k - 0.26) / 0.05, 0, 1)
+    const fade = clamp((0.78 - k) / 0.04, 0, 1)
+    return Math.round(full * Math.min(grow, fade))
+  },
+
   runFrostBreath(this: Game, e: Enemy, k: number): void {
     if (k < 0.06) {
       this.frostHit = false
@@ -102,7 +111,9 @@ export const bossIceMethods = {
       }
       const mouth = this.frostMouth(e.x, e.y)
       const cone = this.breathCone(mouth.x, mouth.y, this.player.y)
-      const touching = this.player.y > mouth.y + 10 && Math.abs(this.player.x - cone.cx) <= cone.half
+      const reach = this.breathReach(mouth.y, k)
+      const touching =
+        this.player.y > mouth.y + 10 && this.player.y <= mouth.y + reach && Math.abs(this.player.x - cone.cx) <= cone.half
       if (touching) {
         if (!this.frostHit) {
           this.frostHit = true
