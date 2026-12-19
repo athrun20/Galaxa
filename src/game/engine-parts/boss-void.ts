@@ -113,6 +113,8 @@ export const bossVoidMethods = {
       e.y = 74
       e.t = 1
       this.bossMercy = 1.7
+      // Now it wakes: its eye opens and finds the player.
+      this.vdWake = 0
     }
   },
 

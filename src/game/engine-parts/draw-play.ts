@@ -125,6 +125,7 @@ export const drawPlayMethods = {
             ctx.restore()
           } else {
             this.drawVoid(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, false, this.voidWear(e))
+            if (this.vdWake >= 0) this.drawVoidWake(ctx, e)
           }
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
@@ -809,7 +810,7 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 1 && this.stage === 10) {
-      this.drawVoid(ctx, this.bossX, this.bossY, true, true, false)
+      this.drawVoidDeath(ctx)
       return
     }
     if (this.bossPattern === 7 && this.stage === 5) {

@@ -1142,6 +1142,123 @@ export class Sfx {
     }
   }
 
+  // VOID: a deep, uneasy drone as it wakes.
+  vdDrone(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.5, Math.min(4, seconds))
+    try {
+      this.voice("sine", 46, 44, t, d, 0.22, 0.4)
+      this.voice("sine", 69.5, 67, t, d, 0.1, 0.5)
+      this.voice("triangle", 92, 98, t, d, 0.05, 0.6)
+      this.noiseBand(t, d, 0.08, 300, 180, 2, "bandpass", 0.5)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOID: its gaze charging, a rising shimmer over `seconds`.
+  vdCharge(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.3, Math.min(2, seconds))
+    try {
+      this.voice("triangle", 260, 1300, t, d, 0.08, d * 0.8)
+      this.voice("sine", 390, 1950, t, d, 0.05, d * 0.8)
+      this.noiseBand(t, d, 0.06, 2000, 6000, 3, "bandpass", d * 0.8)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOID: its gaze beam firing, a hollow, ringing roar for `seconds`.
+  vdBeam(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.3, Math.min(2.5, seconds))
+    try {
+      this.voice("sawtooth", 98, 92, t, d, 0.08, 0.02)
+      this.voice("sine", 196, 184, t, d, 0.1, 0.02)
+      this.voice("triangle", 588, 552, t, d, 0.04, 0.02)
+      this.noiseBand(t, d, 0.14, 900, 700, 1.5, "bandpass", 0.02)
+      this.voice("sine", 400, 80, t, 0.3, 0.2, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOID: the gravity well, a low hum that swells and wavers for `seconds`.
+  vdHum(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const d = Math.max(0.5, Math.min(4, seconds))
+    try {
+      const o = ctx.createOscillator()
+      o.type = "sawtooth"
+      o.frequency.setValueAtTime(55, t)
+      o.frequency.linearRampToValueAtTime(41, t + d)
+      const lp = ctx.createBiquadFilter()
+      lp.type = "lowpass"
+      lp.frequency.value = 240
+      const wob = ctx.createOscillator()
+      wob.frequency.value = 3.5
+      const wg = ctx.createGain()
+      wg.gain.value = 0.05
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.16, t + d * 0.3)
+      g.gain.setValueAtTime(0.16, t + d * 0.8)
+      g.gain.linearRampToValueAtTime(0.0001, t + d)
+      wob.connect(wg)
+      wg.connect(g.gain)
+      o.connect(lp)
+      lp.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      wob.start(t)
+      o.stop(t + d + 0.05)
+      wob.stop(t + d + 0.05)
+      o.onended = () => {
+        o.disconnect()
+        lp.disconnect()
+        wob.disconnect()
+        wg.disconnect()
+        g.disconnect()
+      }
+      this.noiseBand(t, d, 0.1, 600, 120, 1, "lowpass", d * 0.3)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOID: a tentacle cracking down onto the floor.
+  vdLash() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.12, 0.3, 4000, 900, 0.8, "bandpass", 0.003)
+      this.voice("sine", 120, 40, t + 0.02, 0.3, 0.25, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOID: its death, sucked down into the black hole, ending in a deep boom.
+  vdImplode(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.8, Math.min(3, seconds))
+    try {
+      this.noiseBand(t, d, 0.3, 3000, 90, 1.2, "bandpass", d * 0.6)
+      this.voice("sawtooth", 220, 30, t, d, 0.08, d * 0.6)
+      this.voice("sine", 70, 24, t + d - 0.05, 1.4, 0.4, 0.01)
+      this.noiseBand(t + d - 0.05, 0.8, 0.3, 1200, 100, 0.7, "lowpass", 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The swoop: a falling screech with a rushing whoosh.
   phoenixDive() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
