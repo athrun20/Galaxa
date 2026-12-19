@@ -29,6 +29,8 @@ const CHARGE_FROM = 0.14
 const FIRE_FROM = 0.42
 const FIRE_TO = 0.84
 const SWEEP = 44
+// How close to the screen edge it may go while following a sweeping lance.
+export const VOIDWING_SWEEP_EDGE = 36
 
 const ease = (k: number) => {
   const c = clamp(k, 0, 1)
@@ -102,7 +104,7 @@ export const voidwingMethods = {
       const sweep = this.bossPhase(e) >= 3
       const dir = this.player.x >= e.x ? 1 : -1
       this.vwBeamFrom = from
-      this.vwBeamTo = sweep ? clamp(from + dir * SWEEP, 10, W - 10) : from
+      this.vwBeamTo = sweep ? clamp(from + dir * SWEEP, VOIDWING_SWEEP_EDGE, W - VOIDWING_SWEEP_EDGE) : from
     }
     if (k < FIRE_FROM) {
       e.x = this.vwBeamFrom
