@@ -41,6 +41,7 @@ import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-p
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
+import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
@@ -280,6 +281,16 @@ export class Game {
   wing: Wingman | null = null
   evAmbushAt = -1
   evRescueAt = -1
+  // The stage's moving formation, if any: the marching wall's offset, which
+  // way it is going, the time to its next step and which note that plays;
+  // and how far round its figure eight the snake has wound.
+  formMotion: FormMotion = "none"
+  marchX = 0
+  marchY = 0
+  marchDir = 1
+  marchT = 0
+  marchNote = 0
+  snakeS = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1512,6 +1523,7 @@ export class Game {
       this.maybeRelief()
     }
     this.tickEvents(dt)
+    this.tickFormation(dt)
     if (this.bossFall > 0) {
       this.bossFall -= dt
       if (this.isFinalStage()) this.tickFinalRuin()
@@ -4755,6 +4767,7 @@ export interface Game
     BroodMethods,
     CloneMethods,
     EventMethods,
+    FormationMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4770,4 +4783,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, formationMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

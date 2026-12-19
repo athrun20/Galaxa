@@ -19,6 +19,7 @@ export const wavesMethods = {
     this.swept = false
     const pace = this.stage <= 3 ? 1.25 : this.stage <= 6 ? 1.35 : this.stage <= 10 ? 1.25 : Math.max(0.72, 1.08 - (this.stage - 5) * 0.03)
     const calm = this.calm()
+    this.startFormation(this.isBossStage() ? "none" : this.motionFor(this.stage))
     const plan = this.wavePlan()
     const shaped = plan.style !== "column" && plan.style !== "pincer" && plan.style !== "drop" && plan.style !== "rise" && plan.style !== "pass"
     if (!plan.pass && !shaped) plan.spots = this.seedPods(plan.spots)
@@ -90,6 +91,11 @@ export const wavesMethods = {
   wavePlan(this: Game): { spots: Spot[]; pass: boolean; style: EnterStyle } {
     const env = sectorFor(this.stage).env
     const beat = this.stage % 5
+    // Some stages get a moving formation instead (see formations.ts).
+    const motion = this.motionFor(this.stage)
+    if (motion === "march") return { style: "file", pass: false, spots: this.marchSpots() }
+    if (motion === "spin") return { style: "ring", pass: false, spots: this.spinSpots() }
+    if (motion === "snake") return { style: "spiral", pass: false, spots: this.snakeSpots() }
     if (beat === 0) return { style: this.guardStyle(env), pass: false, spots: this.guardSpots(env) }
     if (beat === 2 || beat === 3) return { style: this.shapeStyle(env, beat), pass: false, spots: this.shapeSpots(env, beat) }
     const pass = beat === 4 && env !== "sun" && env !== "magma"
@@ -446,6 +452,8 @@ export const wavesMethods = {
   },
 
   slot(this: Game, e: Enemy): { x: number; y: number } {
+    const moving = this.movingSlot(e)
+    if (moving) return moving
     if (e.markX >= 0) {
       const sway = Math.sin(this.time * 0.85) * 1.4
       return { x: clamp(e.markX + sway, 12, W - 12), y: e.markY }
