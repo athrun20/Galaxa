@@ -1,3 +1,4 @@
+import { VOIDWING_LIFE } from "./voidwing"
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
 import { TITAN_TOP } from "./titan"
@@ -33,7 +34,7 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
+    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 7 && this.stage === 5 ? VOIDWING_LIFE : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
@@ -68,6 +69,8 @@ export const bossAiMethods = {
     this.bossPose = "idle"
     this.bossTick = 0
     this.coreGap = 0
+    this.vwTier = 0
+    this.vwStep = 0
     this.eruptT = 0
     this.eruptPlayed = false
     this.eruptHit = false
@@ -209,6 +212,7 @@ export const bossAiMethods = {
       if (this.isFinalStage()) this.sfx.finalArrive()
     }
     if (e.pattern === 5 && this.isFinalStage()) this.tickPhoenixLife(e, dt)
+    if (this.isVoidwing(e)) this.tickVoidwing(e, dt)
     this.stepBossAct(e, dt)
     const wing = this.stage === 5 && e.pattern === 7
     if (e.pattern === 1 && this.stage === 10 && this.bossEntered && !this.voidBirth) {
@@ -292,9 +296,21 @@ export const bossAiMethods = {
     let pick: BossMove
     if (e.pattern === 7 && this.stage === 5) {
       const tier = this.bossPhase(e)
+      // Each phase brings more weapons, and opens with its new one so the
+      // player sees it: the fighter bay (then missiles) from 60% health, the
+      // sweeping lance and less rest from 30%.
       const script: BossMove[] =
-        tier >= 3 ? ["cannons", "beam", "meteor"] : tier >= 2 ? ["hover", "cannons", "beam"] : ["hover", "cannons"]
-      pick = script[this.bossTick % script.length] ?? "cannons"
+        tier >= 3
+          ? ["beam", "cannons", "meteor", "bay", "cannons", "beam", "meteor"]
+          : tier >= 2
+            ? ["bay", "cannons", "meteor", "beam", "hover", "cannons"]
+            : ["hover", "cannons", "beam", "hover", "cannons"]
+      if (tier !== this.vwTier) {
+        this.vwTier = tier
+        this.vwStep = 0
+      }
+      pick = script[this.vwStep % script.length] ?? "cannons"
+      this.vwStep += 1
     } else if (e.pattern === 7 && this.stage === 30) {
       // The molten titan's own attacks: fist slams, eye beams and core bursts.
       const script: BossMove[] = this.titanRage
@@ -403,6 +419,7 @@ export const bossAiMethods = {
     this.swoopHit = false
     this.swoopBurst = false
     this.cannonWave = 0
+    this.vwAims = []
     const goRight = lane > e.x
     e.diveSide = goRight ? 1 : -1
     if (e.pattern === 7 && Math.abs(lane - e.x) < 2) {
@@ -434,7 +451,7 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2 }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0 }
       this.bossActDur = table[this.bossAct] * pace
       this.bossActT = this.bossActDur
     }
@@ -450,9 +467,10 @@ export const bossAiMethods = {
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "cross") this.runVoidFan(e, k)
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "feint") this.runVoidBurst(e, k)
     else if (e.pattern === 1 && this.stage === 10 && this.bossAct === "sweep") this.runVoidWalk(e, k)
-    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "cannons") this.runVoidwingCannons(e, k)
-    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "beam") this.runVoidwingLance(e, k)
-    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "meteor") this.runVoidwingMissiles(e, k)
+    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "cannons") this.runWingCannons(e, k)
+    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "beam") this.runWingLance(e, k)
+    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "meteor") this.runWingMissiles(e, k)
+    else if (e.pattern === 7 && this.stage === 5 && this.bossAct === "bay") this.runWingBay(e, k)
     else if (this.bossAct === "slam") this.runTitanSlam(e, k)
     else if (this.bossAct === "eyes") this.runTitanEyes(e, k)
     else if (this.bossAct === "burst") this.runTitanBurst(e, k)

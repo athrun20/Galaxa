@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import { type Bullet, H, W, clamp } from "./shared"
 import { paintBroodQueen } from "@/game/brood"
+import { BAY_X, BAY_Y, VOIDWING_WOUNDS } from "./voidwing"
 
 /* The leviathan picture split along its mouth: the lower jaw (jawline, lower
    teeth and tongue), the rest of the picture, and a dark copy of the jaw's
@@ -776,17 +777,36 @@ export const drawIceVoidBossesMethods = {
     const x = Math.round(this.wingBeam)
     const tall = H - 22 - top
     if (!this.wingBeamHot) {
-      const dash = Math.floor(this.time * 10) % 2 === 0
+      // While it charges: a dotted line where it will fire, flickering faster.
+      const dash = Math.floor(this.time * 14) % 2 === 0
       ctx.fillStyle = dash ? "#ffb024" : "#6a2808"
       for (let y = top; y < top + tall; y += 4) ctx.fillRect(x, y, 1, 2)
       return
     }
+    // The lance: a thick beam with a soft glow, a dark edge, a hot core, and
+    // a splash of sparks where it strikes the floor.
+    const wob = Math.floor(this.time * 20) % 2
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    ctx.fillStyle = "rgba(255, 90, 20, 0.25)"
+    ctx.fillRect(x - 6, top, 13, tall)
+    ctx.restore()
     ctx.fillStyle = "#6a1808"
-    ctx.fillRect(x - 2, top, 5, tall)
+    ctx.fillRect(x - 3 - wob, top, 7 + wob * 2, tall)
     ctx.fillStyle = "#ff5a12"
+    ctx.fillRect(x - 2, top, 5, tall)
+    ctx.fillStyle = "#ffb024"
     ctx.fillRect(x - 1, top, 3, tall)
-    ctx.fillStyle = Math.floor(this.time * 16) % 2 === 0 ? "#fff6d2" : "#ffb024"
+    ctx.fillStyle = Math.floor(this.time * 16) % 2 === 0 ? "#fff6d2" : "#ffe27a"
     ctx.fillRect(x, top, 1, tall)
+    const floor = top + tall
+    this.phoenixGlow(ctx, x, floor, 10, 0.7, true)
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI + (i / 5) * Math.PI + Math.sin(this.time * 30 + i) * 0.2
+      const d = 3 + ((this.time * 40 + i * 7) % 6)
+      ctx.fillStyle = i % 2 ? "#fff6d2" : "#ffb024"
+      ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(floor + Math.sin(a) * d * 0.5), 1, 1)
+    }
   },
 
   drawIceShard(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, vx: number): void {
@@ -1007,10 +1027,12 @@ export const drawIceVoidBossesMethods = {
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    o: { open: boolean; hurt: boolean; attack: boolean; gap: number; shatter?: number },
+    o: { open: boolean; hurt: boolean; attack: boolean; gap: number; shatter?: number; wear?: number; bay?: number },
   ): void {
     const t = this.time
     const shatter = o.shatter ?? 0
+    const wear = o.wear ?? 0
+    const bay = o.bay ?? 0
     const flex = Math.round(Math.sin(t * 1.3) * (shatter > 0 ? 0 : 1))
     const turretL = Math.round(Math.sin(t * 2.2))
     const pulse = 0.5 + 0.5 * Math.sin(t * (o.attack ? 9 : 3.4))
@@ -1104,6 +1126,39 @@ export const drawIceVoidBossesMethods = {
     px(-32 - split + aim, -2 + flex, 3, 5, hot ? "#fff6d2" : "#8a2030")
     px(26 + split, -5 + flex, 8, 4, plate)
     px(29 + split - aim, -2 + flex, 3, 5, hot ? "#fff6d2" : "#8a2030")
+
+    // The fighter bays, either side of the core: doors slide apart to show a
+    // glowing hangar, with a red warning light blinking.
+    for (const side of [-1, 1]) {
+      const bx = side * BAY_X - 4
+      const open = Math.round(bay * 3)
+      px(bx, BAY_Y, 8, 4, "#07090c")
+      if (open > 0) {
+        px(bx + 1, BAY_Y + 1, 6, 2, Math.floor(t * 12) % 2 ? "#ff5a12" : "#ffb024")
+        px(bx + 3, BAY_Y + 1, 2, 1, "#fff6d2")
+      }
+      px(bx - open, BAY_Y, 4, 4, plate)
+      px(bx + 4 + open, BAY_Y, 4, 4, plate)
+      px(bx - open, BAY_Y, 4, 1, edge)
+      px(bx + 4 + open, BAY_Y, 4, 1, edge)
+      if (bay > 0 && Math.floor(t * 6) % 2 === 0) px(bx + 3, BAY_Y - 2, 2, 1, "#ff3030")
+    }
+
+    // Battle damage: as it weakens, cracks open in its hull, glowing inside,
+    // with flames licking out of them and sparks spitting.
+    for (const w of VOIDWING_WOUNDS) {
+      if (wear < w.at) continue
+      const flick = Math.floor(t * 14 + w.x) % 3
+      px(w.x - 3, w.y, 2, 1, "#05060a")
+      px(w.x - 1, w.y + 1, 2, 1, "#05060a")
+      px(w.x + 1, w.y, 2, 1, "#05060a")
+      px(w.x + 3, w.y - 1, 2, 1, "#05060a")
+      px(w.x - 1, w.y, 2, 1, flick === 0 ? "#fff6d2" : "#ff7a18")
+      px(w.x + 2, w.y - 1, 1, 1, "#ffb024")
+      const lick = 1 + ((Math.floor(t * 10 + w.y) % 3) === 0 ? 2 : 1)
+      px(w.x, w.y - lick, 1, lick, flick === 1 ? "#ffd24a" : "#ff5a12")
+      if (Math.floor(t * 9 + w.x * 0.3) % 5 === 0) px(w.x + 2 + flick, w.y - 2 - flick, 1, 1, "#fff6d2")
+    }
 
     if (o.hurt) {
       const s = Math.floor(t * 18) % 2

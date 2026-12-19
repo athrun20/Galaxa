@@ -105,6 +105,8 @@ export const drawPlayMethods = {
             hurt: e.hurt > 0 || this.bossFlash > 0,
             attack: this.bossPose === "attack" || this.bossWind > 0,
             gap: this.coreGap,
+            wear: this.voidwingWear(e),
+            bay: this.bossAct === "bay" ? clamp((this.time - this.vwBayAt) / 0.3, 0, 1) * clamp(this.bossActT / 0.4, 0, 1) : 0,
           })
         } else if (e.kind === "mega" && e.pattern === 1 && this.stage === 10) {
           const born = this.voidBirth
@@ -324,6 +326,7 @@ export const drawPlayMethods = {
     this.drawRingGates(ctx)
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
+    this.drawVoidwingAttacks(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
