@@ -808,8 +808,7 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 7 && this.stage === 5) {
-      const broke = clamp(1 - this.bossFall / 1.05, 0, 1)
-      this.drawDreadnought(ctx, this.bossX, this.bossY, { open: true, hurt: true, attack: false, gap: 1, shatter: 1 - broke })
+      this.drawVoidwingDeath(ctx)
       return
     }
     if (this.bossPattern === 6) {
