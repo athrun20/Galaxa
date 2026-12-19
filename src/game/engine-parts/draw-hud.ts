@@ -55,6 +55,7 @@ export const drawHudMethods = {
   },
 
   drawBanner(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.flyby) this.drawFlybyText(ctx)
     if (this.mode === "ready") {
       if (this.revive) {
         drawText(ctx, "READY", W / 2, 28, "#ffb000", "center", 2)
@@ -62,8 +63,10 @@ export const drawHudMethods = {
         const bossHere = this.enemies.some((e) => e.alive && e.kind === "mega")
         if (this.wave === "boss" && bossHere && this.bannerT > 1.05) {
           const blink = Math.floor(this.time * 8) % 2 === 0
+          // If the player saw the CORE fly over on stage 3, it's a rematch.
+          const rematch = this.coreMet && this.stage === 5
           drawText(ctx, "WARNING", W / 2, 24, blink ? "#ff4040" : "#6a2020", "center")
-          drawText(ctx, "BOSS INCOMING", W / 2, 36, "#f4f4f4", "center")
+          drawText(ctx, rematch ? "IT RETURNS" : "BOSS INCOMING", W / 2, 36, rematch ? "#ff5a78" : "#f4f4f4", "center")
         } else if (this.wave === "boss" && bossHere) {
           drawText(ctx, "BOSS INCOMING", W / 2, 24, "#f4f4f4", "center")
           if (this.bossPattern !== 6) drawText(ctx, this.bossName, W / 2, 36, "#ffb000", "center")
