@@ -295,7 +295,9 @@ export const drawIceVoidBossesMethods = {
       if (flags.hurt && live) ctx.globalAlpha = 0.92
       if (shatter > 0.72) ctx.globalAlpha = 0.35
       ctx.translate(Math.round(hx), 0)
-      const flip = this.bossAct === "breath" ? this.frostFace : hx < W * 0.45
+      // It swims in head first from the left, so it isn't mirrored then.
+      const flip = this.leviArrive >= 0 ? false : this.bossAct === "breath" ? this.frostFace : hx < W * 0.45
+      if (live) this.leviFlipped = flip
       if (flip) ctx.scale(-1, 1)
       this.drawLeviathanBody(ctx, spr, x0, y0, live, flags.hurt)
       if (live && flags.jaw) {
