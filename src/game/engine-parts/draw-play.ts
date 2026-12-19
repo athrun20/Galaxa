@@ -99,6 +99,8 @@ export const drawPlayMethods = {
             attack: this.bossPose === "attack" || this.bossWind > 0 || this.titanRoar > 0,
             crust: 160,
           })
+        } else if (e.kind === "mega" && e.pattern === 7 && this.stage === 5 && this.vwArrive >= 0) {
+          this.drawVoidwingArrive(ctx, e)
         } else if (e.kind === "mega" && e.pattern === 7 && this.stage === 5) {
           this.drawDreadnought(ctx, e.x, e.y, {
             open: e.open,
