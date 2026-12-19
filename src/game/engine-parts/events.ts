@@ -13,6 +13,8 @@ import { drawText } from "@/game/font"
 const MINE_FALL = 22
 const MINE_BURST = 42
 const SHRAPNEL = 38
+// How far above the player's row a mine layer must be to drop a mine.
+const MINE_HIGH = 80
 // The bonus UFO: speed across the top, its health, and its prize, which
 // grows with each one shot down in a row, up to a cap.
 const UFO_SPEED = 40
@@ -39,7 +41,7 @@ const WING_LIFE = 15
 export type Ufo = { x: number; y: number; dir: number; hp: number; hurt: number; t: number }
 export type Meteor = { x: number; y: number; vx: number; vy: number; r: number; hp: number; a: number; spin: number }
 export type RescuePod = { x: number; y: number; hp: number; hurt: number; t: number }
-export type Wingman = { x: number; y: number; t: number; leaving: boolean }
+export type Wingman = { x: number; y: number; t: number; leaving: boolean; side: number; join: number }
 
 const CYAN = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 
@@ -57,9 +59,10 @@ export const eventMethods = {
     return spots
   },
 
-  // A mine dropped from a diving mine layer.
+  // A mine dropped from a diving mine layer. Only while it is still well
+  // above the player, so a mine never bursts right beside the ship.
   layMine(this: Game, e: Enemy): void {
-    if (this.mode !== "playing") return
+    if (this.mode !== "playing" || e.y > this.player.y - MINE_HIGH) return
     this.armFoe(e.x, e.y + 5, e.diveSide * 4, MINE_FALL, 1, "mine")
     const mine = this.bullets.find((q) => q.alive && !q.friendly && q.style === "mine" && q.x === e.x && q.y === e.y + 5)
     if (mine) mine.arc = Math.random() * Math.PI * 2
@@ -75,7 +78,7 @@ export const eventMethods = {
     this.popMine(b, true)
   },
 
-  // A mine bursting: into shrapnel (left, right and three downward), or
+  // A mine bursting: into three pieces of shrapnel fanning downward, or
   // harmlessly when it is shot.
   popMine(this: Game, b: Bullet, shrapnel: boolean): void {
     b.alive = false
@@ -83,7 +86,7 @@ export const eventMethods = {
     this.burst(b.x, b.y, "#6ec828", 4)
     if (!shrapnel) return
     this.sfx.mineBurst()
-    for (const a of [0, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75, Math.PI]) {
+    for (const a of [Math.PI * 0.28, Math.PI * 0.5, Math.PI * 0.72]) {
       this.armFoe(b.x, b.y, Math.cos(a) * SHRAPNEL, Math.sin(a) * SHRAPNEL, 1, "pulse")
     }
   },
@@ -264,11 +267,16 @@ export const eventMethods = {
       this.popup(w.x, w.y - 10, "SEE YA!", "#3ee0ff")
       return
     }
-    const side = this.player.x < W / 2 ? 1 : -1
-    const reach = this.player.dual ? 22 : 15
-    const tx = clamp(this.player.x + side * reach, 8, W - 8)
-    w.x += (tx - w.x) * Math.min(1, dt * 8)
-    w.y += (this.player.y + 2 - w.y) * Math.min(1, dt * 6)
+    // It flies tight beside you, wing to wing, and only swaps sides when
+    // you get too close to the edge on its side.
+    const ship = this.sprites.player.width
+    const reach = (this.player.dual ? (ship > 9 ? 8 : 7) : 0) + ship + 1
+    if (this.player.x + w.side * reach > W - 6 || this.player.x + w.side * reach < 6) w.side *= -1
+    const tx = this.player.x + w.side * reach
+    const join = w.join < 1
+    w.join = Math.min(1, w.join + dt * 2.5)
+    w.x = join ? w.x + (tx - w.x) * Math.min(1, dt * 9) : tx
+    w.y = join ? w.y + (this.player.y - w.y) * Math.min(1, dt * 9) : this.player.y
     // Enemy shots can knock it out (it saves you a life, in a way).
     for (const b of this.bullets) {
       if (!b.alive || b.friendly) continue
@@ -389,7 +397,7 @@ export const eventMethods = {
       return this.spendShot(shot)
     }
     const u = this.ufo
-    if (u && Math.abs(shot.x - u.x) < 10 && Math.abs(shot.y - u.y) < 6) {
+    if (u && Math.abs(shot.x - u.x) < 13 && Math.abs(shot.y - u.y) < 7) {
       u.hp -= 1
       u.hurt = 0.1
       if (u.hp <= 0) {
@@ -416,7 +424,7 @@ export const eventMethods = {
         this.burst(p.x, p.y, "#3ee0ff", 8)
         this.popup(p.x, p.y - 12, "RESCUED!", "#3ee0ff")
         this.sfx.rescue()
-        this.wing = { x: p.x, y: p.y, t: WING_LIFE, leaving: false }
+        this.wing = { x: p.x, y: p.y, t: WING_LIFE, leaving: false, side: this.player.x < W / 2 ? 1 : -1, join: 0 }
         this.pod = null
       } else this.sfx.shieldHit()
       return this.spendShot(shot)
@@ -441,6 +449,71 @@ export const eventMethods = {
     if (shot.pierce) return false
     shot.alive = false
     return true
+  },
+
+  /* The bonus UFO: a gold flying saucer with a glass dome (its alien pilot
+     peering out), a rim of chasing lights, glowing thrusters underneath and
+     a soft halo. It smokes and tilts once it is damaged. */
+  drawUfo(this: Game, ctx: CanvasRenderingContext2D, u: Ufo): void {
+    const t = this.time
+    const hurt = u.hurt > 0
+    const hit = UFO_LIFE - u.hp
+    const x = Math.round(u.x + (hit >= 2 ? Math.sin(t * 40) : 0))
+    const y = Math.round(u.y)
+    const tilt = hit > 0 ? Math.sin(t * 6) * 0.08 * hit : 0
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(tilt)
+    // Its halo.
+    const halo = ctx.createRadialGradient(0, 2, 2, 0, 2, 20)
+    halo.addColorStop(0, `rgba(62, 224, 255, ${0.25 + 0.1 * Math.sin(t * 8)})`)
+    halo.addColorStop(1, "rgba(62, 224, 255, 0)")
+    ctx.fillStyle = halo
+    ctx.fillRect(-20, -18, 40, 40)
+    const px = (c: string, dx: number, dy: number, w = 1, h = 1) => {
+      ctx.fillStyle = hurt ? "#ffffff" : c
+      ctx.fillRect(dx, dy, w, h)
+    }
+    // The glass dome, with its pilot.
+    const dome = [3, 5, 7, 7]
+    dome.forEach((w, r) => px("#0a1a2a", -Math.floor(w / 2) - 1, -9 + r, w + 2, 1))
+    dome.forEach((w, r) => px(r < 1 ? "#c8f8ff" : "#3ec8e0", -Math.floor(w / 2), -9 + r, w, 1))
+    px("#5ae05a", -2, -7, 5, 3)
+    px("#2a8a2a", -2, -5, 5, 1)
+    const blink = Math.floor(t * 3) % 7 === 0
+    px(blink ? "#5ae05a" : "#101010", -1, -6, 1, 1)
+    px(blink ? "#5ae05a" : "#101010", 1, -6, 1, 1)
+    px("#f4ffff", -2, -9, 1, 2)
+    // The upper hull: a gold band with panel seams.
+    px("#3a2a10", -9, -5, 19, 1)
+    px("#3a2a10", -11, -4, 23, 3)
+    px("#ffe890", -8, -5, 17, 1)
+    px("#f8c820", -10, -4, 21, 2)
+    for (const s of [-6, -2, 2, 6]) px("#a07010", s, -4, 1, 2)
+    // The rim: wide, with chasing lights in three colours.
+    px("#3a2a10", -14, -2, 29, 4)
+    px("#d8a018", -13, -2, 27, 1)
+    px("#a07010", -13, -1, 27, 2)
+    const colours = ["#ff4040", "#ffe040", "#3ee0ff"]
+    for (let i = 0; i < 7; i++) {
+      const lit = (Math.floor(t * 12) + i) % 7
+      const c = lit < 3 ? colours[(Math.floor(t * 2) + i) % 3]! : "#4a3410"
+      px(c, -12 + i * 4, -1, 2, 1)
+    }
+    // The underside and its thrusters.
+    px("#3a2a10", -9, 2, 19, 2)
+    px("#6a4a10", -8, 2, 17, 1)
+    const glow = Math.floor(t * 14) % 2 === 0
+    for (const s of [-6, 0, 6]) {
+      px(glow ? "#c8f8ff" : "#3ee0ff", s - 1, 3, 3, 1)
+      if (!hurt) {
+        ctx.fillStyle = "rgba(62, 224, 255, 0.35)"
+        ctx.fillRect(s - 1, 4, 3, 2 + (glow ? 1 : 0))
+      }
+    }
+    ctx.restore()
+    // Smoke and sparks once it has taken hits.
+    if (hit > 0 && !this.reduced && Math.random() < 0.3 * hit) this.mote(x + (Math.random() - 0.5) * 16, y - 2, hit >= 2 && Math.random() < 0.4 ? "#ffb024" : "#5a5a5a")
   },
 
   drawMine(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
@@ -474,36 +547,7 @@ export const eventMethods = {
   drawEvents(this: Game, ctx: CanvasRenderingContext2D): void {
     const t = this.time
     const u = this.ufo
-    if (u) {
-      const x = Math.round(u.x)
-      const y = Math.round(u.y)
-      const hurt = u.hurt > 0
-      // Its dome.
-      ctx.fillStyle = hurt ? "#ffffff" : "#3ee0ff"
-      ctx.fillRect(x - 3, y - 5, 7, 3)
-      ctx.fillStyle = hurt ? "#ffffff" : "#c8f8ff"
-      ctx.fillRect(x - 2, y - 5, 2, 1)
-      // Its saucer body.
-      ctx.fillStyle = "#3a2a10"
-      ctx.fillRect(x - 10, y - 2, 21, 5)
-      ctx.fillStyle = hurt ? "#ffffff" : "#f8c820"
-      ctx.fillRect(x - 9, y - 2, 19, 3)
-      ctx.fillStyle = hurt ? "#ffffff" : "#ffe890"
-      ctx.fillRect(x - 8, y - 2, 17, 1)
-      ctx.fillStyle = hurt ? "#ffffff" : "#a07010"
-      ctx.fillRect(x - 6, y + 1, 13, 2)
-      // Running lights chasing around its rim.
-      for (let i = 0; i < 5; i++) {
-        const lit = (Math.floor(t * 10) + i) % 5 === 0
-        ctx.fillStyle = lit ? "#ff4040" : "#601818"
-        ctx.fillRect(x - 8 + i * 4, y, 1, 1)
-      }
-      // A beam of light flickering under it.
-      if (Math.floor(t * 6) % 2 === 0) {
-        ctx.fillStyle = "rgba(62, 224, 255, 0.18)"
-        ctx.fillRect(x - 3, y + 3, 7, 8)
-      }
-    }
+    if (u) this.drawUfo(ctx, u)
     // The ambush warning: arrows at the bottom of each side, pointing up,
     // and a banner.
     if (this.ambushT >= 0 && this.ambushT < AMBUSH_WARN + 0.5) {
