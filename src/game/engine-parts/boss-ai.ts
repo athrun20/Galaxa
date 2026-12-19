@@ -62,6 +62,10 @@ export const bossAiMethods = {
     // It rises with its eye shut, and wakes once it is up.
     this.vdWake = -1
     this.vdStare = 0
+    this.vdRage = -1
+    this.vdConsume = -1
+    this.vdConsumed = false
+    this.foeCap = 8
     this.vdLid = this.stage === 10 ? 1 : -1
     this.vdLook = null
     this.broodBirth = this.stage === 20
@@ -233,7 +237,9 @@ export const bossAiMethods = {
     if (e.pattern === 5 && this.isFinalStage()) this.tickPhoenixLife(e, dt)
     if (this.isVoidwing(e)) this.tickVoidwing(e, dt)
     if (this.isVoid(e)) this.tickVoid(e, dt)
-    this.stepBossAct(e, dt)
+    if (this.isVoid(e) && this.vdRage >= 0) this.tickVoidRage(e, dt)
+    else if (this.isVoid(e) && this.vdConsume >= 0) this.tickVoidConsume(e, dt)
+    else this.stepBossAct(e, dt)
     // Keep the Void's whole body on screen whatever move it is making.
     if (this.isVoid(e) && !this.voidBirth) e.x = clamp(e.x, VOID_EDGE, W - VOID_EDGE)
     const wing = this.stage === 5 && e.pattern === 7

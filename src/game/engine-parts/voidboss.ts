@@ -18,6 +18,18 @@ export const VOID_LIFE = 48
 // How far its centre stays from the screen's sides, so its body never
 // slides off the edge (its sprite is about 84 wide).
 export const VOID_EDGE = 44
+// Its roar when it enters a new phase, in seconds: it stops, shrieks, its eye
+// flares and a shockwave rolls out.
+const RAGE = 1.1
+// Its last desperate move, once it drops to this share of its health: the
+// black hole pulls harder while it hurls rocks and rings of orbs.
+const CONSUME_AT = 0.15
+const CONSUME = 5.6
+const CONSUME_ROAR = 1.0
+const CONSUME_ROCKS = [1.5, 2.6, 3.7]
+const CONSUME_RINGS = [2.0, 3.2]
+const CONSUME_PULL = 1.35
+const CONSUME_SHOTS = 15
 // Its awakening after it rises from the black hole, in seconds: its eyelid
 // opens, it looks left, then right, then fixes on the player with a shriek.
 export const VOID_WAKE = 2.0
@@ -258,13 +270,7 @@ export const voidBossMethods = {
     rings.forEach((at, i) => {
       if (this.cannonWave > i || k < at || this.mode !== "playing") return
       this.cannonWave = i + 1
-      const c = this.voidCentre(e)
-      const n = 7
-      for (let j = 0; j < n; j++) {
-        const a = lerp(0.3, Math.PI - 0.3, j / (n - 1)) + (i % 2 ? 0.12 : 0)
-        this.voidOrb(c.x + Math.cos(a) * 10, c.y + 10 + Math.sin(a) * 6, Math.cos(a) * 30, Math.sin(a) * 30)
-      }
-      this.sfx.voidShot()
+      this.voidRing(e, i % 2 === 1)
     })
     if (k > 0.88) e.open = true
   },
@@ -301,22 +307,124 @@ export const voidBossMethods = {
       const at = launches[i] ?? 0.8
       if (this.cannonWave > i || k < at || this.mode !== "playing") return
       this.cannonWave = i + 1
-      const p = this.voidRockAt(rock, c.x, c.y)
-      const from = p ?? { x: c.x, y: c.y + 12 }
       // Each later rock re-aims at where the player is now.
       const aim = i === 0 ? (this.vdAims[0] ?? this.player) : { x: this.player.x, y: this.player.y }
-      const a = Math.atan2(aim.y - from.y, aim.x - from.x)
-      this.armFoe(from.x, from.y, Math.cos(a) * 56, Math.sin(a) * 56, 1, "meteor")
-      // Mark it as one of its rocks (its shape and tumble) for drawing.
-      const thrown = this.bullets.find((q) => q.alive && q.style === "meteor" && q.x === from.x && q.y === from.y && q.wide === 0)
-      if (thrown) {
-        thrown.wide = rock + 1
-        thrown.arc = Math.random() * Math.PI * 2
-      }
-      this.vdThrown[rock] = this.time + 7
-      this.sfx.wingShot()
-      this.bump(0.15)
+      this.hurlVoidRock(e, rock, aim)
     })
+  },
+
+  // Throws one of its orbiting rocks (or a fresh one from its body) at `aim`.
+  hurlVoidRock(this: Game, e: Enemy, rock: number, aim: { x: number; y: number }): void {
+    const c = this.voidCentre(e)
+    const p = this.voidRockAt(rock, c.x, c.y)
+    const from = p ?? { x: c.x, y: c.y + 12 }
+    const a = Math.atan2(aim.y - from.y, aim.x - from.x)
+    this.armFoe(from.x, from.y, Math.cos(a) * 56, Math.sin(a) * 56, 1, "meteor")
+    // Mark it as one of its rocks (its shape and tumble) for drawing.
+    const thrown = this.bullets.find((q) => q.alive && q.style === "meteor" && q.x === from.x && q.y === from.y && q.wide === 0)
+    if (thrown) {
+      thrown.wide = rock + 1
+      thrown.arc = Math.random() * Math.PI * 2
+    }
+    this.vdThrown[rock] = this.time + 7
+    this.sfx.wingShot()
+    this.bump(0.15)
+  },
+
+  // A ring of seven orbs spraying down and out from under its eye.
+  voidRing(this: Game, e: Enemy, twist: boolean, n = 7): void {
+    const c = this.voidCentre(e)
+    for (let j = 0; j < n; j++) {
+      const a = lerp(0.3, Math.PI - 0.3, j / (n - 1)) + (twist ? 0.12 : 0)
+      this.voidOrb(c.x + Math.cos(a) * 10, c.y + 10 + Math.sin(a) * 6, Math.cos(a) * 30, Math.sin(a) * 30)
+    }
+    this.sfx.voidShot()
+  },
+
+  // Stops whatever it was doing (its warnings and beam go away).
+  voidInterrupt(this: Game): void {
+    this.voidGaze = -1
+    this.voidGazeHot = false
+    this.vdLash = []
+    this.vdPicks = []
+    this.cannonWave = 9
+  },
+
+  /* Entering a new phase: it stops, shrieks, its eye flares and a shockwave
+     rolls out, then it picks a fresh attack for the new phase. */
+  tickVoidRage(this: Game, e: Enemy, dt: number): void {
+    const before = this.vdRage
+    const t = (this.vdRage += dt)
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.5)
+    e.open = false
+    if (before <= 0) {
+      this.voidInterrupt()
+      this.sfx.screech()
+      this.sfx.vdDrone(1)
+      this.bump(0.8)
+      this.bossFlash = 0.15
+    }
+    if (before < 0.25 && t >= 0.25) this.bump(0.5)
+    if (t < RAGE) return
+    this.vdRage = -1
+    this.bossActT = 0
+  },
+
+  /* Its last desperate move at low health: it roars, moves to the middle and
+     the black hole pulls harder than ever while it hurls rocks and rings of
+     orbs. Its eye opens up at the end; if it survives, it fights on. */
+  tickVoidConsume(this: Game, e: Enemy, dt: number): void {
+    const before = this.vdConsume
+    const t = (this.vdConsume += dt)
+    const crossed = (at: number) => before < at && t >= at
+    // It drives the well's pull and haze through the "well" act's clock.
+    this.bossAct = "well"
+    this.bossActDur = CONSUME
+    this.bossActT = Math.max(0, CONSUME - t)
+    e.y = 74
+    if (before <= 0) {
+      this.voidInterrupt()
+      // Room on screen for its rings and rocks together, for this move only.
+      this.foeCap = CONSUME_SHOTS
+      this.bossFromX = e.x
+      this.popup(W / 2, 144, "IT HUNGERS", "#ff4a8a")
+      this.sfx.screech()
+      this.sfx.vdDrone(1.2)
+      this.bump(0.9)
+      this.bossFlash = 0.2
+    }
+    if (t < CONSUME_ROAR) {
+      const d = t / CONSUME_ROAR
+      e.x = lerp(this.bossFromX, W / 2, d * d * (3 - 2 * d))
+      this.bossPose = "attack"
+      this.bossWind = Math.max(this.bossWind, 0.5)
+      if (crossed(0.25)) this.bump(0.5)
+      return
+    }
+    e.x = W / 2
+    this.bossPose = "attack"
+    this.bossWind = Math.max(this.bossWind, 0.3)
+    if (crossed(CONSUME_ROAR)) this.sfx.vdHum(CONSUME * 0.88 - CONSUME_ROAR)
+    if (this.mode === "playing") {
+      CONSUME_ROCKS.forEach((at) => {
+        if (!crossed(at)) return
+        const c = this.voidCentre(e)
+        const ready = VOID_ROCKS.map((_, i) => i).filter((i) => this.voidRockAt(i, c.x, c.y)?.fade === 1)
+        ready.sort((a, b) => Math.abs(this.voidRockAt(a, c.x, c.y)!.x - this.player.x) - Math.abs(this.voidRockAt(b, c.x, c.y)!.x - this.player.x))
+        this.hurlVoidRock(e, ready[0] ?? Math.floor(Math.random() * VOID_ROCKS.length), { x: this.player.x, y: this.player.y })
+      })
+      CONSUME_RINGS.forEach((at, i) => {
+        if (crossed(at)) this.voidRing(e, i % 2 === 1, 6)
+      })
+    }
+    // Spent, its eye hangs open for a moment: the time to strike.
+    e.open = t > CONSUME * 0.88
+    if (t < CONSUME) return
+    this.vdConsume = -1
+    this.foeCap = 8
+    this.bossActT = 0
+    e.open = false
   },
 
   /* Tentacle slams (phase 3): the floor glows where each tentacle will
@@ -354,9 +462,15 @@ export const voidBossMethods = {
   // and motes drifting off its wounds.
   tickVoid(this: Game, e: Enemy, dt: number): void {
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
-    if (this.bossAct === "well" && k > 0.2 && k < 0.88 && this.player.alive && this.mode === "playing") {
+    if (this.bossAct === "well" && this.vdRage < 0 && k > 0.2 && k < 0.88 && this.player.alive && this.mode === "playing") {
       const dx = e.x - this.player.x
-      if (Math.abs(dx) > 2) this.player.x += Math.sign(dx) * PULL * dt
+      const pull = PULL * (this.vdConsume >= 0 ? CONSUME_PULL : 1)
+      if (Math.abs(dx) > 2) this.player.x += Math.sign(dx) * pull * dt
+    }
+    // Its last desperate move, once, when it is nearly dead.
+    if (!this.vdConsumed && this.vdRage < 0 && e.hpMax > 0 && e.hp / e.hpMax <= CONSUME_AT && this.mode === "playing") {
+      this.vdConsumed = true
+      this.vdConsume = 0
     }
     if (this.bossAct === "beam" && this.voidGazeHot && this.bossPhase(e) >= 3) {
       const dx = this.player.x - this.vdGazeX
@@ -419,6 +533,9 @@ export const voidBossMethods = {
   /* Its death, step by step: spasms with bursts from its cracks, then it is
      dragged into the black hole, which collapses in a blinding flash. */
   tickVoidFall(this: Game): void {
+    this.foeCap = 8
+    this.vdConsume = -1
+    this.vdRage = -1
     const fall = VOID_FALL - this.bossFall
     const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
     if (cue(1, 0.02)) {
@@ -520,6 +637,39 @@ export const voidBossMethods = {
     const t = this.time
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
     const c = this.voidCentre(e)
+    // Its roar (a new phase, or its last move): the eye flares and a
+    // shockwave rolls out, with the screen's edges flushing red.
+    const roar = this.vdRage >= 0 ? this.vdRage : this.vdConsume >= 0 && this.vdConsume < CONSUME_ROAR ? this.vdConsume : -1
+    if (roar >= 0) {
+      const pupil = this.eyePupil(c.x, c.y)
+      const flare = Math.sin(clamp(roar / 0.9, 0, 1) * Math.PI)
+      this.phoenixGlow(ctx, pupil.x, pupil.y, 8 + flare * 16, 0.8 * flare, true)
+      const f = roar - 0.2
+      if (f > 0 && f < 0.6) {
+        const r = 8 + f * 220
+        ctx.strokeStyle = `rgba(255, 106, 200, ${1 - f / 0.6})`
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.ellipse(pupil.x, pupil.y, r, r * 0.6, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.strokeStyle = `rgba(192, 96, 255, ${0.6 * (1 - f / 0.6)})`
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.ellipse(pupil.x, pupil.y, r * 0.7, r * 0.42, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.lineWidth = 1
+    }
+    // During its last move the screen's edges throb red.
+    if (roar >= 0 || this.vdConsume >= 0) {
+      const a = (roar >= 0 ? 0.35 : 0.18) * (0.6 + 0.4 * Math.sin(t * 9))
+      const v = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, 130)
+      v.addColorStop(0, "rgba(255, 40, 120, 0)")
+      v.addColorStop(1, `rgba(255, 40, 120, ${a})`)
+      ctx.fillStyle = v
+      ctx.fillRect(0, 16, W, H - 32)
+    }
+    if (this.vdRage >= 0) return
     // The gravity well: streaks spiralling in towards the eye.
     if (this.bossAct === "well" && k < 0.92) {
       const strength = clamp((k - 0.05) / 0.2, 0, 1) * clamp((0.92 - k) / 0.1, 0, 1)
