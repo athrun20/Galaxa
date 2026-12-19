@@ -1142,6 +1142,155 @@ export class Sfx {
     }
   }
 
+  // BROOD QUEEN: a shrill insect shriek, rasping and warbling.
+  bqScreech() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      // Several detuned voices beating against each other give the rasp.
+      this.voice("sawtooth", 880, 1320, t, 0.22, 0.14, 0.01)
+      this.voice("sawtooth", 940, 1250, t + 0.02, 0.7, 0.12, 0.02)
+      this.voice("square", 1880, 1500, t + 0.05, 0.6, 0.05, 0.02)
+      this.voice("sawtooth", 1200, 700, t + 0.22, 0.5, 0.12, 0.02)
+      this.noiseBand(t, 0.75, 0.22, 5200, 2600, 4, "bandpass", 0.01)
+      for (let i = 0; i < 6; i++) this.noiseBand(t + i * 0.09, 0.05, 0.14, 7000, 4000, 6, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: the cocoon's heartbeat, a soft wet double thump.
+  bqThrob(strength = 1) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const v = Math.max(0.2, Math.min(1.5, strength))
+    try {
+      this.voice("sine", 70, 38, t, 0.22, 0.32 * v, 0.005)
+      this.voice("sine", 64, 34, t + 0.16, 0.2, 0.22 * v, 0.005)
+      this.noiseBand(t, 0.18, 0.06 * v, 400, 120, 1, "lowpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: a shell cracking open, with a wet squelch.
+  bqHatch(big = false) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const v = big ? 1 : 0.4
+    try {
+      this.noiseBand(t, 0.08, 0.3 * v, 6000, 2500, 0.7, "highpass", 0.002)
+      this.noiseBand(t + 0.04, big ? 0.5 : 0.22, 0.22 * v, 900, 200, 2, "bandpass", 0.01)
+      this.voice("sine", big ? 180 : 420, big ? 50 : 160, t + 0.03, big ? 0.4 : 0.15, 0.25 * v, 0.005)
+      if (big) this.voice("triangle", 1500, 2400, t + 0.1, 0.18, 0.05, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: her wings buzzing for `seconds`, a fast, rough drone.
+  bqBuzz(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const d = Math.max(0.3, Math.min(3, seconds))
+    try {
+      const o = ctx.createOscillator()
+      o.type = "sawtooth"
+      o.frequency.setValueAtTime(96, t)
+      o.frequency.linearRampToValueAtTime(128, t + d * 0.4)
+      o.frequency.linearRampToValueAtTime(116, t + d)
+      const lp = ctx.createBiquadFilter()
+      lp.type = "lowpass"
+      lp.frequency.value = 900
+      // A fast flutter on the volume: the wingbeats.
+      const flap = ctx.createOscillator()
+      flap.frequency.value = 26
+      const fg = ctx.createGain()
+      fg.gain.value = 0.05
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.09, t + 0.12)
+      g.gain.setValueAtTime(0.09, t + d * 0.75)
+      g.gain.linearRampToValueAtTime(0.0001, t + d)
+      flap.connect(fg)
+      fg.connect(g.gain)
+      o.connect(lp)
+      lp.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      flap.start(t)
+      o.stop(t + d + 0.05)
+      flap.stop(t + d + 0.05)
+      o.onended = () => {
+        o.disconnect()
+        lp.disconnect()
+        flap.disconnect()
+        fg.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: an egg dropping from her, a wet plop.
+  bqLay() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 520, 90, t, 0.16, 0.18, 0.004)
+      this.noiseBand(t, 0.12, 0.06, 1200, 300, 2, "bandpass", 0.004)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: acid hitting the floor and fizzing.
+  bqSizzle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.06, 0.18, 1500, 600, 1.5, "bandpass", 0.003)
+      this.noiseBand(t + 0.02, 0.55, 0.13, 5000, 7000, 0.8, "highpass", 0.02)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: her dive, a falling whoosh that ends in a thud.
+  bqDive(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.15, Math.min(1, seconds))
+    try {
+      this.noiseBand(t, d, 0.2, 2400, 400, 1.2, "bandpass", d * 0.6)
+      this.voice("sawtooth", 700, 160, t, d, 0.05, d * 0.5)
+      this.voice("sine", 110, 32, t + d, 0.45, 0.4, 0.005)
+      this.noiseBand(t + d, 0.35, 0.22, 900, 120, 0.8, "lowpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // BROOD QUEEN: her death, a long screech falling away, then a wet crash.
+  bqDeath(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.6, Math.min(3, seconds))
+    try {
+      this.voice("sawtooth", 1300, 180, t, d, 0.15, 0.02)
+      this.voice("sawtooth", 1380, 200, t + 0.03, d, 0.11, 0.02)
+      this.voice("square", 2600, 360, t, d * 0.8, 0.04, 0.02)
+      this.noiseBand(t, d, 0.18, 5000, 600, 3, "bandpass", 0.02)
+      this.voice("sine", 90, 26, t + d, 0.9, 0.42, 0.005)
+      this.noiseBand(t + d, 0.6, 0.28, 1400, 100, 0.8, "lowpass", 0.005)
+      this.noiseBand(t + d + 0.05, 0.5, 0.1, 3000, 800, 2, "bandpass", 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // VOID: a deep, uneasy drone as it wakes.
   vdDrone(seconds: number) {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

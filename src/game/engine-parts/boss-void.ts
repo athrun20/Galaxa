@@ -122,29 +122,6 @@ export const bossVoidMethods = {
     }
   },
 
-  flyBroodBirth(this: Game, e: Enemy): void {
-    const rise = 1.05
-    const k = clamp(e.t / rise, 0, 1)
-    this.bossPose = "idle"
-    e.open = false
-    const u = easeInOut(k)
-    e.x = W / 2 + Math.sin(u * Math.PI) * 10
-    e.y = lerp(-8, 40, u)
-    if (k >= 1) {
-      this.broodBirth = false
-      e.x = W / 2
-      e.y = 40
-      e.t = 1
-      if (!this.bossEntered) {
-        this.bossEntered = true
-        this.bump(0.45)
-        this.sfx.swarm()
-        this.sfx.screech()
-        this.bossState = "BOSS_ACTIVE"
-      }
-    }
-  },
-
   markVoidClear(this: Game): void {
     this.bossEntered = true
     this.bump(0.45)

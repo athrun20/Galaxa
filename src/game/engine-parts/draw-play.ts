@@ -130,6 +130,8 @@ export const drawPlayMethods = {
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
           this.drawEvilClone(ctx, e.x, e.y, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, e.diveSide)
+        } else if (e.kind === "mega" && e.pattern === 3 && this.broodBirth) {
+          this.drawBroodArrive(ctx, e)
         } else if (e.kind === "mega" && e.pattern === 3) {
           this.drawBroodQueen(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, this.broodWear(e))
         } else if (e.kind === "mega" && e.pattern === 4) {
@@ -805,8 +807,7 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 3) {
-      const shatter = clamp(1 - this.bossFall / 1.05, 0, 1)
-      this.drawBroodQueen(ctx, this.bossX, this.bossY, true, shatter > 0.15, false)
+      this.drawBroodDeath(ctx)
       return
     }
     if (this.bossPattern === 4) {

@@ -7,6 +7,19 @@ import { H, W, clamp, lerp } from "./shared"
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
 export const BROOD_LIFE = 48
+// Her arrival, in seconds: a cocoon lowers on silk threads, throbs as cracks
+// spread over it, then bursts and she unfolds her wings.
+const ARRIVE = 3.0
+const DESCEND = 1.1
+const BURST = 2.0
+const UNFOLD = 0.8
+const THROBS = [1.15, 1.5, 1.8]
+const COCOON_Y = 60
+// Her death, in seconds: she convulses, her wings tear off and flutter away,
+// and she falls off the bottom of the screen and bursts.
+export const BROOD_FALL = 3.2
+const TEAR = 0.9
+const FALL_PULL = 120
 // Seconds from an egg being laid to it hatching into a drone.
 const EGG_HATCH = 3.0
 // Acid pools on the floor: how long they last, how long before they burn
@@ -69,7 +82,7 @@ export const broodMethods = {
         egg.wide = clamp(tipY + 14 + Math.random() * 20, 84, 112)
       }
       this.burst(e.x, tipY, "#e8f0c0", 4)
-      this.sfx.sting()
+      this.sfx.bqLay()
     })
   },
 
@@ -87,7 +100,7 @@ export const broodMethods = {
     this.burst(b.x, b.y, "#c6ff48", 6)
     this.burst(b.x, b.y, "#7ee8d8", 4)
     this.armFoe(b.x, b.y, (Math.random() - 0.5) * 20, 10, 1, "drone", 0.75)
-    this.sfx.swarm()
+    this.sfx.bqHatch()
   },
 
   // A player shot hitting an egg pops it. Returns true if the shot is used up.
@@ -114,7 +127,7 @@ export const broodMethods = {
     b.alive = false
     this.bqPools.push({ x: clamp(b.x, 8, W - 8), t: this.time })
     this.burst(b.x, this.player.y, "#c6ff48", 6)
-    this.sfx.acid()
+    this.sfx.bqSizzle()
   },
 
   /* Her dive (phase 3): she flies over the player, a warning column glows,
@@ -133,7 +146,7 @@ export const broodMethods = {
     }
     if (!e.shotA) {
       e.shotA = true
-      this.sfx.screech()
+      this.sfx.bqScreech()
       this.bump(0.25)
     }
     e.x = this.bqDiveX + Math.round(Math.sin(this.time * 40) * (k < DIVE_DROP ? 1 : 0))
@@ -143,11 +156,14 @@ export const broodMethods = {
     }
     if (k < DIVE_LOW) {
       const d = (k - DIVE_DROP) / (DIVE_LOW - DIVE_DROP)
+      if (this.cannonWave < 1) {
+        this.cannonWave = 1
+        this.sfx.bqDive((DIVE_LOW - DIVE_DROP) * this.bossActDur * 0.6)
+      }
       e.y = lerp(DIVE_PERCH, DIVE_DEPTH, Math.min(1, d * d * 1.6))
       if (!e.shotB && d > 0.6) {
         e.shotB = true
         this.bump(0.6)
-        this.sfx.magmaBlast()
         this.burst(e.x, H - 20, "#ff70e0", 8)
         this.burst(e.x, H - 20, "#c6ff48", 6)
       }
@@ -299,6 +315,245 @@ export const broodMethods = {
         ctx.fillRect(x - 12, floor, 25, 1)
       }
     }
+  },
+
+  /* Her arrival, step by step: a cocoon lowers on silk threads, throbs like
+     a heart as glowing cracks spread over it, bursts, and she unfolds. */
+  tickBroodArrive(this: Game, e: Enemy, dt: number): void {
+    const t = e.t
+    const crossed = (at: number) => t - dt < at && t >= at
+    e.x = W / 2
+    e.y = 40
+    e.open = false
+    this.bossPose = "idle"
+    THROBS.forEach((at, i) => {
+      if (!crossed(at)) return
+      this.sfx.bqThrob(0.7 + i * 0.3)
+      this.bump(0.1 + i * 0.08)
+    })
+    if (crossed(BURST)) {
+      this.sfx.bqHatch(true)
+      this.sfx.bqScreech()
+      this.bump(0.8)
+      this.bossFlash = 0.12
+      this.burst(e.x, COCOON_Y, "#56682c", 14)
+      this.burst(e.x, COCOON_Y, "#c6ff48", 12)
+      this.burst(e.x - 8, COCOON_Y + 6, "#e8f0c0", 8)
+      this.burst(e.x + 8, COCOON_Y - 6, "#3a4a20", 10)
+    }
+    if (crossed(BURST + 0.1)) this.sfx.bqBuzz(ARRIVE - BURST)
+    this.bqUnfold = t < BURST ? 0 : clamp((t - BURST) / UNFOLD, 0, 1)
+    if (t > BURST && t < ARRIVE && !this.reduced && Math.random() < dt * 14) {
+      // Slime dripping off her as she shakes it off.
+      this.mote(e.x - 20 + Math.random() * 40, e.y + 10 + Math.random() * 30, Math.random() < 0.5 ? "#c6ff48" : "#6ec828")
+    }
+    if (t < ARRIVE) return
+    this.broodBirth = false
+    this.bqUnfold = 1
+    e.t = 1
+    if (!this.bossEntered) {
+      this.bossEntered = true
+      this.bossState = "BOSS_ACTIVE"
+    }
+  },
+
+  drawBroodArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
+    const t = e.t
+    const cx = Math.round(e.x)
+    if (t >= BURST) {
+      // Snapped threads springing back up.
+      const snap = t - BURST
+      if (snap < 0.4) {
+        ctx.globalAlpha = 1 - snap / 0.4
+        ctx.fillStyle = "#c8d0b8"
+        for (const ox of [-6, 0, 6]) ctx.fillRect(cx + ox, 16, 1, Math.max(0, Math.round(20 - snap * 60)))
+        ctx.globalAlpha = 1
+      }
+      this.drawBroodQueen(ctx, e.x, e.y, false, this.bossFlash > 0, snap < 0.5, 0)
+      return
+    }
+    const d = clamp(t / DESCEND, 0, 1)
+    const cy = Math.round(lerp(-34, COCOON_Y, 1 - (1 - d) * (1 - d)))
+    // How hard it is throbbing: a beat at each heartbeat, getting stronger.
+    let beat = 0
+    THROBS.forEach((at, i) => {
+      const since = t - at
+      if (since >= 0 && since < 0.3) beat = Math.max(beat, (1 - since / 0.3) * (0.6 + i * 0.2))
+    })
+    const strain = clamp((t - DESCEND) / (BURST - DESCEND), 0, 1)
+    const jx = strain > 0.3 ? Math.round(Math.sin(t * 50) * strain * 1.5) : 0
+    const rx = 17 + Math.round(beat * 2)
+    const ry = 25 + Math.round(beat * 1)
+    // Silk threads holding it.
+    ctx.fillStyle = "rgba(200, 208, 184, 0.6)"
+    for (const ox of [-6, 0, 6]) {
+      const top = cy - ry + 2
+      if (top > 16) ctx.fillRect(cx + ox + Math.round(ox * 0.3) + jx, 16, 1, top - 16)
+    }
+    // The husk, lit from the top left, veined, with a glow inside.
+    for (let dy = -ry; dy <= ry; dy++) {
+      for (let dx = -rx; dx <= rx; dx++) {
+        const nx = dx / rx
+        const ny = dy / ry
+        const r = nx * nx + ny * ny
+        if (r > 1) continue
+        const py = cy + dy
+        if (py < 16) continue
+        const lit = -(nx * 0.6 + ny * 0.8)
+        let c = r > 0.86 ? "#141a0c" : lit > 0.45 ? "#7a8a40" : lit > 0 ? "#56682c" : lit > -0.45 ? "#3a4a20" : "#2a3418"
+        const vein = Math.abs(Math.sin(dx * 0.7 + Math.sin(dy * 0.35) * 2.2))
+        if (r <= 0.86 && vein < 0.12) c = "#1a2010"
+        // The queen curled up inside shows through as a glow.
+        const inner = (dx / 8) * (dx / 8) + ((dy + 4) / 14) * ((dy + 4) / 14)
+        if (inner < 1 && r <= 0.86 && vein >= 0.12) {
+          const glow = 0.25 + beat * 0.6 + strain * 0.25
+          if (inner < glow * 0.45 && beat > 0.2) c = "#7ee8d8"
+          else if (inner < glow * 0.7) c = lit > 0 ? "#3e8a70" : "#2a6a58"
+          else if (inner < glow) c = lit > 0 ? "#4a6a34" : "#2f4a2a"
+        }
+        ctx.fillStyle = c
+        ctx.fillRect(cx + dx + jx, py, 1, 1)
+      }
+    }
+    // Glowing cracks spreading over it as it strains to burst.
+    const cracks = Math.floor(strain * 5)
+    const lines: [number, number, number, number][] = [
+      [-5, -19, 3, -6],
+      [7, -13, 1, 3],
+      [-11, 0, -3, 11],
+      [9, 5, 3, 17],
+      [-4, 13, 4, 21],
+    ]
+    for (let i = 0; i < cracks; i++) {
+      const [x0, y0, x1, y1] = lines[i]!
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+      for (let s = 0; s <= steps; s++) {
+        const px = cx + jx + Math.round(lerp(x0, x1, s / steps) + Math.sin(s * 1.7 + i) * 1)
+        const py = cy + Math.round(lerp(y0, y1, s / steps))
+        ctx.fillStyle = beat > 0.3 ? "#f0ffc0" : "#c6ff48"
+        ctx.fillRect(px, py, 1, 1)
+      }
+    }
+  },
+
+  /* Her death, step by step: she convulses with bursts of ichor, her wings
+     tear off and flutter away, and she falls off the bottom of the screen
+     and bursts there. */
+  tickBroodFall(this: Game): void {
+    const fall = BROOD_FALL - this.bossFall
+    const dt = Math.max(0, Math.min(0.05, fall - this.bqLastFall))
+    this.bqLastFall = fall
+    const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
+    if (cue(1, 0.02)) {
+      this.ruinStep = 1
+      this.sfx.bqScreech()
+      this.bump(0.5)
+    }
+    ;[0.2, 0.45, 0.7].forEach((at, i) => {
+      if (!cue(2 + i, at)) return
+      this.ruinStep = 2 + i
+      const crack = CRACKS[i * 2]!
+      const p = crack[1]!
+      const top = Math.max(22, Math.round(this.bossY - 18))
+      this.burst(Math.round(this.bossX - 36) + p[0], top + p[1], "#c6ff48", 8)
+      this.burst(Math.round(this.bossX - 36) + p[0], top + p[1], "#3a7818", 5)
+      this.sfx.explode(false)
+      this.bump(0.3)
+    })
+    if (fall < TEAR) this.bump(0.04)
+    if (cue(5, TEAR)) {
+      this.ruinStep = 5
+      // Her wings tear away.
+      const y = Math.max(22, Math.round(this.bossY - 18)) + 34
+      this.bqWings = [
+        { x: this.bossX - 30, y: y - 4, vx: -34, vy: -26, a: 0, spin: -2.4, big: true },
+        { x: this.bossX + 30, y: y - 4, vx: 34, vy: -22, a: 0, spin: 2.2, big: true },
+        { x: this.bossX - 22, y: y + 8, vx: -22, vy: -14, a: 0.4, spin: -3.1, big: false },
+        { x: this.bossX + 22, y: y + 8, vx: 24, vy: -16, a: -0.4, spin: 3.3, big: false },
+      ]
+      this.sfx.bqHatch(true)
+      this.sfx.bqDeath(this.broodFallTime())
+      this.bump(0.5)
+    }
+    for (const w of this.bqWings) {
+      w.vx *= Math.max(0, 1 - dt * 1.2)
+      w.vy += (16 - w.vy) * Math.min(1, dt * 2)
+      w.x += (w.vx + Math.sin(fall * 6 + w.spin) * 14) * dt
+      w.y += w.vy * dt
+      w.a += w.spin * dt
+    }
+    if (fall > TEAR && this.ruinStep < 6) {
+      if (!this.reduced && Math.random() < 0.6) this.mote(this.bossX + (Math.random() - 0.5) * 16, this.broodFallY() - 10, Math.random() < 0.6 ? "#c6ff48" : "#3a7818")
+      if (this.broodFallY() > H - 14) {
+        this.ruinStep = 6
+        this.bump(1)
+        this.sfx.explode(true)
+        this.bossFlash = 0.3
+        for (const [ox, c] of [[-14, "#c6ff48"], [0, "#6ec828"], [14, "#c6ff48"], [0, "#f0ffc0"]] as [number, string][]) this.burst(this.bossX + ox, H - 18, c, 12)
+      }
+    }
+  },
+
+  // Seconds from her wings tearing to her body reaching the bottom of the screen.
+  broodFallTime(this: Game): number {
+    const drop = Math.max(20, H - 14 - (this.bossY + 40))
+    return Math.sqrt((2 * drop) / FALL_PULL)
+  },
+
+  // Where her body is while she falls.
+  broodFallY(this: Game): number {
+    const fall = BROOD_FALL - this.bossFall
+    const s = Math.max(0, fall - TEAR)
+    return this.bossY + 0.5 * FALL_PULL * s * s + 40
+  },
+
+  drawBroodDeath(this: Game, ctx: CanvasRenderingContext2D): void {
+    const fall = BROOD_FALL - this.bossFall
+    const t = this.time
+    // Her torn wings fluttering down.
+    for (const w of this.bqWings) {
+      const fade = clamp((BROOD_FALL - fall) / 0.6, 0, 1)
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.translate(Math.round(w.x), Math.round(w.y))
+      ctx.rotate(w.a)
+      const len = w.big ? 24 : 14
+      const half = w.big ? 5 : 3
+      for (let i = 0; i <= len; i++) {
+        const u = i / len
+        const h = Math.max(1, Math.round(half * Math.sin(Math.min(1, u / 0.8) * Math.PI)))
+        for (let y = -h; y <= h; y++) {
+          if ((i * 7 + y * 13 + 400) % 9 === 0 && i > 3) continue
+          const edge = y === -h || y === h
+          ctx.fillStyle = edge ? (y === -h ? "#7a5098" : "#100814") : (i + y) % 4 === 0 ? "#1a1028" : "#3a2060"
+          ctx.fillRect(i - len / 2, y, 1, 1)
+        }
+        if (i % 6 === 0) {
+          ctx.fillStyle = "#140c22"
+          ctx.fillRect(i - len / 2, -h, 1, h * 2 + 1)
+        }
+      }
+      ctx.restore()
+    }
+    ctx.globalAlpha = 1
+    if (fall < TEAR) {
+      const jx = Math.round(Math.sin(t * 57) * (1 + fall * 2))
+      this.drawBroodQueen(ctx, this.bossX + jx, this.bossY, true, Math.floor(t * 12) % 4 === 0, true, 1)
+      return
+    }
+    if (this.ruinStep >= 6) return
+    // Falling, wingless, tumbling as she goes.
+    const y = this.broodFallY() - 40
+    const s = fall - TEAR
+    ctx.save()
+    ctx.translate(this.bossX, y + 24)
+    ctx.rotate(Math.sin(s * 5) * 0.25 + s * 0.6)
+    ctx.translate(-this.bossX, -(y + 24))
+    const unfold = this.bqUnfold
+    this.bqUnfold = 0
+    this.drawBroodQueen(ctx, this.bossX, y, true, Math.floor(t * 10) % 5 === 0, true, 1)
+    this.bqUnfold = unfold
+    ctx.restore()
   },
 
   // Battle damage over her sprite: glowing cracks that spread as she weakens.

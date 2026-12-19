@@ -39,7 +39,7 @@ import { type EndingMethods, type EndingState, endingMethods } from "./engine-pa
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
-import { type BroodMethods, broodMethods } from "./engine-parts/brood"
+import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -233,6 +233,11 @@ export class Game {
   // formed), and the column her dive is locked onto.
   bqPools: { x: number; t: number }[] = []
   bqDiveX = 80
+  // Her arrival (how far her wings have unfolded) and death (torn wings
+  // fluttering away, and the fall clock last frame).
+  bqUnfold = 1
+  bqWings: { x: number; y: number; vx: number; vy: number; a: number; spin: number; big: boolean }[] = []
+  bqLastFall = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1488,6 +1493,7 @@ export class Game {
         }
       } else if (this.bossPattern === 7 && this.stage === 5) this.tickVoidwingFall()
       else if (this.bossPattern === 1 && this.stage === 10) this.tickVoidFall()
+      else if (this.bossPattern === 3) this.tickBroodFall()
       else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
       if (this.bossFall <= 0) {
         this.titanRocks = []
@@ -2629,7 +2635,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : e.pattern === 3 ? BROOD_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2648,6 +2654,12 @@ export class Game {
         this.voidGaze = -1
         this.voidGazeHot = false
         this.sfx.pulseMusic(0.35, VOID_FALL)
+      } else if (e.pattern === 3) {
+        // She loses her wings and falls (see the boss-fall tick).
+        this.bqWings = []
+        this.bqLastFall = 0
+        this.bqPools = []
+        this.sfx.pulseMusic(0.35, BROOD_FALL)
       } else if (e.pattern === 7 && this.stage === 5) {
         // Its death plays out in the boss-fall tick: no fireworks over it.
         this.wingBeam = -1
@@ -3085,7 +3097,7 @@ export class Game {
         // Her eggs (phase 2) and her dive (phase 3) are coming.
         this.popup(W / 2, 140, tier === 2 ? "THE HIVE STIRS" : "QUEEN'S FURY", tier === 2 ? "#c6ff48" : "#ff70e0")
         this.bump(0.6)
-        this.sfx.screech()
+        this.sfx.bqScreech()
       }
       if (this.isVoidwing(e) && tier >= 2) {
         // Its armour giving way, called out so the player feels the progress.
