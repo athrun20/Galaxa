@@ -7,23 +7,6 @@ import { paintBossCloud } from "@/game/worlds"
 // Drawing the playfield: enemies, the player ship, shots, gems, shields and boss death.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 export const drawPlayMethods = {
-  /* "STAGE n" and the clear bonus flashing at the top when one stage flows
-     straight into the next, sliding in and fading out. */
-  drawStageFlash(this: Game, ctx: CanvasRenderingContext2D): void {
-    const t = this.stageFlashT
-    if (t <= 0 || this.mode !== "playing") return
-    const age = 1.8 - t
-    const slide = Math.round(Math.max(0, 1 - age / 0.2) * -10)
-    const fade = Math.min(1, t / 0.4)
-    ctx.globalAlpha = fade
-    ctx.fillStyle = "rgba(4, 6, 18, 0.7)"
-    ctx.fillRect(0, 20 + slide, W, 22)
-    const blink = age < 0.6 && Math.floor(age * 10) % 2 === 1
-    drawText(ctx, `STAGE ${this.stage}`, W / 2, 23 + slide, blink ? "#f4f4f4" : "#3ee0ff", "center", 2)
-    drawText(ctx, `CLEAR +${this.stageFlashBonus}`, W / 2, 35 + slide, "#ffb000", "center")
-    ctx.globalAlpha = 1
-  },
-
   drawPlayWorld(this: Game, ctx: CanvasRenderingContext2D): void {
     this.drawMoltenRise(ctx)
     this.drawPhoenixVeil(ctx)
@@ -355,7 +338,6 @@ export const drawPlayMethods = {
     this.drawBroodAttacks(ctx)
     this.drawCloneAttacks(ctx)
     this.drawEvents(ctx)
-    this.drawStageFlash(ctx)
     this.drawLeviArrive(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
