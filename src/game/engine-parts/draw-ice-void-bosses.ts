@@ -2,6 +2,7 @@ import type { Game } from "@/game/engine"
 import { type Bullet, H, W, clamp } from "./shared"
 import { paintBroodQueen } from "@/game/brood"
 import { BAY_X, BAY_Y, VOIDWING_WOUNDS } from "./voidwing"
+import { VOID_ROCKS } from "./voidboss"
 
 /* The leviathan picture split along its mouth: the lower jaw (jawline, lower
    teeth and tongue), the rest of the picture, and a dark copy of the jaw's
@@ -1181,7 +1182,7 @@ export const drawIceVoidBossesMethods = {
     }
   },
 
-  drawVoid(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean, emerge = false): void {
+  drawVoid(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean, emerge = false, wear = 0): void {
     const spr = hurt && this.voidFlash ? this.voidFlash : this.voidCore
     const hover = emerge ? 0 : Math.round(Math.sin(this.time * 1.3))
     const ox = Math.round(x)
@@ -1215,7 +1216,8 @@ export const drawIceVoidBossesMethods = {
     }
     for (let n = 0; n < 4; n++) {
       const base = n * 1.55 + 0.4
-      const reach = (attack ? 8 : 6) - (hurt ? 2 : 0)
+      // Its tentacles wither as it weakens.
+      const reach = (attack ? 8 : 6) - (hurt ? 2 : 0) - Math.round(wear * 3)
       let px = ox + Math.round(Math.cos(base) * 30)
       let py = oy + Math.round(Math.sin(base) * 24)
       for (let i = 0; i < reach; i++) {
@@ -1237,16 +1239,13 @@ export const drawIceVoidBossesMethods = {
       const rr = 50 + Math.round(Math.sin(ang * 2 + t) * 2)
       put(Math.round(ox + Math.cos(ang) * rr), Math.round(oy + Math.sin(ang) * rr * 0.72), i % 2 === 0 ? "#2a1840" : "#243048")
     }
-    const chunks = [
-      { a: 0.4, r: 52, sp: 0.42, k: 0 },
-      { a: 1.7, r: 56, sp: 0.28, k: 1 },
-      { a: 2.9, r: 48, sp: 0.5, k: 2 },
-      { a: 4.1, r: 54, sp: 0.24, k: 0 },
-      { a: 5.2, r: 46, sp: 0.36, k: 1 },
-    ]
-    for (const bit of chunks) {
-      const ang = bit.a + t * bit.sp
-      rock(Math.round(ox + Math.cos(ang) * bit.r) + jitter, Math.round(oy + Math.sin(ang) * bit.r * 0.78), bit.k)
+    // Its orbiting rocks: thrown ones are gone for a while and fade back in,
+    // and they crumble away one by one as it weakens.
+    for (let i = 0; i < VOID_ROCKS.length; i++) {
+      const p = this.voidRockAt(i, ox, oy)
+      if (!p) continue
+      if (p.fade < 1 && Math.floor(t * 12) % 2 === 0 && p.fade < 0.6) continue
+      rock(Math.round(p.x) + jitter, Math.round(p.y), p.k)
     }
     ctx.save()
     ctx.imageSmoothingEnabled = false
@@ -1307,6 +1306,34 @@ export const drawIceVoidBossesMethods = {
       ctx.fillStyle = open || this.voidGazeHot ? "#f4f8ff" : "#d8f4ff"
       ctx.fillRect(px - 1, py - 1, 1, 1)
     }
+    // Battle damage: the eye turns bloodshot, and cracks open across it.
+    if (wear > 0.12 && !emerge) {
+      const veins = Math.min(9, Math.floor(wear * 10))
+      for (let v = 0; v < veins; v++) {
+        const a = v * 2.2 + 0.6
+        let vx = ex + Math.cos(a) * 20
+        let vy = ey + Math.sin(a) * 18
+        for (let s = 0; s < 7; s++) {
+          vx += -Math.cos(a) * 1.6 + Math.sin(s * 1.7 + v) * 0.9
+          vy += -Math.sin(a) * 1.5 + Math.cos(s * 1.3 + v) * 0.9
+          put(Math.round(vx), Math.round(vy), s < 3 ? "#801028" : "#c02040")
+        }
+      }
+      if (wear > 0.5) {
+        const glow = Math.floor(t * 10) % 2 ? "#ff7ac4" : "#7af6ff"
+        const cracks: [number, number][][] = [
+          [[-14, -9], [-11, -7], [-9, -8], [-6, -5]],
+          [[12, 6], [9, 4], [8, 7], [5, 5]],
+          [[8, -13], [6, -10], [7, -8]],
+        ]
+        cracks.slice(0, wear > 0.75 ? 3 : 2).forEach((line) => {
+          for (const [cx, cy] of line) {
+            put(ex + cx, ey + cy, "#0a0410")
+            put(ex + cx + 1, ey + cy, glow)
+          }
+        })
+      }
+    }
     if (this.voidGaze >= 0) this.drawEyeLaser(ctx, ox, oy)
     ctx.restore()
   },
@@ -1337,8 +1364,8 @@ export const drawIceVoidBossesMethods = {
     for (let dy = -glow; dy <= glow; dy++) {
       const span = Math.round(Math.sqrt(Math.max(0, glow * glow - dy * dy)))
       if (span < 2) continue
-      pix(pupil.x - span, pupil.y + dy, dy % 2 === 0 ? "#7af6ff" : "#c060ff")
-      pix(pupil.x + span, pupil.y + dy, dy % 2 === 0 ? "#f4ffff" : "#3ad4ff")
+      pix(pupil.x - span, pupil.y + dy, dy % 2 === 0 ? "#d070ff" : "#c060ff")
+      pix(pupil.x + span, pupil.y + dy, dy % 2 === 0 ? "#f4ffff" : "#a040ff")
     }
     for (let i = 0; i < 5; i++) {
       const a = t * (phase === "fire" ? 12 : 7) + i
@@ -1357,16 +1384,16 @@ export const drawIceVoidBossesMethods = {
     const pulse = Math.floor(t * 24)
     for (let y = y0; y <= yEnd; y++) {
       const hot = (y + pulse) % 10 < 3
-      ctx.fillStyle = (y + pulse) % 3 === 0 ? "#1a3058" : "#100820"
+      ctx.fillStyle = (y + pulse) % 3 === 0 ? "#2a0848" : "#100820"
       ctx.fillRect(x - 7, y, 1, 1)
       ctx.fillRect(x + 7, y, 1, 1)
-      ctx.fillStyle = hot ? "#7af6ff" : "#143050"
+      ctx.fillStyle = hot ? "#d070ff" : "#3a1060"
       ctx.fillRect(x - 6, y, 1, 1)
       ctx.fillRect(x + 6, y, 1, 1)
       ctx.fillStyle = hot ? "#e8a8ff" : "#4a1870"
       ctx.fillRect(x - 5, y, 1, 1)
       ctx.fillRect(x + 5, y, 1, 1)
-      ctx.fillStyle = hot ? "#ffffff" : "#7af6ff"
+      ctx.fillStyle = hot ? "#ffffff" : "#d070ff"
       ctx.fillRect(x - 4, y, 2, 1)
       ctx.fillRect(x + 3, y, 2, 1)
       ctx.fillStyle = "#ffffff"
@@ -1376,7 +1403,7 @@ export const drawIceVoidBossesMethods = {
         let bx = x - 6
         for (let s = 0; s < 5; s++) {
           const jag = s % 2 === 0 ? 1 : 0
-          pix(ax + jag, y + s, s < 2 ? "#ffffff" : "#7af6ff")
+          pix(ax + jag, y + s, s < 2 ? "#ffffff" : "#d070ff")
           pix(bx - jag, y + s, s < 2 ? "#e8a8ff" : "#c060ff")
           ax += 1
           bx -= 1
@@ -1386,13 +1413,13 @@ export const drawIceVoidBossesMethods = {
     if (phase === "fire") {
       ctx.fillStyle = "#ffffff"
       ctx.fillRect(x - 4, y1 - 2, 9, 3)
-      ctx.fillStyle = "#7af6ff"
+      ctx.fillStyle = "#d070ff"
       ctx.fillRect(x - 8, y1 + 1, 17, 1)
       ctx.fillStyle = "#c060ff"
       ctx.fillRect(x - 12, y1 + 2, 5, 1)
       ctx.fillRect(x + 8, y1 + 2, 5, 1)
       pix(x - 10, y1 - 4, "#ffffff")
-      pix(x + 10, y1 - 3, "#7af6ff")
+      pix(x + 10, y1 - 3, "#d070ff")
       pix(x - 6, y1 - 6, "#e8a8ff")
       pix(x + 7, y1 - 5, "#ffffff")
     }

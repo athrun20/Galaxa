@@ -38,6 +38,7 @@ import { type IntroMethods, type IntroState, introMethods } from "./engine-parts
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
+import { type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -201,6 +202,17 @@ export class Game {
   // Which phase its attack list is on, and how far through it.
   vwTier = 0
   vwStep = 0
+  // The VOID (stage 10): when each thrown rock grows back, where its gaze is,
+  // which rocks it is about to throw and at what, where its tentacles will
+  // strike and whether each has hit, and its attack list position.
+  vdThrown: number[] = []
+  vdGazeX = 80
+  vdPicks: number[] = []
+  vdAims: { x: number; y: number }[] = []
+  vdLash: number[] = []
+  vdLashHit: boolean[] = []
+  vdTier = 0
+  vdStep = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -2454,7 +2466,7 @@ export class Game {
       if (e.pattern === 7 && this.stage === 30 && !this.titanRage && e.hp > 0 && e.hp <= e.hpMax / 2) this.enrageTitan(e)
       this.hitstop = 0.045
       this.bump(exposed ? 0.34 : 0.12)
-      if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7) {
+      if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7 && !this.isVoid(e)) {
         this.bossAdds = true
         this.spawnEscorts()
       }
@@ -2479,7 +2491,7 @@ export class Game {
       }
       this.hitstop = e.kind === "mega" ? 0.045 : 0.02
       this.bump(e.kind === "mega" ? 0.34 : 0.08)
-      if (e.kind === "mega" && e.pattern !== 6 && !this.isVoidwing(e) && !this.bossAdds && this.notePhase(e) >= 2) {
+      if (e.kind === "mega" && e.pattern !== 6 && !this.isVoidwing(e) && !this.isVoid(e) && !this.bossAdds && this.notePhase(e) >= 2) {
         this.bossAdds = true
         this.spawnEscorts()
       }
@@ -3020,6 +3032,11 @@ export class Game {
     const tier = ratio <= 0.3 ? 3 : ratio <= mid ? 2 : 1
     if (tier !== this.bossTier) {
       this.bossTier = tier
+      if (this.isVoid(e) && tier >= 2) {
+        this.popup(W / 2, 108, tier === 2 ? "GRAVITY RISING" : "IT SEES YOU", tier === 2 ? "#c060ff" : "#ff4a8a")
+        this.bump(0.6)
+        this.sfx.screech()
+      }
       if (this.isVoidwing(e) && tier >= 2) {
         // Its armour giving way, called out so the player feels the progress.
         this.popup(W / 2, 96, tier === 2 ? "ARMOR BREACHED" : "CRITICAL DAMAGE", tier === 2 ? "#ffb024" : "#ff4040")
@@ -4578,6 +4595,7 @@ export interface Game
     EndingMethods,
     FlybyMethods,
     VoidwingMethods,
+    VoidBossMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4593,4 +4611,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

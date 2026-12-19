@@ -124,7 +124,7 @@ export const drawPlayMethods = {
             this.drawVoid(ctx, e.x, e.y, false, e.hurt > 0 || this.bossFlash > 0, false, true)
             ctx.restore()
           } else {
-            this.drawVoid(ctx, e.x, e.y, e.open, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0)
+            this.drawVoid(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, false, this.voidWear(e))
           }
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
@@ -329,6 +329,7 @@ export const drawPlayMethods = {
     this.drawFrostBreath(ctx)
     this.drawWingBeam(ctx)
     this.drawVoidwingAttacks(ctx)
+    this.drawVoidAttacks(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
@@ -390,6 +391,8 @@ export const drawPlayMethods = {
         this.drawQuill(ctx, b.x, b.y, b.vx, b.vy)
       } else if (b.style === "ring") {
         this.drawSolarRing(ctx, b)
+      } else if (b.style === "orb" && this.stage === 10 && this.wave === "boss") {
+        this.drawVoidOrb(ctx, b)
       } else if (b.style === "orb") {
         ctx.fillStyle = "#1a0c08"
         ctx.fillRect((b.x - 3) | 0, (b.y - 3) | 0, 7, 7)

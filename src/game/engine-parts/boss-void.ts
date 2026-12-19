@@ -162,56 +162,10 @@ export const bossVoidMethods = {
     if (k > 0.34 && k < 0.52) this.bossWind = Math.max(this.bossWind, 0.2)
     if (!e.shotA && k > 0.5) {
       e.shotA = true
-      this.armFoe(e.x - 12, e.y + 16, -16, 42, 1, "pulse")
-      this.armFoe(e.x + 12, e.y + 16, 16, 42, 1, "pulse")
+      this.voidOrb(e.x - 12, e.y + 16, -16, 42)
+      this.voidOrb(e.x + 12, e.y + 16, 16, 42)
       this.sfx.voidShot()
     }
-  },
-
-  runVoidGaze(this: Game, e: Enemy, k: number): void {
-    const lock = clamp(this.bossAimX, 40, W - 40)
-    const rim = 74
-    if (k < 0.22) {
-      this.bossPose = "move"
-      const d = easeInOut(k / 0.22)
-      e.x = lerp(this.bossFromX, lock, d)
-      e.y = rim
-      this.voidGaze = -1
-      this.voidGazeHot = false
-      return
-    }
-    e.x = lock
-    e.y = rim
-    if (!e.shotA) {
-      e.shotA = true
-      this.sfx.voidBeam(false)
-    }
-    if (k < 0.5) {
-      this.bossPose = "attack"
-      this.bossWind = Math.max(this.bossWind, 0.35)
-      this.voidGaze = lock
-      this.voidGazeHot = false
-      return
-    }
-    if (k < 0.78) {
-      this.bossPose = "attack"
-      this.bossWind = Math.max(this.bossWind, 0.45)
-      this.voidGaze = lock
-      this.voidGazeHot = true
-      if (!e.shotB) {
-        e.shotB = true
-        this.sfx.voidBeam(true)
-      }
-      if (!this.glazeHit && Math.abs(this.player.x - lock) < 13 && this.player.y > 70) {
-        this.glazeHit = true
-        this.nickFrost()
-      }
-      return
-    }
-    this.voidGaze = k < 0.96 ? lock : -1
-    this.voidGazeHot = false
-    this.bossPose = "idle"
-    e.open = true
   },
 
   runVoidFan(this: Game, e: Enemy, k: number): void {
@@ -231,14 +185,14 @@ export const bossVoidMethods = {
     }
     if (!e.shotA) {
       e.shotA = true
-      this.armFoe(e.x - 26, e.y + 18, -16, 38, 1, "pulse")
-      this.armFoe(e.x + 26, e.y + 18, 16, 38, 1, "pulse")
+      this.voidOrb(e.x - 26, e.y + 18, -16, 38)
+      this.voidOrb(e.x + 26, e.y + 18, 16, 38)
       this.sfx.voidShot()
     }
     if (!e.shotB && k > 0.62) {
       e.shotB = true
-      this.armFoe(e.x - 8, e.y + 20, -6, 46, 1, "pulse")
-      this.armFoe(e.x + 8, e.y + 20, 6, 46, 1, "pulse")
+      this.voidOrb(e.x - 8, e.y + 20, -6, 46)
+      this.voidOrb(e.x + 8, e.y + 20, 6, 46)
     }
   },
 
@@ -260,13 +214,13 @@ export const bossVoidMethods = {
     }
     if (!e.shotA) {
       e.shotA = true
-      this.armFoe(e.x, e.y + 20, 0, 34, 1, "pulse")
+      this.voidOrb(e.x, e.y + 20, 0, 34)
       this.sfx.voidShot()
     }
     if (!e.shotB && k > 0.64) {
       e.shotB = true
-      this.armFoe(e.x - 18, e.y + 20, 0, 42, 1, "pulse")
-      this.armFoe(e.x + 18, e.y + 20, 0, 42, 1, "pulse")
+      this.voidOrb(e.x - 18, e.y + 20, 0, 42)
+      this.voidOrb(e.x + 18, e.y + 20, 0, 42)
     }
   },
 
