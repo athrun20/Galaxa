@@ -337,6 +337,7 @@ export const drawPlayMethods = {
     this.drawVoidAttacks(ctx)
     this.drawBroodAttacks(ctx)
     this.drawCloneAttacks(ctx)
+    this.drawEvents(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
@@ -441,6 +442,8 @@ export const drawPlayMethods = {
         this.shot(ctx, (b.x - 1) | 0, (b.y - 2) | 0, 3, 5, "#ff5a12")
         ctx.fillStyle = "#fff6d2"
         ctx.fillRect(b.x | 0, (b.y - 1) | 0, 1, 2)
+      } else if (b.style === "mine") {
+        this.drawMine(ctx, b)
       } else if (b.style === "egg") {
         this.drawEgg(ctx, b)
       } else if (b.style === "acid") {
@@ -935,6 +938,7 @@ export const drawPlayMethods = {
     if (e.kind === "boss") return this.sprites.boss
     if (e.kind === "pod") return this.sprites.pod
     if (e.kind === "bee") return this.sprites.bee
+    if (e.kind === "miner") return this.sprites.miner
     return e.tint === "blue" ? this.sprites.blue : this.sprites.red
   },
 

@@ -1142,6 +1142,88 @@ export class Sfx {
     }
   }
 
+  // A mine dropping from a mine layer: a soft metallic clunk.
+  minePlop() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("triangle", 420, 180, t, 0.1, 0.08, 0.003)
+      this.voice("square", 1300, 1300, t, 0.03, 0.03, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A mine bursting into shrapnel: a sharp crack.
+  mineBurst() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.18, 0.22, 3000, 600, 1, "bandpass", 0.002)
+      this.voice("square", 600, 90, t, 0.16, 0.08, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The bonus UFO crossing: the classic warbling siren, for `seconds`.
+  ufo(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const d = Math.max(0.5, Math.min(6, seconds))
+    try {
+      const o = ctx.createOscillator()
+      o.type = "square"
+      o.frequency.value = 700
+      const wob = ctx.createOscillator()
+      wob.frequency.value = 7
+      const wg = ctx.createGain()
+      wg.gain.value = 180
+      const lp = ctx.createBiquadFilter()
+      lp.type = "lowpass"
+      lp.frequency.value = 2200
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.05, t + 0.15)
+      g.gain.setValueAtTime(0.05, t + d - 0.3)
+      g.gain.linearRampToValueAtTime(0.0001, t + d)
+      wob.connect(wg)
+      wg.connect(o.frequency)
+      o.connect(lp)
+      lp.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      wob.start(t)
+      o.stop(t + d + 0.05)
+      wob.stop(t + d + 0.05)
+      o.onended = () => {
+        o.disconnect()
+        wob.disconnect()
+        wg.disconnect()
+        lp.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The meteor shower's warning: two falling alarm tones.
+  meteorWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (const at of [0, 0.4]) {
+        this.voice("square", 980, 520, t + at, 0.32, 0.08, 0.005)
+        this.voice("sawtooth", 990, 525, t + at, 0.32, 0.04, 0.005)
+      }
+      this.noiseBand(t + 0.8, 0.6, 0.12, 400, 1800, 1, "bandpass", 0.2)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // EVIL CLONE: digital glitching for `seconds`, a stutter of random blips.
   ccGlitch(seconds: number) {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
