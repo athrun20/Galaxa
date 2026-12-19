@@ -270,6 +270,8 @@ export class Game {
   evUfoAt = -1
   evShowerAt = -1
   evTotal = 0
+  // How many bonus UFOs in a row have been shot down (missing one resets it).
+  ufoStreak = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -850,6 +852,7 @@ export class Game {
     this.twinScripted = false
     this.player = { x: W / 2, y: 166, alive: true, dual: this.twin && !this.daily, invuln: 0 }
     this.score = 0
+    this.ufoStreak = 0
     this.kills = 0
     this.resetRunProgress()
     this.bossesDown = 0
@@ -931,6 +934,7 @@ export class Game {
     }
     this.resetSwallow()
     this.score = 0
+    this.ufoStreak = 0
     this.kills = 0
     this.resetRunProgress()
     this.bossesDown = 0
