@@ -41,7 +41,7 @@ import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-p
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
-import { type EventMethods, eventMethods, type Meteor, type Ufo } from "./engine-parts/events"
+import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -272,6 +272,14 @@ export class Game {
   evTotal = 0
   // How many bonus UFOs in a row have been shot down (missing one resets it).
   ufoStreak = 0
+  // The ambush (seconds in, -1 when none, and the squad's enemy ids), the
+  // rescue pod and the wingman it frees, and when each of these starts.
+  ambushT = -1
+  ambushIds: number[] = []
+  pod: RescuePod | null = null
+  wing: Wingman | null = null
+  evAmbushAt = -1
+  evRescueAt = -1
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -853,6 +861,7 @@ export class Game {
     this.player = { x: W / 2, y: 166, alive: true, dual: this.twin && !this.daily, invuln: 0 }
     this.score = 0
     this.ufoStreak = 0
+    this.wing = null
     this.kills = 0
     this.resetRunProgress()
     this.bossesDown = 0
@@ -935,6 +944,7 @@ export class Game {
     this.resetSwallow()
     this.score = 0
     this.ufoStreak = 0
+    this.wing = null
     this.kills = 0
     this.resetRunProgress()
     this.bossesDown = 0
@@ -1611,6 +1621,7 @@ export class Game {
     }
     this.muzzle = weapon === "lance" ? 0.09 : 0.07
     this.shotAt = this.time
+    this.wingFire()
     if (weapon === "lance") this.sfx.lance()
     else this.sfx.shoot()
   }

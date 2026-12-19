@@ -1209,6 +1209,31 @@ export class Sfx {
     }
   }
 
+  // The ambush warning: two quick rising whoops.
+  ambushWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (const at of [0, 0.3]) {
+        this.voice("sawtooth", 300, 1100, t + at, 0.24, 0.08, 0.005)
+        this.voice("square", 302, 1110, t + at, 0.24, 0.04, 0.005)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The rescue pod appearing: a hopeful little distress beacon.
+  podCall() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      ;[0, 0.16, 0.32].forEach((at, i) => this.voice("triangle", [880, 1175, 1568][i]!, [880, 1175, 1568][i]!, t + at, 0.12, 0.1, 0.004))
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The meteor shower's warning: two falling alarm tones.
   meteorWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
