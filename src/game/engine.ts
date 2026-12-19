@@ -37,6 +37,7 @@ import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } fr
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
+import { type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -183,6 +184,19 @@ export class Game {
   wingBeam = -1
   wingBeamHot = false
   wingBeamHit = false
+  // The VOIDWING's weapons: when each wing gun last fired, where each aimed
+  // burst is locked, where its lance starts and ends a sweep, when it locked
+  // on with missiles and opened its fighter bays, and its smoke timer.
+  vwMuzzle: number[] = [-9, -9]
+  vwAims: ({ x: number; y: number } | undefined)[] = []
+  vwBeamFrom = 0
+  vwBeamTo = 0
+  vwLockAt = -9
+  vwBayAt = -9
+  vwSmokeAt = 0
+  // Which phase its attack list is on, and how far through it.
+  vwTier = 0
+  vwStep = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1961,6 +1975,7 @@ export class Game {
         if (b.style === "acid") this.mote(b.x, b.y - 2, (Math.floor(this.time * 14) % 2 === 0) ? "#c6ff48" : "#3a7818")
         else if (b.style === "stinger") this.mote(b.x, b.y - 3, "#ff70e0")
         else if (b.style === "drone") this.mote(b.x, b.y, b.hunt > 0 ? "#7ee8d8" : "#ff78e4")
+        else if (b.style === "hunter") this.mote(b.x - b.vx * 0.06, b.y - b.vy * 0.06, "#7a7a88")
       }
       if (b.y < -8 || b.y > H + 8 || b.x < -8 || b.x > W + 8) {
         if (b.style === "acid") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), "#7ad028", 8)
@@ -2456,7 +2471,7 @@ export class Game {
       }
       this.hitstop = e.kind === "mega" ? 0.045 : 0.02
       this.bump(e.kind === "mega" ? 0.34 : 0.08)
-      if (e.kind === "mega" && e.pattern !== 6 && !this.bossAdds && this.notePhase(e) >= 2) {
+      if (e.kind === "mega" && e.pattern !== 6 && !this.isVoidwing(e) && !this.bossAdds && this.notePhase(e) >= 2) {
         this.bossAdds = true
         this.spawnEscorts()
       }
@@ -2992,6 +3007,12 @@ export class Game {
     const tier = ratio <= 0.3 ? 3 : ratio <= mid ? 2 : 1
     if (tier !== this.bossTier) {
       this.bossTier = tier
+      if (this.isVoidwing(e) && tier >= 2) {
+        // Its armour giving way, called out so the player feels the progress.
+        this.popup(W / 2, 96, tier === 2 ? "ARMOR BREACHED" : "CRITICAL DAMAGE", tier === 2 ? "#ffb024" : "#ff4040")
+        this.burst(e.x, e.y, "#ffb024", 12)
+        this.sfx.explode(true)
+      }
       if (tier === 2) {
         this.bossState = "BOSS_PHASE_2"
         this.bossFlash = 0.45
@@ -4543,6 +4564,7 @@ export interface Game
   extends IntroMethods,
     EndingMethods,
     FlybyMethods,
+    VoidwingMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4558,4 +4580,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

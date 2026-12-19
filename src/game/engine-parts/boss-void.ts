@@ -392,70 +392,6 @@ export const bossVoidMethods = {
     e.diveSide = dest >= from ? 1 : -1
   },
 
-  runVoidwingCannons(this: Game, e: Enemy, k: number): void {
-    this.flyVoidwing(e, k)
-    this.bossPose = k < 0.2 ? "move" : "attack"
-    this.bossWind = Math.max(this.bossWind, 0.2)
-    const y = e.y + 6
-    const left = e.x - 34
-    const right = e.x + 34
-    const spread = this.bossPhase(e) >= 2
-    if (k >= 0.34 && this.cannonWave < 1) {
-      this.cannonWave = 1
-      this.armFoe(left, y, -6, 42, 1, "plasma")
-      this.sfx.cannon()
-    }
-    if (k >= 0.46 && this.cannonWave < 2) {
-      this.cannonWave = 2
-      this.armFoe(right, y, 6, 42, 1, "plasma")
-      this.sfx.cannon()
-    }
-    if (k >= 0.62 && this.cannonWave < 3) {
-      this.cannonWave = 3
-      if (spread) {
-        this.armFoe(left, y, -16, 36, 1, "plasma")
-        this.armFoe(left, y, 0, 40, 1, "plasma")
-        this.armFoe(left, y, 16, 36, 1, "plasma")
-      } else this.armFoe(left, y, -4, 44, 1, "plasma")
-      this.sfx.cannon()
-    }
-    if (k >= 0.74 && this.cannonWave < 4) {
-      this.cannonWave = 4
-      this.armFoe(right, y, 4, 44, 1, "plasma")
-      this.sfx.cannon()
-    }
-  },
-
-  runVoidwingLance(this: Game, e: Enemy, k: number): void {
-    this.flyVoidwing(e, k)
-    if (k < 0.22) {
-      this.bossPose = "move"
-      this.wingBeam = -1
-      this.wingBeamHot = false
-      return
-    }
-    if (k < 0.84) {
-      this.bossPose = "attack"
-      e.open = true
-      this.wingBeam = e.x
-      this.wingBeamHot = k >= 0.4
-      if (!e.shotB && k >= 0.28) {
-        e.shotB = true
-        this.sfx.wingLance(false)
-      }
-      if (!e.shotA && k >= 0.4) {
-        e.shotA = true
-        this.sfx.wingLance(true)
-      }
-      if (this.wingBeamHot) this.touchWingBeam()
-      return
-    }
-    this.wingBeam = -1
-    this.wingBeamHot = false
-    this.bossPose = "idle"
-    e.open = true
-  },
-
   touchWingBeam(this: Game): void {
     if (!this.wingBeamHot || this.wingBeamHit) return
     if (!this.player.alive || this.player.invuln > 0 || this.mode !== "playing") return
@@ -468,32 +404,6 @@ export const bossVoidMethods = {
     this.killPlayer()
   },
 
-  runVoidwingMissiles(this: Game, e: Enemy, k: number): void {
-    this.flyVoidwing(e, k)
-    if (k < 0.26) {
-      this.bossPose = "move"
-      return
-    }
-    if (k < 0.5) {
-      this.bossPose = "attack"
-      this.bossWind = Math.max(this.bossWind, 0.28)
-      if (!e.shotB) {
-        e.shotB = true
-        this.sfx.wingLance(false)
-      }
-      return
-    }
-    if (!e.shotA) {
-      e.shotA = true
-      this.bossPose = "attack"
-      const tips = this.bossTick % 2 === 0 ? [-50, 50] : [-50, 0, 50]
-      for (const ox of tips) {
-        const x = clamp(e.x + ox, 18, W - 18)
-        this.armFoe(x, e.y + (ox === 0 ? 12 : 2), ox * 0.12, 26, 1, "hunter", 0.38)
-      }
-      this.sfx.wingShot()
-    }
-  },
 }
 
 export type BossVoidMethods = typeof bossVoidMethods
