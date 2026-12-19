@@ -224,17 +224,17 @@ export const drawHudMethods = {
       }
       return
     }
-    if (t < 1.1) {
-      this.ink(ctx, "BOSS DESTROYED", W / 2, 40, "#f4f4f4")
-      this.ink(ctx, bonus, W / 2, 52, "#ffb000")
-    } else if (t < 2.2) {
+    if (t < 1.4) {
       this.ink(ctx, "MISSION COMPLETE", W / 2, 36, "#f4f4f4")
-      this.ink(ctx, "BOSS BONUS", W / 2, 48, "#ffb000")
-      this.ink(ctx, bonus, W / 2, 60, "#f4f4f4")
-    } else if (t < 2.75) {
+      this.ink(ctx, `BOSS BONUS ${bonus}`, W / 2, 48, "#ffb000")
+    } else if (t < 2) {
       this.drawCharge(ctx, t)
-    } else {
-      this.ink(ctx, "TRAVELING", 8, 168, "#3ee0ff", "left")
+    } else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {
+      // Where we're headed, as it opens up ahead.
+      const fade = clamp(Math.min((t - 2.9) / 0.3, (4.25 - t) / 0.3), 0, 1)
+      ctx.globalAlpha = fade
+      this.ink(ctx, sectorFor(this.pendingStage).title, W / 2, 132, "#3ee0ff")
+      ctx.globalAlpha = 1
     }
   },
 
