@@ -1209,6 +1209,19 @@ export class Sfx {
     }
   }
 
+  // The marching wall's step: one of four falling bass notes, round and round.
+  marchStep(note: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = [98, 87, 78, 73][note % 4]!
+    try {
+      this.voice("square", f, f * 0.96, t, 0.09, 0.07, 0.003)
+      this.voice("triangle", f * 2, f * 1.9, t, 0.06, 0.04, 0.003)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The ambush warning: two quick rising whoops.
   ambushWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
