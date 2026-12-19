@@ -19,7 +19,6 @@ const BREAK = 0.8
 const COPY_LAG = 4.2
 const COPY_SPEED = 74
 const COPY_GAP = 0.3
-const COPY_HIT = 10
 // Afterimages (phase 3): three copies spread out; only the one with the red
 // eye is real. They fire at these points of the move.
 const GHOST_SPOTS = [32, 80, 128]
