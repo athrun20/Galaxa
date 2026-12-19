@@ -208,7 +208,10 @@ export function installDebugHooks(game: Game): void {
     env: () => game.envId || "stars",
     heat: () => Math.round(game.heat),
     shots: () => game.bullets.filter((b) => b.alive && !b.friendly).map((b) => b.style),
-    foes: () => game.bullets.filter((b) => b.alive && !b.friendly).map((b) => ({ style: b.style, x: Math.round(b.x), y: Math.round(b.y), hunt: Math.round(b.hunt), arc: Math.round(b.arc * 100) / 100, wide: b.wide })),
+    foes: () => [
+      ...game.bullets.filter((b) => b.alive && !b.friendly).map((b) => ({ style: b.style, x: Math.round(b.x), y: Math.round(b.y), hunt: Math.round(b.hunt), arc: Math.round(b.arc * 100) / 100, wide: b.wide })),
+      ...game.meteors.map((r) => ({ style: "rock", x: Math.round(r.x), y: Math.round(r.y), hunt: 0, arc: 0, wide: r.r })),
+    ],
     notes: () => game.notes.slice(),
     mix: () => game.sfx.mix(),
     roster: () => game.enemies.filter((e) => e.alive).map((e) => ({ kind: e.kind, tint: e.tint, hp: e.hp, max: e.hpMax, open: e.open, x: Math.round(e.x), y: Math.round(e.y), state: e.state })),

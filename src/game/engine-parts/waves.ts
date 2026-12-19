@@ -22,6 +22,7 @@ export const wavesMethods = {
     const plan = this.wavePlan()
     const shaped = plan.style !== "column" && plan.style !== "pincer" && plan.style !== "drop" && plan.style !== "rise" && plan.style !== "pass"
     if (!plan.pass && !shaped) plan.spots = this.seedPods(plan.spots)
+    if (!plan.pass) plan.spots = this.seedMiners(plan.spots)
     this.enterStyle = plan.style
     const list: Enemy[] = []
     plan.spots.forEach((spot, index) => {
@@ -80,6 +81,7 @@ export const wavesMethods = {
     })
     this.enemies = list
     this.bossState = "NO_BOSS"
+    this.planEvents()
     this.say(`[STAGE] ${this.stage} bossStage=${this.isBossStage()}`)
     this.say(`[STAGE START] currentStage = ${this.stage} isBossStage = ${this.isBossStage()}`)
     this.say(`[BOSS CHECK] stage=${this.stage} bossStage=${this.isBossStage()}`)
@@ -373,11 +375,17 @@ export const wavesMethods = {
     const elite = (this.stage >= 6 && row === 2 && col === 2) || (this.stage >= 11 && row === 1 && col === 2)
     if (elite) return 3
     if (kind === "boss") return this.stage < 6 ? 2 : 3
-    if (kind === "butterfly") return 2
+    if (kind === "butterfly" || kind === "miner") return 2
     return 1
   },
 
   spawnDance(this: Game): void {
+    this.ufo = null
+    this.meteors = []
+    this.showerT = -1
+    this.showerMarks = []
+    this.evUfoAt = -1
+    this.evShowerAt = -1
     this.danceFlip = Math.random() < 0.5 ? -1 : 1
     this.danceLag = 0.92 + Math.random() * 0.16
     this.danceShift = Math.round((Math.random() - 0.5) * 8)

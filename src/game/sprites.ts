@@ -37,6 +37,18 @@ export const BUTTER = [
   "..R..R..",
 ]
 
+// The mine layer: a squat green beetle with a red-lit mine slung under it.
+export const MINER = [
+  "G.G....G.G",
+  ".GG.DD.GG.",
+  "GGGGGGGGGG",
+  "GDGGLLGGDG",
+  ".GGGGGGGG.",
+  "..DGMMGD..",
+  "...DMMD...",
+]
+export const MINER_PAL: Record<string, string> = { G: "#6ec828", D: "#1e3a10", L: "#f4f4f4", M: "#ff4040" }
+
 export const POD = [
   ".Y.WW.Y.",
   "YY.WW.YY",

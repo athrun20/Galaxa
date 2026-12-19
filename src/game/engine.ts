@@ -17,7 +17,7 @@ import { PHOENIX_BURST, PHOENIX_FALL, type PhoenixMethods, phoenixMethods } from
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
-import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
+import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
@@ -41,6 +41,7 @@ import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-p
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
+import { type EventMethods, eventMethods, type Meteor, type Ufo } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -257,6 +258,18 @@ export class Game {
   ccArrive = -1
   ccPieces: { sx: number; sy: number; x: number; y: number; vx: number; vy: number; a: number; spin: number }[] = []
   ccLastFall = 0
+  // Mid-stage events: the bonus UFO, the meteor shower (its clock, which
+  // way the rocks fly, when the next is marked, and the marks waiting), and
+  // what share of the formation must be left for each to start.
+  ufo: Ufo | null = null
+  meteors: Meteor[] = []
+  showerT = -1
+  showerDir = 1
+  showerNext = 0
+  showerMarks: { x: number; at: number }[] = []
+  evUfoAt = -1
+  evShowerAt = -1
+  evTotal = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -470,6 +483,7 @@ export class Game {
     lance: HTMLCanvasElement
     rapid: HTMLCanvasElement
     bee: HTMLCanvasElement
+    miner: HTMLCanvasElement
     red: HTMLCanvasElement
     blue: HTMLCanvasElement
     boss: HTMLCanvasElement
@@ -522,6 +536,7 @@ export class Game {
       lance: bake(LANCE_SHIP),
       rapid: bake(RAPID_SHIP),
       bee: bake(BEE),
+      miner: bake(MINER, MINER_PAL),
       red: bake(BUTTER),
       blue: bake(BUTTER, { ...PAL, R: PAL.B ?? "#4a74ff" }),
       boss: bake(BOSS),
@@ -1482,6 +1497,7 @@ export class Game {
       }
       this.maybeRelief()
     }
+    this.tickEvents(dt)
     if (this.bossFall > 0) {
       this.bossFall -= dt
       if (this.isFinalStage()) this.tickFinalRuin()
@@ -1896,6 +1912,18 @@ export class Game {
       e.y = p.y
       if (e.y > 132) e.x = clamp(e.x, 22, W - 22)
       const fake = e.pattern === 2
+      if (e.kind === "miner") {
+        // Mine layers drop two mines on each dive instead of shooting.
+        if (!e.shotA && e.t > 0.3) {
+          e.shotA = true
+          this.layMine(e)
+        }
+        if (!e.shotB && e.t > 0.56) {
+          e.shotB = true
+          this.layMine(e)
+        }
+        continue
+      }
       if (!e.shotA && e.t > (fake ? 0.24 : 0.42)) {
         e.shotA = true
         this.enemyShoot(e)
@@ -1993,6 +2021,10 @@ export class Game {
           b.alive = false
         }
         continue
+      }
+      if (!b.friendly && b.style === "mine") {
+        this.tickMine(b)
+        if (!b.alive) continue
       }
       if (!b.friendly && b.style === "egg") {
         this.tickEgg(b, dt)
@@ -2286,6 +2318,7 @@ export class Game {
         continue
       }
       if (this.shootEgg(b)) continue
+      if (this.shootEvents(b)) continue
       if (this.shootGhost(b)) continue
       for (const e of this.enemies) {
         if (!e.alive || e.state === "wait" || e.fuse >= 0) continue
@@ -2746,6 +2779,7 @@ export class Game {
     if (e.kind === "pod") return 100
     if (e.kind === "dancer") return 100
     if (e.kind === "butterfly") return 80
+    if (e.kind === "miner") return 100
     return 50
   }
 
@@ -3326,6 +3360,7 @@ export class Game {
   }
 
   onClear() {
+    this.endEvents()
     if (this.hyperdriveActive || this.mode === "warp" || this.mode === "finale" || this.mode === "arrive") return
     const bossWave = this.wave === "boss"
     const dance = this.wave === "dance"
@@ -3823,7 +3858,7 @@ export class Game {
     const shrink = Math.min(0.55, Math.max(0, this.stage - 1) * 0.05)
     const calm = this.calm()
     if (e.kind === "bee") e.diveDur = Math.max(1.7, 2.7 - shrink) * calm
-    else if (e.kind === "butterfly") e.diveDur = Math.max(2.5, 3.5 - shrink * 0.5) * calm
+    else if (e.kind === "butterfly" || e.kind === "miner") e.diveDur = Math.max(2.5, 3.5 - shrink * 0.5) * calm
     else if (e.kind === "pod") e.diveDur = Math.max(2, 2.9 - shrink) * calm
     else e.diveDur = Math.max(2.4, 3.6 - shrink) * calm
     e.originX = s.x
@@ -4704,6 +4739,7 @@ export interface Game
     VoidBossMethods,
     BroodMethods,
     CloneMethods,
+    EventMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4719,4 +4755,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
