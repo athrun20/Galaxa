@@ -1430,7 +1430,7 @@ export const drawIceVoidBossesMethods = {
     }
   },
 
-  drawEvilClone(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, hurt: boolean, attack: boolean, side: number): void {
+  drawEvilClone(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, hurt: boolean, attack: boolean, side: number, wear = 0): void {
     const spr = hurt && this.cloneFlash ? this.cloneFlash : this.clone
     const hover = Math.round(Math.sin(this.time * 1.7))
     const mirror = clamp(-this.vx / 160, -1, 1)
@@ -1444,11 +1444,23 @@ export const drawIceVoidBossesMethods = {
     ctx.save()
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(spr, dx, dy)
-    const eye = attack || pulse > 0.6 ? "#fff0e0" : "#ff4040"
-    ctx.fillStyle = eye
-    ctx.fillRect(dx + 26, dy + 24, 1, 1)
-    if (attack) ctx.fillRect(dx + 25, dy + 25, 2, 1)
+    if (!hurt && !this.ccFake) this.drawCloneWounds(ctx, dx, dy, wear)
+    // Its eye: the real one burns red with a glow; a fake's is dull.
+    if (this.ccFake) {
+      ctx.fillStyle = "#6a3040"
+      ctx.fillRect(dx + 26, dy + 24, 1, 1)
+    } else {
+      const eye = attack || pulse > 0.6 ? "#fff0e0" : "#ff4040"
+      ctx.fillStyle = "rgba(255, 64, 64, 0.35)"
+      ctx.fillRect(dx + 24, dy + 22, 5, 5)
+      ctx.fillStyle = eye
+      ctx.fillRect(dx + 26, dy + 24, 1, 1)
+      if (attack) ctx.fillRect(dx + 25, dy + 25, 2, 1)
+    }
+    // Its engines; as it weakens the left one sputters.
+    const sputter = wear > 0.6 && Math.floor(this.time * 9) % 3 !== 0
     for (const ex of [dx + 16, dx + 32]) {
+      if (sputter && ex === dx + 16) continue
       const len = 2 + flick + (this.bossPose === "move" ? 2 : 0)
       ctx.fillStyle = "#ff3818"
       ctx.fillRect(ex, dy + 4 - len, 3, len)
