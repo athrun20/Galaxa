@@ -596,6 +596,7 @@ export const wavesMethods = {
 
   sampleDive(this: Game, e: Enemy, u: number): { x: number; y: number } {
     if (e.pattern === 4) return this.samplePass(e, u)
+    if (e.pattern === 9) return this.sampleAmbush(e, u)
     if (e.kind === "butterfly") return this.sampleWide(e, u)
     if (e.pattern === 1) return this.sampleCurve(e, u)
     if (e.pattern === 2) return this.sampleFake(e, u)

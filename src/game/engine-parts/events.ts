@@ -1,10 +1,11 @@
 import type { Game } from "@/game/engine"
 import type { Bullet, Enemy, Spot } from "./shared"
-import { H, W, clamp } from "./shared"
+import { H, W, clamp, lerp } from "./shared"
 import { drawText } from "@/game/font"
 
 // Regular-stage extras: the mine layer enemy, and the surprise events that
-// can happen mid-stage (a bonus UFO and a meteor shower).
+// can happen mid-stage (a bonus UFO, a meteor shower, an ambush from below,
+// and a rescue pod that gives you a wingman).
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
 // Mines: how fast they sink, how high above the player's row they burst,
@@ -24,9 +25,23 @@ const SHOWER_WARN = 1.3
 const SHOWER_LEN = 4.2
 const SHOWER_GAP = 0.36
 const ROCK_MARK = 0.6
+// The ambush: warning time, how many come (more from stage 12), the
+// enemies' climb time, and the bonus for shooting them all.
+const AMBUSH_WARN = 1.4
+const AMBUSH_CLIMB = 3.2
+const AMBUSH_BONUS = 500
+// The rescue pod: how fast it drifts down, how many hits free it, and how
+// long the freed wingman flies with you.
+const POD_FALL = 15
+const POD_LIFE = 4
+const WING_LIFE = 15
 
 export type Ufo = { x: number; y: number; dir: number; hp: number; hurt: number; t: number }
 export type Meteor = { x: number; y: number; vx: number; vy: number; r: number; hp: number; a: number; spin: number }
+export type RescuePod = { x: number; y: number; hp: number; hurt: number; t: number }
+export type Wingman = { x: number; y: number; t: number; leaving: boolean }
+
+const CYAN = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 
 export const eventMethods = {
   /* Turns one or two butterflies in a formation into mine layers (from
@@ -80,10 +95,22 @@ export const eventMethods = {
     this.endEvents()
     this.evTotal = this.enemies.filter((e) => e.alive && e.kind !== "mega").length
     if (this.isBossStage() || this.wave !== "swarm" || this.evTotal < 4) return
-    const ufo = this.stage >= 3 && Math.random() < 0.45
-    const shower = this.stage >= 5 && Math.random() < 0.38
-    if (ufo) this.evUfoAt = shower ? 0.75 : 0.6
-    if (shower) this.evShowerAt = ufo ? 0.42 : 0.55
+    // Each event rolls its own chance; at most two happen in one stage.
+    const rolled: ("ufo" | "shower" | "ambush" | "rescue")[] = []
+    if (this.stage >= 3 && Math.random() < 0.45) rolled.push("ufo")
+    if (this.stage >= 5 && Math.random() < 0.38) rolled.push("shower")
+    if (this.stage >= 6 && Math.random() < 0.3) rolled.push("ambush")
+    if (this.stage >= 4 && Math.random() < 0.3) rolled.push("rescue")
+    while (rolled.length > 2) rolled.splice(Math.floor(Math.random() * rolled.length), 1)
+    // The first starts earlier in the stage than the second.
+    const marks = rolled.length > 1 ? [0.78, 0.45] : [0.6]
+    rolled.forEach((ev, i) => {
+      const at = marks[i] ?? 0.5
+      if (ev === "ufo") this.evUfoAt = at
+      else if (ev === "shower") this.evShowerAt = at
+      else if (ev === "ambush") this.evAmbushAt = at
+      else this.evRescueAt = at
+    })
   },
 
   // Ends any events (a stage ending, or a bonus or boss stage starting).
@@ -94,6 +121,11 @@ export const eventMethods = {
     this.showerMarks = []
     this.evUfoAt = -1
     this.evShowerAt = -1
+    this.evAmbushAt = -1
+    this.evRescueAt = -1
+    this.ambushT = -1
+    this.ambushIds = []
+    this.pod = null
     this.evTotal = 0
   },
 
@@ -118,8 +150,162 @@ export const eventMethods = {
         this.showTip("meteor", "Meteor shower! The arrows at the top show where rocks come in. Dodge them or shoot them for points.")
       }
     }
+    if (this.wave === "swarm" && this.evTotal > 0) {
+      const left = this.enemies.filter((e) => e.alive && e.kind !== "mega").length / this.evTotal
+      if (this.evAmbushAt >= 0 && left <= this.evAmbushAt && this.showerT < 0) {
+        this.evAmbushAt = -1
+        this.ambushT = 0
+        this.sfx.ambushWarn()
+        this.showTip("ambush", "Ambush! Enemies are coming up from behind you. The arrows at the bottom show where.")
+      }
+      if (this.evRescueAt >= 0 && left <= this.evRescueAt && !this.pod) {
+        this.evRescueAt = -1
+        this.pod = { x: 30 + Math.random() * (W - 60), y: 8, hp: POD_LIFE, hurt: 0, t: 0 }
+        this.sfx.podCall()
+        this.showTip("rescue", "A ship is trapped in that cage! Shoot the cage to free it, and it will fly with you for a while.")
+      }
+    }
     this.tickUfo(dt)
     this.tickShower(dt)
+    this.tickAmbush(dt)
+    this.tickPod(dt)
+  },
+
+  /* The ambush: a warning, then a squad climbs up the screen's sides from
+     below, past the player, curving in toward the top and away. Shooting
+     every one of them earns a bonus. */
+  tickAmbush(this: Game, dt: number): void {
+    if (this.ambushT < 0) return
+    const before = this.ambushT
+    this.ambushT += dt
+    if (before < AMBUSH_WARN && this.ambushT >= AMBUSH_WARN) {
+      let id = 1
+      for (const e of this.enemies) id = Math.max(id, e.id + 1)
+      const size = this.stage >= 12 ? 6 : 4
+      this.ambushIds = []
+      const calm = this.calm()
+      for (let i = 0; i < size; i++) {
+        const side = i % 2 === 0 ? -1 : 1
+        const lane = side < 0 ? 22 + Math.floor(i / 2) * 9 : W - 22 - Math.floor(i / 2) * 9
+        const tough = this.stage >= 10 && i < 2
+        const e = this.makeEnemy({
+          id: id + i,
+          kind: tough ? "butterfly" : "bee",
+          tint: "red",
+          col: Math.floor(i / 2),
+          row: 4,
+          state: "dive",
+          x: lane,
+          y: H + 14,
+          diveDelay: Math.floor(i / 2) * 0.3,
+          diveSide: side,
+          diveDur: AMBUSH_CLIMB * calm,
+          originX: lane,
+          originY: H + 14,
+          onePass: true,
+          pattern: 9,
+          hp: tough ? 2 : 1,
+          hpMax: tough ? 2 : 1,
+        })
+        this.enemies.push(e)
+        this.ambushIds.push(e.id)
+      }
+      this.sfx.swarm()
+    }
+    if (this.ambushT < AMBUSH_WARN) return
+    // Once they are all gone: a bonus if every one was shot down.
+    const squad = this.enemies.filter((e) => this.ambushIds.includes(e.id))
+    if (squad.some((e) => e.alive)) return
+    if (squad.length && squad.every((e) => e.t < 1)) {
+      this.addScore(AMBUSH_BONUS)
+      this.popup(W / 2, 110, `AMBUSH CLEARED +${AMBUSH_BONUS}`, "#ff8080")
+      this.sfx.rescue()
+    }
+    this.ambushT = -1
+    this.ambushIds = []
+  },
+
+  // An ambusher's path: straight up its lane at the side, then a curve in
+  // toward the top of the screen and off it.
+  sampleAmbush(this: Game, e: Enemy, u: number): { x: number; y: number } {
+    const lane = e.originX
+    if (u < 0.45) {
+      const k = u / 0.45
+      return { x: lane + Math.sin(k * Math.PI * 2) * 3, y: lerp(H + 14, 72, 1 - (1 - k) * (1 - k)) }
+    }
+    const k = (u - 0.45) / 0.55
+    const s = k * k * (3 - 2 * k)
+    return { x: lerp(lane, W / 2 - e.diveSide * 24, s), y: lerp(72, -24, k * k) + Math.sin(k * Math.PI) * 10 }
+  },
+
+  /* The rescue pod: a caged ship drifting down. Shooting the cage open frees
+     it, and it flies beside you as a wingman for a while, firing when you
+     fire, until it is hit or its time runs out. */
+  tickPod(this: Game, dt: number): void {
+    const p = this.pod
+    if (p) {
+      p.t += dt
+      p.hurt = Math.max(0, p.hurt - dt)
+      p.y += POD_FALL * dt
+      p.x += Math.sin(p.t * 1.3) * 8 * dt
+      if (p.y > H + 16) this.pod = null
+    }
+    const w = this.wing
+    if (!w) return
+    if (w.leaving || !this.player.alive) {
+      w.leaving = true
+      w.y -= 120 * dt
+      if (w.y < -12) this.wing = null
+      return
+    }
+    w.t -= dt
+    if (w.t <= 0) {
+      w.leaving = true
+      this.popup(w.x, w.y - 10, "SEE YA!", "#3ee0ff")
+      return
+    }
+    const side = this.player.x < W / 2 ? 1 : -1
+    const reach = this.player.dual ? 22 : 15
+    const tx = clamp(this.player.x + side * reach, 8, W - 8)
+    w.x += (tx - w.x) * Math.min(1, dt * 8)
+    w.y += (this.player.y + 2 - w.y) * Math.min(1, dt * 6)
+    // Enemy shots can knock it out (it saves you a life, in a way).
+    for (const b of this.bullets) {
+      if (!b.alive || b.friendly) continue
+      if (Math.abs(b.x - w.x) > 4 || Math.abs(b.y - w.y) > 5) continue
+      b.alive = false
+      this.burst(w.x, w.y, "#f4f4f4", 10)
+      this.burst(w.x, w.y, "#3ee0ff", 6)
+      this.popup(w.x, w.y - 10, "WINGMAN DOWN", "#ff8080")
+      this.sfx.explode(false)
+      this.wing = null
+      return
+    }
+  },
+
+  // A cyan silhouette of a ship sprite (made once per sprite).
+  cyanShip(this: Game, ship: HTMLCanvasElement): HTMLCanvasElement {
+    const cached = CYAN.get(ship)
+    if (cached) return cached
+    const c = document.createElement("canvas")
+    c.width = ship.width
+    c.height = ship.height
+    const g = c.getContext("2d")
+    if (g) {
+      g.drawImage(ship, 0, 0)
+      g.globalCompositeOperation = "source-in"
+      g.fillStyle = "#3ee0ff"
+      g.fillRect(0, 0, c.width, c.height)
+    }
+    CYAN.set(ship, c)
+    return c
+  },
+
+  // The wingman's shot, fired whenever the player fires.
+  wingFire(this: Game): void {
+    const w = this.wing
+    if (!w || w.leaving) return
+    this.arm(w.x, w.y - 6, 0, -158, "pulse")
   },
 
   tickUfo(this: Game, dt: number): void {
@@ -221,6 +407,20 @@ export const eventMethods = {
       } else this.sfx.shieldHit()
       return this.spendShot(shot)
     }
+    const p = this.pod
+    if (p && Math.abs(shot.x - p.x) < 8 && Math.abs(shot.y - p.y) < 8) {
+      p.hp -= 1
+      p.hurt = 0.1
+      if (p.hp <= 0) {
+        this.burst(p.x, p.y, "#ff4040", 10)
+        this.burst(p.x, p.y, "#3ee0ff", 8)
+        this.popup(p.x, p.y - 12, "RESCUED!", "#3ee0ff")
+        this.sfx.rescue()
+        this.wing = { x: p.x, y: p.y, t: WING_LIFE, leaving: false }
+        this.pod = null
+      } else this.sfx.shieldHit()
+      return this.spendShot(shot)
+    }
     for (const r of this.meteors) {
       if (Math.hypot(shot.x - r.x, shot.y - r.y) > r.r + 2) continue
       r.hp -= 1
@@ -303,6 +503,65 @@ export const eventMethods = {
         ctx.fillStyle = "rgba(62, 224, 255, 0.18)"
         ctx.fillRect(x - 3, y + 3, 7, 8)
       }
+    }
+    // The ambush warning: arrows at the bottom of each side, pointing up,
+    // and a banner.
+    if (this.ambushT >= 0 && this.ambushT < AMBUSH_WARN + 0.5) {
+      const on = Math.floor(t * 10) % 2 === 0
+      if (this.ambushT < AMBUSH_WARN + 0.3 && on) {
+        for (const x of [24, W - 24]) {
+          ctx.fillStyle = "#ff4040"
+          for (let r = 0; r < 4; r++) ctx.fillRect(x - r, H - 26 + r, r * 2 + 1, 1)
+          ctx.fillRect(x - 1, H - 22, 3, 4)
+        }
+      }
+      const fade = clamp((AMBUSH_WARN + 0.5 - this.ambushT) / 0.3, 0, 1)
+      ctx.globalAlpha = fade
+      ctx.fillStyle = "rgba(14, 2, 2, 0.75)"
+      ctx.fillRect(0, 118, W, 14)
+      ctx.fillStyle = "#ff4040"
+      ctx.fillRect(0, 118, W, 1)
+      ctx.fillRect(0, 131, W, 1)
+      const word = "BEHIND YOU!"
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) drawText(ctx, word, W / 2 + ox, 122 + oy, "#2a0404", "center")
+      drawText(ctx, word, W / 2, 122, on ? "#ffb0b0" : "#ff4040", "center")
+      ctx.globalAlpha = 1
+    }
+    // The rescue pod: a trapped ship behind red energy bars, which break
+    // away one by one as it is shot.
+    const p = this.pod
+    if (p) {
+      const x = Math.round(p.x)
+      const y = Math.round(p.y)
+      const ship = this.sprites.player
+      ctx.fillStyle = "rgba(62, 224, 255, 0.15)"
+      ctx.fillRect(x - 8, y - 7, 17, 15)
+      ctx.drawImage(ship, x - Math.floor(ship.width / 2), y - Math.floor(ship.height / 2))
+      const bars = p.hp
+      const flick = Math.floor(t * 20) % 3
+      ctx.fillStyle = p.hurt > 0 ? "#ffffff" : flick === 0 ? "#ff8080" : "#ff4040"
+      ctx.fillRect(x - 8, y - 8, 17, 1)
+      ctx.fillRect(x - 8, y + 8, 17, 1)
+      const spots = [-8, -3, 3, 8]
+      for (let i = 0; i < bars; i++) ctx.fillRect(x + spots[i]!, y - 8, 1, 17)
+      // A blinking beacon on top.
+      if (Math.floor(t * 4) % 2 === 0) {
+        ctx.fillStyle = "#3ee0ff"
+        ctx.fillRect(x, y - 10, 1, 2)
+      }
+    }
+    // The wingman, outlined in cyan; it blinks in its last seconds.
+    const w = this.wing
+    if (w && (w.leaving || w.t > 3 || Math.floor(t * 8) % 2 === 0)) {
+      const ship = this.sprites.player
+      const px = Math.round(w.x - ship.width / 2)
+      const py = Math.round(w.y - ship.height / 2)
+      // A cyan outline: its silhouette drawn around it, then the ship.
+      const glow = this.cyanShip(ship)
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) ctx.drawImage(glow, px + ox, py + oy)
+      this.stamp(ctx, ship, px, py, ship.width, ship.height)
+      ctx.fillStyle = Math.floor(t * 16) % 2 ? "#ffb000" : "#f4f4f4"
+      ctx.fillRect(px + Math.floor(ship.width / 2), py + ship.height - 1, 1, 2)
     }
     // Where meteors are about to come in: blinking warning chevrons.
     for (const m of this.showerMarks) {
