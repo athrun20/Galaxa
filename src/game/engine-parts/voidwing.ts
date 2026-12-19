@@ -11,6 +11,11 @@ import { H, W, clamp, lerp } from "./shared"
 // it will cover marked, a lock-on around the ship, or the bay doors opening.
 
 export const VOIDWING_LIFE = 44
+// Its death, in seconds: explosions run along its wounds, it snaps in half,
+// and the halves fall away towards Earth and burn up.
+export const VOIDWING_FALL = 3.4
+const SNAP = 1.0
+const BURN_UP = 2.9
 
 // Where its wing guns are, relative to its centre.
 const GUN_X = 30
@@ -87,7 +92,8 @@ export const voidwingMethods = {
       this.wingBeamHit = false
       return
     }
-    // Hold still while it charges and fires.
+    // It holds still while it charges, then (in phase 3) slides along with its
+    // beam as it sweeps, so the beam always comes out of its belly gun.
     e.y = lerp(e.y, 66, 0.1)
     if (!e.shotB) {
       e.shotB = true
@@ -99,6 +105,7 @@ export const voidwingMethods = {
       this.vwBeamTo = sweep ? clamp(from + dir * SWEEP, 10, W - 10) : from
     }
     if (k < FIRE_FROM) {
+      e.x = this.vwBeamFrom
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.3)
       this.wingBeam = this.vwBeamFrom
@@ -114,6 +121,7 @@ export const voidwingMethods = {
       }
       const u = ease((k - FIRE_FROM) / (FIRE_TO - FIRE_FROM) / 0.85)
       this.wingBeam = lerp(this.vwBeamFrom, this.vwBeamTo, u)
+      e.x = this.wingBeam
       this.wingBeamHot = true
       if (this.bossPhase(e) >= 3 || k > FIRE_FROM + 0.02) this.bump(0.04)
       this.touchWingBeam()
@@ -220,6 +228,128 @@ export const voidwingMethods = {
   // How battered it is, 0 (fresh) to 1 (nearly dead).
   voidwingWear(this: Game, e: Enemy): number {
     return e.hpMax > 0 ? clamp(1 - e.hp / e.hpMax, 0, 1) : 0
+  },
+
+  // Where each half of the broken ship is, `fall` seconds into its death:
+  // drifting apart, turning, dropping towards Earth and shrinking away.
+  voidwingHalf(this: Game, fall: number, side: number): { x: number; y: number; a: number; s: number } {
+    const u = Math.max(0, fall - SNAP)
+    return {
+      x: this.bossX + side * (u * 16 + u * u * 4),
+      y: this.bossY + u * u * 20 + u * 6,
+      a: side * (u * 0.55 + u * u * 0.12),
+      s: 1 - clamp(u / (VOIDWING_FALL - SNAP), 0, 1) * 0.55,
+    }
+  },
+
+  /* Its death, step by step: a chain of explosions along its wounds while it
+     shudders, a huge blast as it snaps in half, then the two halves fall away
+     towards Earth trailing fire and smoke, glowing as they hit the atmosphere,
+     and burn up in two last flashes. */
+  tickVoidwingFall(this: Game): void {
+    const fall = VOIDWING_FALL - this.bossFall
+    const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
+    const chain = [0.08, 0.28, 0.46, 0.62, 0.76, 0.88]
+    chain.forEach((at, i) => {
+      if (!cue(i + 1, at)) return
+      this.ruinStep = i + 1
+      const w = VOIDWING_WOUNDS[i % VOIDWING_WOUNDS.length]!
+      this.burst(this.bossX + w.x, this.bossY + w.y, i % 2 ? "#ffb024" : "#fff6d2", 8)
+      this.sfx.explode(false)
+      this.bump(0.35)
+      this.bossFlash = 0.12
+    })
+    if (fall < SNAP) this.bump(0.05)
+    if (cue(10, SNAP)) {
+      this.ruinStep = 10
+      this.burst(this.bossX, this.bossY, "#fff6d2", 18)
+      this.burst(this.bossX, this.bossY, "#ff5a12", 14)
+      this.sfx.explode(true)
+      this.sfx.titanCollapse()
+      this.bump(1)
+      this.bossFlash = 0.4
+    }
+    // Fire and smoke streaming from the falling halves.
+    if (fall > SNAP && fall < BURN_UP && !this.reduced) {
+      for (const side of [-1, 1]) {
+        const h = this.voidwingHalf(fall, side)
+        if (Math.random() < 0.5) this.mote(h.x + side * 10 * h.s, h.y - 4 * h.s, Math.random() < 0.5 ? "#ff8a3a" : "#5a5a68")
+      }
+    }
+    if (cue(11, BURN_UP)) {
+      this.ruinStep = 11
+      for (const side of [-1, 1]) {
+        const h = this.voidwingHalf(fall, side)
+        this.burst(h.x, h.y, "#ffd24a", 10)
+      }
+      this.sfx.explode(false)
+      this.bump(0.4)
+    }
+  },
+
+  drawVoidwingDeath(this: Game, ctx: CanvasRenderingContext2D): void {
+    const fall = VOIDWING_FALL - this.bossFall
+    const x = this.bossX
+    const y = this.bossY
+    const t = this.time
+    if (fall < SNAP) {
+      // Shuddering as explosions run along its wounds; sinking a little.
+      const jx = Math.round(Math.sin(t * 61) * (1 + fall * 1.5))
+      const sink = fall * 4
+      this.drawDreadnought(ctx, x + jx, y + sink, { open: true, hurt: Math.floor(t * 14) % 2 === 0, attack: false, gap: 1, wear: 1 })
+      const chain = [0.08, 0.28, 0.46, 0.62, 0.76, 0.88]
+      chain.forEach((at, i) => {
+        const age = fall - at
+        if (age < 0 || age > 0.3) return
+        const w = VOIDWING_WOUNDS[i % VOIDWING_WOUNDS.length]!
+        this.phoenixGlow(ctx, x + w.x + jx, y + w.y + sink, 6 + age * 40, 1 - age / 0.3, true)
+      })
+      return
+    }
+    // It snaps in half: each half drawn clipped from the whole ship.
+    const burn = clamp((fall - (SNAP + 0.5)) / (BURN_UP - SNAP - 0.5), 0, 1)
+    const gone = clamp((fall - BURN_UP) / 0.25, 0, 1)
+    for (const side of [-1, 1]) {
+      const h = this.voidwingHalf(fall, side)
+      ctx.save()
+      ctx.globalAlpha = 1 - gone
+      ctx.translate(h.x, h.y)
+      ctx.rotate(h.a)
+      ctx.scale(h.s, h.s)
+      ctx.translate(-x, -y)
+      ctx.beginPath()
+      if (side < 0) ctx.rect(x - 90, y - 40, 90, 90)
+      else ctx.rect(x, y - 40, 90, 90)
+      ctx.clip()
+      this.drawDreadnought(ctx, x, y, { open: true, hurt: false, attack: false, gap: 1, wear: 1 })
+      // The torn edge glows where it broke.
+      ctx.fillStyle = Math.floor(t * 16) % 2 ? "#ffb024" : "#ff5a12"
+      ctx.fillRect(side < 0 ? x - 2 : x, y - 16, 2, 30)
+      ctx.restore()
+      // Re-entry: a growing glow on its underside as it falls towards Earth.
+      if (gone < 1) {
+        this.phoenixGlow(ctx, h.x + side * 6 * h.s, h.y + 10 * h.s, 10 + burn * 18, (0.25 + 0.6 * burn) * (1 - gone), true)
+        this.phoenixGlow(ctx, h.x + side * 4 * h.s, h.y - 2, 6 * h.s, 0.6 * (1 - gone))
+      }
+    }
+    // The blast as it snaps.
+    const snap = fall - SNAP
+    if (snap < 0.4) {
+      this.phoenixGlow(ctx, x, y, 20 + snap * 160, 1 - snap / 0.4, true)
+      ctx.strokeStyle = `rgba(255, 240, 200, ${1 - snap / 0.4})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(x, y, 6 + snap * 180, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // The last flashes as both halves burn up.
+    if (fall > BURN_UP && fall < BURN_UP + 0.35) {
+      const k = (fall - BURN_UP) / 0.35
+      for (const side of [-1, 1]) {
+        const h = this.voidwingHalf(BURN_UP, side)
+        this.phoenixGlow(ctx, h.x, h.y, 8 + k * 30, 1 - k, true)
+      }
+    }
   },
 
   /* Its weapons' warnings and effects, drawn over the playfield: aim lines,

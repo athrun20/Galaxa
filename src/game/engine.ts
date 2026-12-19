@@ -37,7 +37,7 @@ import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } fr
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
-import { type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
+import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -1450,7 +1450,8 @@ export class Game {
           rock.y += rock.vy * dt
           rock.life -= dt
         }
-      } else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
+      } else if (this.bossPattern === 7 && this.stage === 5) this.tickVoidwingFall()
+      else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
       if (this.bossFall <= 0) {
         this.titanRocks = []
         this.onClear()
@@ -2570,7 +2571,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2584,6 +2585,11 @@ export class Game {
         // Let the roar and the collapse be heard over the music.
         this.sfx.pulseMusic(0.3, TITAN_FALL)
         this.bump(0.8)
+      } else if (e.pattern === 7 && this.stage === 5) {
+        // Its death plays out in the boss-fall tick: no fireworks over it.
+        this.wingBeam = -1
+        this.wingBeamHot = false
+        this.sfx.pulseMusic(0.35, VOIDWING_FALL)
       } else {
         this.firework(e.x - 10, e.y + 2, "#ffb000", true)
         this.firework(e.x + 8, e.y - 2, "#ff4040", false)
