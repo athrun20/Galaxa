@@ -2,6 +2,7 @@ import type { Game } from "@/game/engine"
 import type { Bullet, Enemy } from "./shared"
 import { H, W, clamp, lerp } from "./shared"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
+import { drawText } from "@/game/font"
 
 // The VOID (stage 10): a giant eye risen from the black hole. Its weapons
 // grow with each phase:
@@ -30,6 +31,8 @@ const CONSUME_ROCKS = [1.5, 2.6, 3.7]
 const CONSUME_RINGS = [2.0, 3.2]
 const CONSUME_PULL = 1.35
 const CONSUME_SHOTS = 15
+// How long its "IT HUNGERS" banner stays up, in seconds.
+const HUNGER_TEXT = 2.2
 // Its awakening after it rises from the black hole, in seconds: its eyelid
 // opens, it looks left, then right, then fixes on the player with a shriek.
 export const VOID_WAKE = 2.0
@@ -388,7 +391,6 @@ export const voidBossMethods = {
       // Room on screen for its rings and rocks together, for this move only.
       this.foeCap = CONSUME_SHOTS
       this.bossFromX = e.x
-      this.popup(W / 2, 144, "IT HUNGERS", "#ff4a8a")
       this.sfx.screech()
       this.sfx.vdDrone(1.2)
       this.bump(0.9)
@@ -670,6 +672,25 @@ export const voidBossMethods = {
       ctx.fillRect(0, 16, W, H - 32)
     }
     if (this.vdRage >= 0) return
+    // "IT HUNGERS": big, outlined and shaking, on a dark band below the
+    // black hole, so it reads over everything.
+    if (this.vdConsume >= 0 && this.vdConsume < HUNGER_TEXT) {
+      const f = this.vdConsume
+      const fade = clamp((HUNGER_TEXT - f) / 0.35, 0, 1) * clamp(f / 0.08, 0, 1)
+      const grow = f < 0.12 ? 3 : 2
+      const y = 138
+      const jx = f < 0.8 ? Math.round(Math.sin(t * 61) * 1) : 0
+      ctx.globalAlpha = fade
+      ctx.fillStyle = "rgba(10, 2, 14, 0.75)"
+      ctx.fillRect(0, y - 4, W, 5 * grow + 8)
+      ctx.fillStyle = "#ff4a8a"
+      ctx.fillRect(0, y - 4, W, 1)
+      ctx.fillRect(0, y + 5 * grow + 3, W, 1)
+      const word = "IT HUNGERS"
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) drawText(ctx, word, W / 2 + jx + ox!, y + oy!, "#1a0410", "center", grow)
+      drawText(ctx, word, W / 2 + jx, y, Math.floor(t * 10) % 2 === 0 ? "#ff6aa8" : "#ffe0f0", "center", grow)
+      ctx.globalAlpha = 1
+    }
     // The gravity well: streaks spiralling in towards the eye.
     if (this.bossAct === "well" && k < 0.92) {
       const strength = clamp((k - 0.05) / 0.2, 0, 1) * clamp((0.92 - k) / 0.1, 0, 1)
