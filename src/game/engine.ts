@@ -1998,12 +1998,13 @@ export class Game {
         if (b.style === "acid") this.mote(b.x, b.y - 2, (Math.floor(this.time * 14) % 2 === 0) ? "#c6ff48" : "#3a7818")
         else if (b.style === "stinger") this.mote(b.x, b.y - 3, "#ff70e0")
         else if (b.style === "drone") this.mote(b.x, b.y, b.hunt > 0 ? "#7ee8d8" : "#ff78e4")
+        else if (b.style === "meteor" && b.wide > 0) this.mote(b.x - b.vx * 0.1, b.y - b.vy * 0.1, Math.random() < 0.5 ? "#c060ff" : "#6a5a80")
         else if (b.style === "hunter") this.mote(b.x - b.vx * 0.06, b.y - b.vy * 0.06, "#7a7a88")
       }
       if (b.y < -8 || b.y > H + 8 || b.x < -8 || b.x > W + 8) {
         if (b.style === "acid") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), "#7ad028", 8)
         if (b.style === "ice" && b.y > 8) this.iceBreak(clamp(b.x, 4, W - 4), Math.min(b.y, H - 4))
-        if (b.style === "meteor") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), "#ff5a12", 7)
+        if (b.style === "meteor") this.burst(clamp(b.x, 8, W - 8), clamp(b.y, 24, H - 24), b.wide > 0 ? "#c060ff" : "#ff5a12", 7)
         if (b.style === "quill" && !this.reduced) {
           this.mote(clamp(b.x, 4, W - 4), clamp(b.y, 8, H - 4), "#ffd24a")
           this.mote(clamp(b.x, 4, W - 4), clamp(b.y, 8, H - 4), "#ff6a18")
@@ -2348,7 +2349,10 @@ export class Game {
         if (b.style === "ice" || b.style === "shard") this.iceBreak(b.x, b.y)
         if (b.style === "glacier") this.glacierImpact(b.x, b.y)
         if (b.style === "surge") this.iceBreak(b.x, b.y)
-        if (b.style === "meteor") this.burst(b.x, b.y, "#ffb024", 8)
+        if (b.style === "meteor") {
+          this.burst(b.x, b.y, b.wide > 0 ? "#c060ff" : "#ffb024", 8)
+          if (b.wide > 0) this.burst(b.x, b.y, "#5e4c78", 6)
+        }
         b.alive = false
         if (shielded) {
           this.pingShield()
@@ -3623,6 +3627,9 @@ export class Game {
     b.style = style
     b.hits.length = 0
     b.hunt = hunt
+    // Pooled bullets keep old values: clear the ones some styles use.
+    b.arc = 0
+    b.wide = 0
     b.x = x
     b.y = y
     b.vx = vx * drag

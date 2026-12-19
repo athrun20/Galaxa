@@ -99,6 +99,85 @@ export const voidBossMethods = {
     ctx.fillRect(x - 1, y - 2, 1, 1)
   },
 
+  /* A rock it has thrown: a tumbling chunk of dark stone, lit from the top
+     left, split by glowing void cracks, in a purple haze with a trail of
+     fading afterimages and dust. */
+  drawVoidRock(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const x = Math.round(b.x)
+    const y = Math.round(b.y)
+    const seed = b.wide * 1.7
+    const spin = b.arc + this.time * (b.wide % 2 ? 3.2 : -2.6)
+    const len = Math.hypot(b.vx, b.vy) || 1
+    const ux = -b.vx / len
+    const uy = -b.vy / len
+    // Its trail: afterimages fading behind it, and specks of dust.
+    for (let i = 3; i >= 1; i--) {
+      const gx = x + Math.round(ux * i * 5)
+      const gy = y + Math.round(uy * i * 5)
+      const r = 6 - i
+      ctx.fillStyle = `rgba(120, 48, 200, ${0.32 - i * 0.08})`
+      ctx.fillRect(gx - r, gy - r + 1, r * 2, r * 2 - 2)
+      ctx.fillRect(gx - r + 1, gy - r, r * 2 - 2, r * 2)
+    }
+    for (let i = 0; i < 6; i++) {
+      const d = 8 + ((this.time * 40 + i * 7) % 18)
+      const side = Math.sin(i * 2.3 + seed) * 3
+      ctx.fillStyle = i % 2 ? "#c060ff" : "#7a5a98"
+      ctx.fillRect(Math.round(x + ux * d - uy * side), Math.round(y + uy * d + ux * side), 1, 1)
+    }
+    // Its haze.
+    const g = ctx.createRadialGradient(x, y, 4, x, y, 13)
+    g.addColorStop(0, "rgba(200, 80, 255, 0.6)")
+    g.addColorStop(1, "rgba(192, 96, 255, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(x - 13, y - 13, 26, 26)
+    // The rock itself, drawn pixel by pixel as it tumbles.
+    const cs = Math.cos(spin)
+    const sn = Math.sin(spin)
+    const glow = 0.5 + 0.5 * Math.sin(this.time * 9 + seed)
+    const shape = (dx: number, dy: number) => {
+      const u = dx * cs + dy * sn
+      const v = -dx * sn + dy * cs
+      const th = Math.atan2(v, u)
+      const edge = 6.2 + 1.3 * Math.sin(3 * th + seed) + 0.7 * Math.sin(5 * th + seed * 2.3)
+      return { u, v, edge, d: Math.hypot(dx, dy) }
+    }
+    // A dark outline first, so it stands out against the bright disc.
+    ctx.fillStyle = "#08030e"
+    for (let dy = -9; dy <= 9; dy++) {
+      for (let dx = -9; dx <= 9; dx++) {
+        const p = shape(dx, dy)
+        if (p.d <= p.edge + 1.1) ctx.fillRect(x + dx, y + dy, 1, 1)
+      }
+    }
+    for (let dy = -8; dy <= 8; dy++) {
+      for (let dx = -8; dx <= 8; dx++) {
+        const { u, v, edge, d } = shape(dx, dy)
+        if (d > edge) continue
+        // Light from the top left of the screen.
+        const lit = d < 0.5 ? 0.2 : -(dx * 0.6 + dy * 0.8) / d
+        const depth = d / edge
+        const l = lit * (0.4 + depth)
+        let c = l > 0.6 ? "#b4a4d8" : l > 0.25 ? "#7c6aa4" : l > -0.1 ? "#4e3e74" : l > -0.5 ? "#30224c" : "#1c1230"
+        // A purple rim light on its shadow side, from the void behind it.
+        if (depth > 0.8 && lit < -0.35) c = "#b048f0"
+        // Craters.
+        const c1 = Math.hypot(u - 2, v + 1.5)
+        const c2 = Math.hypot(u + 2.5, v - 2)
+        if (c1 < 1.5 || c2 < 1.1) c = "#1c1030"
+        else if ((c1 < 2.3 && u - 2 + v + 1.5 > 0) || (c2 < 1.9 && u + 2.5 + v - 2 > 0)) c = "#9484bc"
+        // Glowing void cracks through it.
+        const crackA = Math.abs(u * 0.7 - v + Math.sin(u * 1.3 + seed) * 1.6 + 1)
+        const crackB = Math.abs(v * 0.5 + u + 2.5 + Math.sin(v * 1.7 + seed) * 1.2)
+        const crack = Math.min(crackA, v > -1 ? crackB : 9)
+        if (depth < 0.9 && crack < 0.55) c = glow > 0.5 ? "#fff0ff" : "#ff9aee"
+        else if (depth < 0.9 && crack < 1.2) c = "#d42cc0"
+        ctx.fillStyle = c
+        ctx.fillRect(x + dx, y + dy, 1, 1)
+      }
+    }
+  },
+
   /* Its gaze: it glides over the player and its eye charges (the pupil
      glows), then a beam fires straight down. In phase 3 the beam slowly
      follows the player, and the eye moves with it. */
@@ -225,6 +304,12 @@ export const voidBossMethods = {
       const aim = i === 0 ? (this.vdAims[0] ?? this.player) : { x: this.player.x, y: this.player.y }
       const a = Math.atan2(aim.y - from.y, aim.x - from.x)
       this.armFoe(from.x, from.y, Math.cos(a) * 56, Math.sin(a) * 56, 1, "meteor")
+      // Mark it as one of its rocks (its shape and tumble) for drawing.
+      const thrown = this.bullets.find((q) => q.alive && q.style === "meteor" && q.x === from.x && q.y === from.y && q.wide === 0)
+      if (thrown) {
+        thrown.wide = rock + 1
+        thrown.arc = Math.random() * Math.PI * 2
+      }
       this.vdThrown[rock] = this.time + 7
       this.sfx.wingShot()
       this.bump(0.15)

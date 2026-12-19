@@ -414,6 +414,8 @@ export const drawPlayMethods = {
         ctx.fillRect(b.x | 0, (b.y - 3) | 0, 1, 2)
         ctx.fillStyle = "#ffb024"
         ctx.fillRect(b.x | 0, (b.y - 1) | 0, 1, 2)
+      } else if (b.style === "meteor" && b.wide > 0 && this.stage === 10) {
+        this.drawVoidRock(ctx, b)
       } else if (b.style === "meteor") {
         this.drawMeteor(ctx, b.x, b.y, b.vx, b.vy)
       } else if (b.style === "plasma") {
