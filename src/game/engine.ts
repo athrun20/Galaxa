@@ -40,6 +40,7 @@ import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
+import { CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -238,6 +239,19 @@ export class Game {
   bqUnfold = 1
   bqWings: { x: number; y: number; vx: number; vy: number; a: number; spin: number; big: boolean }[] = []
   bqLastFall = 0
+  // When the player last fired (the Evil Clone copies it).
+  shotAt = -1
+  // The Evil Clone: the last shot of yours it copied and when it fired back;
+  // its fake afterimages and where the real one went; its ram's start and
+  // direction; and whether a fake is being drawn.
+  ccLastCopy = -1
+  ccLastFire = -1
+  ccGhosts: { x: number; to: number; y: number; alive: boolean }[] = []
+  ccRealSpot = 80
+  ccFrom = 80
+  ccRamFrom = { x: 24, y: 30 }
+  ccRamDir = { x: 0, y: 1 }
+  ccFake = false
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1570,6 +1584,7 @@ export class Game {
       this.fireCd = 0.16
     }
     this.muzzle = weapon === "lance" ? 0.09 : 0.07
+    this.shotAt = this.time
     if (weapon === "lance") this.sfx.lance()
     else this.sfx.shoot()
   }
@@ -2264,6 +2279,7 @@ export class Game {
         continue
       }
       if (this.shootEgg(b)) continue
+      if (this.shootGhost(b)) continue
       for (const e of this.enemies) {
         if (!e.alive || e.state === "wait" || e.fuse >= 0) continue
         if (e.kind === "mega" && !this.bossEntered) continue
@@ -2786,6 +2802,9 @@ export class Game {
     this.twinReward = true
     this.bossPattern = 6
     this.bossName = "EVIL CLONE"
+    this.ccGhosts = []
+    this.vdTier = 0
+    this.vdStep = 0
     this.bossAdds = false
     this.bossTier = 1
     this.enemies = [
@@ -2798,8 +2817,8 @@ export class Game {
         state: "mega",
         x,
         y,
-        hp: this.bossLife(),
-        hpMax: this.bossLife(),
+        hp: Math.max(CLONE_LIFE, this.bossLife()),
+        hpMax: Math.max(CLONE_LIFE, this.bossLife()),
         pattern: 6,
         t: 0,
       }),
@@ -3092,6 +3111,12 @@ export class Game {
         this.popup(W / 2, 108, tier === 2 ? "GRAVITY RISING" : "IT SEES YOU", tier === 2 ? "#c060ff" : "#ff4a8a")
         // It stops and roars (see tickVoidRage), unless its last move is on.
         if (this.vdConsume < 0) this.vdRage = 0
+      }
+      if (this.isClone(e) && tier >= 2) {
+        // It starts copying you (phase 2), then splits and rams (phase 3).
+        this.popup(W / 2, 140, tier === 2 ? "IT'S LEARNING" : "OVERCLOCKED", tier === 2 ? "#ff40c0" : "#ff4040")
+        this.bump(0.6)
+        this.sfx.mirrorBeam(false)
       }
       if (this.isBrood(e) && tier >= 2) {
         // Her eggs (phase 2) and her dive (phase 3) are coming.
@@ -4662,6 +4687,7 @@ export interface Game
     VoidwingMethods,
     VoidBossMethods,
     BroodMethods,
+    CloneMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4677,4 +4703,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

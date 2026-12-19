@@ -129,7 +129,7 @@ export const drawPlayMethods = {
           }
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
-          this.drawEvilClone(ctx, e.x, e.y, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, e.diveSide)
+          this.drawEvilClone(ctx, e.x, e.y, e.hurt > 0.12 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, e.diveSide, this.cloneWear(e))
         } else if (e.kind === "mega" && e.pattern === 3 && this.broodBirth) {
           this.drawBroodArrive(ctx, e)
         } else if (e.kind === "mega" && e.pattern === 3) {
@@ -334,6 +334,7 @@ export const drawPlayMethods = {
     this.drawVoidwingAttacks(ctx)
     this.drawVoidAttacks(ctx)
     this.drawBroodAttacks(ctx)
+    this.drawCloneAttacks(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
