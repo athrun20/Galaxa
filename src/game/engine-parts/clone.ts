@@ -7,11 +7,18 @@ import { H, W, clamp, lerp } from "./shared"
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
 export const CLONE_LIFE = 30
+// Its arrival, in seconds: your captured ship is held in static, then
+// glitches and swells into the clone until its eye ignites, then it rises.
+const ARRIVE = 2.8
+const HELD = 0.5
+const IGNITE = 1.7
+// Its death, in seconds: it glitches, then breaks into four pieces.
+export const CLONE_FALL = 3.0
+const BREAK = 0.8
 // Copycat (phase 2): it trails above you, and fires back each time you fire.
 const COPY_LAG = 4.2
 const COPY_SPEED = 74
 const COPY_GAP = 0.3
-const COPY_HIT = 10
 // Afterimages (phase 3): three copies spread out; only the one with the red
 // eye is real. They fire at these points of the move.
 const GHOST_SPOTS = [32, 80, 128]
@@ -70,7 +77,7 @@ export const cloneMethods = {
       this.bossPose = "attack"
       this.bossWind = Math.max(this.bossWind, 0.15)
       this.armFoe(e.x, e.y + 14, 0, 82, 1, "rapid")
-      this.sfx.mirrorShot()
+      this.sfx.ccCopy()
     }
   },
 
@@ -93,7 +100,7 @@ export const cloneMethods = {
       this.ccRealSpot = spots[real]!
       this.ccFrom = e.x
       this.ccGhosts = spots.filter((_, i) => i !== real).map((x) => ({ x: e.x, to: x, y: e.y, alive: true }))
-      this.sfx.mirrorBeam(false)
+      this.sfx.ccSplit()
       this.bump(0.3)
     }
     const d = clamp((k - GHOST_SPLIT) / 0.14, 0, 1)
@@ -177,7 +184,7 @@ export const cloneMethods = {
       this.bossWind = Math.max(this.bossWind, 0.4)
       if (!e.shotA) {
         e.shotA = true
-        this.sfx.mirrorBeam(false)
+        this.sfx.ccRamLock()
       }
       return
     }
@@ -189,7 +196,7 @@ export const cloneMethods = {
       this.bossPose = "move"
       if (!e.shotB) {
         e.shotB = true
-        this.sfx.mirrorBeam(true)
+        this.sfx.ccRam()
         this.bump(0.4)
       }
       if (!this.glazeHit && this.player.alive && Math.hypot(this.player.x - e.x, this.player.y - e.y) < RAM_HIT) {
@@ -210,6 +217,219 @@ export const cloneMethods = {
     e.y = lerp(-60, 38, 1 - (1 - d) * (1 - d))
     this.bossPose = "idle"
     e.open = d >= 1
+  },
+
+  /* Its arrival, step by step: your captured ship hangs in crackling red
+     static, glitches and swells into the clone's dark shape, its red eye
+     ignites with a shockwave, and it rises into place. */
+  tickCloneArrive(this: Game, e: Enemy, dt: number): void {
+    if (this.mode === "ready" || this.mode === "playing") this.ccArrive += dt
+    const t = this.ccArrive
+    const crossed = (at: number) => t - dt < at && t >= at
+    e.open = false
+    this.bossPose = "idle"
+    if (crossed(0.02) || (t > 0 && t <= dt)) this.sfx.ccGlitch(IGNITE - 0.1)
+    if (crossed(IGNITE)) {
+      this.sfx.ccIgnite()
+      this.bump(0.7)
+      const c = this.cloneEyeAt(this.twinX, this.twinY)
+      this.burst(c.x, c.y, "#ff4040", 12)
+      this.burst(c.x, c.y, "#fff0e0", 6)
+    }
+    if (t < IGNITE) {
+      e.x = this.twinX
+      e.y = this.twinY
+    } else {
+      const d = clamp((t - IGNITE) / (ARRIVE - IGNITE - 0.2), 0, 1)
+      const s = d * d * (3 - 2 * d)
+      e.x = lerp(this.twinX, W / 2, s)
+      e.y = lerp(this.twinY, 36, s)
+      this.bossPose = d < 1 ? "move" : "idle"
+    }
+    if (t < ARRIVE) return
+    this.ccArrive = -1
+    e.t = 1
+  },
+
+  // Where its eye is, for a clone drawn at x, y.
+  cloneEyeAt(this: Game, x: number, y: number): { x: number; y: number } {
+    const w = this.clone?.width ?? 52
+    return { x: Math.round(x - w / 2) + 26, y: Math.max(18, Math.round(y - 24)) + 24 }
+  },
+
+  /* Draws a sprite scaled into a box, cut into thin strips that jump sideways
+     at random: a glitch. `amount` is how much of it jumps. */
+  drawGlitch(this: Game, ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement, cx: number, cy: number, w: number, h: number, amount: number): void {
+    const x0 = Math.round(cx - w / 2)
+    const y0 = Math.round(cy - h / 2)
+    const rows = Math.max(1, Math.round(h / 3))
+    const frame = Math.floor(this.time * 24)
+    for (let i = 0; i < rows; i++) {
+      const sy = (i / rows) * spr.height
+      const sh = spr.height / rows
+      const dy = y0 + Math.round((i / rows) * h)
+      const dh = Math.max(1, Math.round(h / rows))
+      const r = Math.abs(Math.sin(i * 12.9898 + frame * 78.233) * 43758.5453) % 1
+      const shift = r < amount ? Math.round((r / Math.max(0.01, amount) - 0.5) * 8) : 0
+      ctx.drawImage(spr, 0, sy, spr.width, sh, x0 + shift, dy, w, dh)
+    }
+  },
+
+  drawCloneArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
+    const t = this.ccArrive
+    const clone = this.clone
+    const ship = this.sprites.player
+    if (!clone) return
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (t >= IGNITE) {
+      this.drawEvilClone(ctx, e.x, e.y, false, t < IGNITE + 0.5, 0, 0)
+      // A shockwave from its eye as it ignites.
+      const f = t - IGNITE
+      if (f < 0.45) {
+        const eye = this.cloneEyeAt(e.x, e.y)
+        ctx.strokeStyle = `rgba(255, 64, 64, ${1 - f / 0.45})`
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(eye.x, eye.y, 4 + f * 150, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.fillStyle = `rgba(255, 240, 224, ${1 - f / 0.45})`
+        ctx.fillRect(eye.x - 2, eye.y - 2, 5, 5)
+      }
+      ctx.restore()
+      return
+    }
+    // The box both sprites fill: from your ship's size to the clone's.
+    const g = clamp((t - HELD) / (IGNITE - 0.15 - HELD), 0, 1)
+    const s = g * g * (3 - 2 * g)
+    const cy = Math.max(18, Math.round(this.twinY - 24)) + clone.height / 2
+    const w = Math.round(lerp(ship.width * 2, clone.width, s))
+    const h = Math.round(lerp(ship.height * 2, clone.height, s))
+    const cx = this.twinX
+    // Crackling static holding it.
+    const jag = Math.floor(this.time * 30)
+    const rad0 = Math.max(w, h) / 2 + 8
+    const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad0)
+    halo.addColorStop(0, "rgba(255, 64, 140, 0.35)")
+    halo.addColorStop(1, "rgba(160, 32, 96, 0)")
+    ctx.fillStyle = halo
+    ctx.fillRect(cx - rad0, cy - rad0, rad0 * 2, rad0 * 2)
+    for (let i = 0; i < 6; i++) {
+      const r = Math.abs(Math.sin(i * 7.1 + jag * 3.7) * 9999) % 1
+      const a = r * Math.PI * 2
+      const rad = Math.max(w, h) / 2 + 3
+      let x = cx + Math.cos(a) * rad
+      let y = cy + Math.sin(a) * rad * 0.8
+      ctx.fillStyle = i % 2 ? "#ff4040" : "#ff80d0"
+      for (let k = 0; k < 5; k++) {
+        ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+        x += (Math.abs(Math.sin(i * 3 + k * 5 + jag) * 99) % 1 - 0.5) * 4 - Math.cos(a) * 1.5
+        y += (Math.abs(Math.cos(i * 2 + k * 7 + jag) * 99) % 1 - 0.5) * 4 - Math.sin(a) * 1.2
+      }
+    }
+    // Your ship fading out as the clone's shape takes over, both glitching.
+    const amount = 0.15 + 0.6 * Math.sin(Math.min(1, g) * Math.PI) + (t < HELD ? 0.1 : 0)
+    ctx.globalAlpha = 1 - s
+    this.drawGlitch(ctx, ship, cx, cy, w, h, amount)
+    ctx.globalAlpha = s
+    this.drawGlitch(ctx, clone, cx, cy, w, h, amount)
+    ctx.globalAlpha = 1
+    ctx.restore()
+  },
+
+  /* Its death, step by step: it glitches violently with sparks bursting
+     from it, then breaks into four pieces that spin away and fall. */
+  tickCloneFall(this: Game): void {
+    const fall = CLONE_FALL - this.bossFall
+    const dt = Math.max(0, Math.min(0.05, fall - this.ccLastFall))
+    this.ccLastFall = fall
+    const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
+    if (cue(1, 0.02)) {
+      this.ruinStep = 1
+      this.sfx.ccGlitch(BREAK)
+      this.bump(0.5)
+    }
+    ;[0.15, 0.4, 0.62].forEach((at, i) => {
+      if (!cue(2 + i, at)) return
+      this.ruinStep = 2 + i
+      this.burst(this.bossX + (i - 1) * 14, this.bossY + (i % 2 ? -4 : 6), i % 2 ? "#ff40c0" : "#ff8020", 8)
+      this.sfx.explode(false)
+      this.bump(0.3)
+    })
+    if (fall < BREAK) this.bump(0.05)
+    const clone = this.clone
+    if (cue(5, BREAK) && clone) {
+      this.ruinStep = 5
+      this.sfx.ccDeath()
+      this.bump(1)
+      this.bossFlash = 0.2
+      const hw = clone.width / 2
+      const hh = clone.height / 2
+      const top = Math.max(18, Math.round(this.bossY - 24))
+      const left = Math.round(this.bossX - hw)
+      this.ccPieces = [
+        [0, 0, -46, -30, -3.2],
+        [1, 0, 46, -34, 2.8],
+        [0, 1, -32, 6, -2.2],
+        [1, 1, 34, 2, 2.6],
+      ].map(([qx, qy, vx, vy, spin]) => ({
+        sx: qx! * hw,
+        sy: qy! * hh,
+        x: left + qx! * hw + hw / 2,
+        y: top + qy! * hh + hh / 2,
+        vx: vx!,
+        vy: vy!,
+        a: 0,
+        spin: spin!,
+      }))
+      for (const c of ["#ff4040", "#ff40c0", "#fff0e0", "#6a1848"]) this.burst(this.bossX, top + hh, c, 12)
+    }
+    for (const p of this.ccPieces) {
+      p.vy += 70 * dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.a += p.spin * dt
+      if (!this.reduced && Math.random() < 0.35) this.mote(p.x, p.y, Math.random() < 0.5 ? "#5a4a5a" : "#ff8020")
+    }
+  },
+
+  drawCloneDeath(this: Game, ctx: CanvasRenderingContext2D): void {
+    const fall = CLONE_FALL - this.bossFall
+    const clone = this.clone
+    if (!clone) return
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (fall < BREAK) {
+      // Glitching harder and harder, flickering white.
+      const top = Math.max(18, Math.round(this.bossY - 24))
+      const spr = Math.floor(this.time * 14) % 5 === 0 && this.cloneFlash ? this.cloneFlash : clone
+      this.drawGlitch(ctx, spr, this.bossX, top + clone.height / 2, clone.width, clone.height, 0.3 + fall)
+      ctx.restore()
+      return
+    }
+    const fade = clamp((CLONE_FALL - fall) / 0.8, 0, 1)
+    ctx.globalAlpha = fade
+    const hw = clone.width / 2
+    const hh = clone.height / 2
+    for (const p of this.ccPieces) {
+      ctx.save()
+      ctx.translate(Math.round(p.x), Math.round(p.y))
+      ctx.rotate(p.a)
+      ctx.drawImage(clone, p.sx, p.sy, hw, hh, -hw / 2, -hh / 2, hw, hh)
+      ctx.restore()
+    }
+    ctx.globalAlpha = 1
+    // A flash where it broke.
+    const f = fall - BREAK
+    if (f < 0.4) {
+      const top = Math.max(18, Math.round(this.bossY - 24))
+      ctx.strokeStyle = `rgba(255, 64, 160, ${1 - f / 0.4})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(this.bossX, top + hh, 6 + f * 140, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.restore()
   },
 
   // Every frame of its fight: smoke and sparks from its wounds.

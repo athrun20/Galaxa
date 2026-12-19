@@ -40,7 +40,7 @@ import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
-import { CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
+import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -252,6 +252,11 @@ export class Game {
   ccRamFrom = { x: 24, y: 30 }
   ccRamDir = { x: 0, y: 1 }
   ccFake = false
+  // Its arrival (seconds in, -1 when not arriving) and death (the pieces it
+  // breaks into, and the fall clock last frame).
+  ccArrive = -1
+  ccPieces: { sx: number; sy: number; x: number; y: number; vx: number; vy: number; a: number; spin: number }[] = []
+  ccLastFall = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1508,6 +1513,7 @@ export class Game {
       } else if (this.bossPattern === 7 && this.stage === 5) this.tickVoidwingFall()
       else if (this.bossPattern === 1 && this.stage === 10) this.tickVoidFall()
       else if (this.bossPattern === 3) this.tickBroodFall()
+      else if (this.bossPattern === 6) this.tickCloneFall()
       else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
       if (this.bossFall <= 0) {
         this.titanRocks = []
@@ -1692,6 +1698,7 @@ export class Game {
     this.vdConsume = -1
     this.vdRage = -1
     this.bqPools = []
+    this.ccArrive = -1
     this.broodBirth = false
     this.voidScale = 1
     this.voidClock = 0
@@ -2498,6 +2505,7 @@ export class Game {
     if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0)) return
     if (this.isVoidwing(e) && this.vwArrive >= 0) return
     if (this.isVoid(e) && (this.voidBirth || this.vdWake >= 0)) return
+    if (this.isClone(e) && this.ccArrive >= 0) return
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
@@ -2651,7 +2659,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : e.pattern === 3 ? BROOD_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : e.pattern === 3 ? BROOD_FALL : e.pattern === 6 ? CLONE_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2670,6 +2678,12 @@ export class Game {
         this.voidGaze = -1
         this.voidGazeHot = false
         this.sfx.pulseMusic(0.35, VOID_FALL)
+      } else if (e.pattern === 6) {
+        // It glitches and breaks apart (see the boss-fall tick).
+        this.ccPieces = []
+        this.ccLastFall = 0
+        this.ccGhosts = []
+        this.sfx.pulseMusic(0.35, CLONE_FALL)
       } else if (e.pattern === 3) {
         // She loses her wings and falls (see the boss-fall tick).
         this.bqWings = []
@@ -2803,6 +2817,8 @@ export class Game {
     this.bossPattern = 6
     this.bossName = "EVIL CLONE"
     this.ccGhosts = []
+    // Your captured ship turns into it before the fight (see tickCloneArrive).
+    this.ccArrive = 0
     this.vdTier = 0
     this.vdStep = 0
     this.bossAdds = false
@@ -3116,7 +3132,7 @@ export class Game {
         // It starts copying you (phase 2), then splits and rams (phase 3).
         this.popup(W / 2, 140, tier === 2 ? "IT'S LEARNING" : "OVERCLOCKED", tier === 2 ? "#ff40c0" : "#ff4040")
         this.bump(0.6)
-        this.sfx.mirrorBeam(false)
+        this.sfx.ccGlitch(0.5)
       }
       if (this.isBrood(e) && tier >= 2) {
         // Her eggs (phase 2) and her dive (phase 3) are coming.
