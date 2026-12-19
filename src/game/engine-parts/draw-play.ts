@@ -338,6 +338,7 @@ export const drawPlayMethods = {
     this.drawBroodAttacks(ctx)
     this.drawCloneAttacks(ctx)
     this.drawEvents(ctx)
+    this.drawLeviArrive(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
@@ -817,8 +818,7 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 4) {
-      const shatter = clamp(1 - this.bossFall / 1.05, 0, 1)
-      this.drawLeviathan(ctx, this.bossX, this.bossY, { hurt: shatter > 0.2, open: false, jaw: true, cracks: true, shatter })
+      this.drawLeviDeath(ctx)
       return
     }
     if (this.bossPattern === 1 && this.stage === 10) {

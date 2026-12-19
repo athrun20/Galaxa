@@ -1142,6 +1142,65 @@ export class Sfx {
     }
   }
 
+  // LEVIATHAN: a deep rumble building as it approaches, for `seconds`.
+  leviRumble(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.5, Math.min(4, seconds))
+    try {
+      this.voice("sine", 38, 52, t, d, 0.3, d * 0.8)
+      this.voice("triangle", 57, 76, t, d, 0.08, d * 0.8)
+      this.noiseBand(t, d, 0.16, 180, 320, 1, "lowpass", d * 0.8)
+      this.noiseBand(t + d * 0.4, d * 0.6, 0.05, 4000, 7000, 3, "bandpass", d * 0.4)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // LEVIATHAN: its roar, a huge, cold bellow with a hiss of frost.
+  leviRoar() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 150, 70, t, 1.1, 0.16, 0.04)
+      this.voice("sawtooth", 157, 74, t + 0.02, 1.1, 0.12, 0.04)
+      this.voice("square", 300, 120, t, 0.9, 0.05, 0.04)
+      this.noiseBand(t, 1.1, 0.3, 900, 300, 1.2, "bandpass", 0.04)
+      this.noiseBand(t + 0.1, 1.2, 0.12, 6000, 3000, 2, "highpass", 0.1)
+      this.voice("sine", 60, 30, t, 1.2, 0.35, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // LEVIATHAN: ice creaking and cracking as it freezes.
+  leviCrackle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 4; i++) this.noiseBand(t + i * 0.04 + Math.random() * 0.02, 0.04, 0.45, 5000, 3000, 3, "bandpass", 0.001)
+      this.voice("triangle", 2200, 1700, t, 0.12, 0.12, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // LEVIATHAN: shattering into ice, a burst of glassy crashes and chimes.
+  leviShatterSound() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.6, 0.35, 6000, 2000, 1, "highpass", 0.002)
+      this.noiseBand(t, 0.4, 0.25, 1200, 300, 1, "bandpass", 0.002)
+      for (let i = 0; i < 10; i++) {
+        const f = 1800 + Math.random() * 2600
+        this.voice("triangle", f, f * 0.98, t + 0.05 + i * 0.07 + Math.random() * 0.04, 0.35, 0.05, 0.003)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A mine dropping from a mine layer: a soft metallic clunk.
   minePlop() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

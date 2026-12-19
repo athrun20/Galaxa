@@ -42,6 +42,7 @@ import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
 import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
+import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
@@ -291,6 +292,13 @@ export class Game {
   marchT = 0
   marchNote = 0
   snakeS = 0
+  // The leviathan's arrival (seconds in, -1 when not arriving), and its
+  // death (the shards it breaks into, and the fall clock last frame).
+  leviArrive = -1
+  leviShards: Shard[] = []
+  leviLastFall = 0
+  // Whether the leviathan picture was drawn mirrored last time.
+  leviFlipped = false
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1556,6 +1564,7 @@ export class Game {
       else if (this.bossPattern === 1 && this.stage === 10) this.tickVoidFall()
       else if (this.bossPattern === 3) this.tickBroodFall()
       else if (this.bossPattern === 6) this.tickCloneFall()
+      else if (this.bossPattern === 4) this.tickLeviFall()
       else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
       if (this.bossFall <= 0) {
         this.titanRocks = []
@@ -1742,6 +1751,7 @@ export class Game {
     this.vdRage = -1
     this.bqPools = []
     this.ccArrive = -1
+    this.leviArrive = -1
     this.broodBirth = false
     this.voidScale = 1
     this.voidClock = 0
@@ -2719,7 +2729,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : e.pattern === 3 ? BROOD_FALL : e.pattern === 6 ? CLONE_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : e.pattern === 3 ? BROOD_FALL : e.pattern === 6 ? CLONE_FALL : e.pattern === 4 ? LEVI_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2738,6 +2748,11 @@ export class Game {
         this.voidGaze = -1
         this.voidGazeHot = false
         this.sfx.pulseMusic(0.35, VOID_FALL)
+      } else if (e.pattern === 4) {
+        // It freezes solid and shatters (see the boss-fall tick).
+        this.leviShards = []
+        this.leviLastFall = 0
+        this.sfx.pulseMusic(0.35, LEVI_FALL)
       } else if (e.pattern === 6) {
         // It glitches and breaks apart (see the boss-fall tick).
         this.ccPieces = []
@@ -4768,6 +4783,7 @@ export interface Game
     CloneMethods,
     EventMethods,
     FormationMethods,
+    LeviathanMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4783,4 +4799,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, formationMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

@@ -60,6 +60,8 @@ export const bossAiMethods = {
     this.vwArrive = pattern === 7 && this.stage === 5 ? 0 : -1
     this.vwArriveDir = this.player.x < W / 2 ? 1 : -1
     this.voidBirth = this.stage === 10
+    // The leviathan swims in through creeping frost (see tickLeviArrive).
+    this.leviArrive = pattern === 4 ? 0 : -1
     // It rises with its eye shut, and wakes once it is up.
     this.vdWake = -1
     this.vdStare = 0
@@ -203,6 +205,10 @@ export const bossAiMethods = {
     }
     if (e.pattern === 5 && this.phoenixArrive >= 0) {
       this.tickPhoenixArrive(e, dt)
+      return
+    }
+    if (e.pattern === 4 && this.leviArrive >= 0) {
+      this.tickLeviArrive(e, dt)
       return
     }
     if (this.isVoid(e) && this.vdWake >= 0) {
