@@ -1,4 +1,4 @@
-import { VOIDWING_LIFE } from "./voidwing"
+import { VOIDWING_LIFE, VOIDWING_SWEEP_EDGE } from "./voidwing"
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
 import { TITAN_TOP } from "./titan"
@@ -220,7 +220,10 @@ export const bossAiMethods = {
       e.y = clamp(e.y, 72, 78)
     } else {
       const diving = e.pattern === 5 && this.bossAct === "swoop"
-      e.x = clamp(e.x, e.pattern === 5 ? (diving ? 48 : 52) : wing ? 60 : 18, e.pattern === 5 ? (diving ? W - 48 : W - 52) : wing ? W - 60 : W - 18)
+      // The VOIDWING keeps to the middle, except while its lance sweeps: then it
+      // follows its beam further out, so the beam never leaves its belly gun.
+      const reach = wing && this.bossAct === "beam" && this.wingBeam >= 0 ? VOIDWING_SWEEP_EDGE : 60
+      e.x = clamp(e.x, e.pattern === 5 ? (diving ? 48 : 52) : wing ? reach : 18, e.pattern === 5 ? (diving ? W - 48 : W - 52) : wing ? W - reach : W - 18)
       e.y = clamp(e.y, e.pattern === 5 ? (diving ? 76 : 84) : e.pattern === 4 ? 46 : wing ? 56 : 20, e.pattern === 5 ? (diving ? 128 : 88) : 150)
     }
     if (e.pattern === 7 && this.stage === 30 && this.eruptPlayed) {
