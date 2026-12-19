@@ -15,6 +15,9 @@ import { HOLE_X, HOLE_Y } from "@/game/worlds"
 // tentacle will strike.
 
 export const VOID_LIFE = 48
+// How far its centre stays from the screen's sides, so its body never
+// slides off the edge (its sprite is about 84 wide).
+export const VOID_EDGE = 44
 // Its awakening after it rises from the black hole, in seconds: its eyelid
 // opens, it looks left, then right, then fixes on the player with a shriek.
 export const VOID_WAKE = 2.0
@@ -185,7 +188,7 @@ export const voidBossMethods = {
     const rim = 74
     if (k < 0.22) {
       this.bossPose = "move"
-      const lock = clamp(this.bossAimX, 40, W - 40)
+      const lock = clamp(this.bossAimX, VOID_EDGE, W - VOID_EDGE)
       const d = k / 0.22
       const s = d * d * (3 - 2 * d)
       e.x = lerp(this.bossFromX, lock, s)
@@ -273,7 +276,7 @@ export const voidBossMethods = {
     this.bossPose = k < 0.2 ? "move" : "attack"
     const c = this.voidCentre(e)
     if (k < 0.2) {
-      e.x = lerp(e.x, clamp(this.bossLane, 40, W - 40), 0.05)
+      e.x = lerp(e.x, clamp(this.bossLane, VOID_EDGE, W - VOID_EDGE), 0.05)
       e.y = 74
     }
     if (!e.shotB && k >= 0.22) {
@@ -357,7 +360,7 @@ export const voidBossMethods = {
     }
     if (this.bossAct === "beam" && this.voidGazeHot && this.bossPhase(e) >= 3) {
       const dx = this.player.x - this.vdGazeX
-      this.vdGazeX = clamp(this.vdGazeX + clamp(dx, -1, 1) * Math.min(Math.abs(dx), GAZE_FOLLOW * dt), 40, W - 40)
+      this.vdGazeX = clamp(this.vdGazeX + clamp(dx, -1, 1) * Math.min(Math.abs(dx), GAZE_FOLLOW * dt), VOID_EDGE, W - VOID_EDGE)
     }
     const wear = this.voidWear(e)
     if (wear > 0.3 && !this.reduced && Math.random() < dt * 8 * wear) {
@@ -391,6 +394,8 @@ export const voidBossMethods = {
       this.bossFlash = 0.15
     }
     if (t < VOID_WAKE) return
+    // It stares at the player for a while before its first blink.
+    this.vdStare = this.time + 3
     this.vdWake = -1
     this.vdLid = -1
     this.vdLook = null
@@ -570,6 +575,24 @@ export const voidBossMethods = {
           for (let d = 8; d < len; d += 5) ctx.fillRect(Math.round(p.x + (dx / len) * d), Math.round(p.y + (dy / len) * d), 1, 2)
         }
       })
+    }
+    // Its gaze: the floor glows where the beam will land while its eye charges.
+    if (this.bossAct === "beam" && k >= 0.08 && k < 0.5) {
+      const floor = H - 18
+      const pupil = this.eyePupil(c.x, c.y)
+      const near = clamp((k - 0.08) / 0.42, 0, 1)
+      const pulse = 0.5 + 0.5 * Math.sin(t * (10 + near * 20))
+      const x = Math.round(pupil.x)
+      const g = ctx.createLinearGradient(0, floor - 46, 0, floor)
+      g.addColorStop(0, "rgba(192, 96, 255, 0)")
+      g.addColorStop(1, `rgba(192, 96, 255, ${0.2 + 0.35 * pulse * near})`)
+      ctx.fillStyle = g
+      ctx.fillRect(x - 10, floor - 46, 21, 46)
+      ctx.fillStyle = `rgba(232, 200, 255, ${0.45 + 0.5 * pulse})`
+      ctx.fillRect(x - 10, floor - 1, 21, 1)
+      // A faint dashed line down from its eye to where it will hit.
+      ctx.fillStyle = `rgba(192, 96, 255, ${0.25 + 0.35 * near})`
+      for (let y = Math.round(pupil.y) + 8 + Math.floor(t * 30) % 6; y < floor - 2; y += 6) ctx.fillRect(x, y, 1, 3)
     }
     // Tentacle slams.
     if (this.bossAct === "lash" && k >= 0.15) {
