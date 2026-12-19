@@ -10,6 +10,43 @@ import { paintEntryLife, paintHoleLife, paintHorizonCap, paintMagmaLife, paintSu
 const HYPER_X = W / 2
 const HYPER_Y = 74
 
+/* The Solar Furnace's nebula, painted once: hot red, orange and violet
+   clouds filling the side of the screen away from the sun. */
+let nebula: HTMLCanvasElement | null = null
+function solarNebula(): HTMLCanvasElement | null {
+  if (nebula) return nebula
+  if (typeof document === "undefined") return null
+  const c = document.createElement("canvas")
+  c.width = W + 12
+  c.height = H
+  const g = c.getContext("2d")
+  if (!g) return null
+  const clouds: [number, number, number, string][] = [
+    [120, 70, 60, "rgba(180, 30, 20, 0.35)"],
+    [150, 130, 50, "rgba(120, 20, 70, 0.32)"],
+    [100, 150, 40, "rgba(220, 90, 20, 0.22)"],
+    [140, 30, 34, "rgba(255, 120, 40, 0.18)"],
+    [90, 100, 30, "rgba(90, 20, 90, 0.25)"],
+    [160, 170, 40, "rgba(200, 50, 20, 0.25)"],
+  ]
+  for (const [x, y, r, color] of clouds) {
+    const grad = g.createRadialGradient(x, y, 2, x, y, r)
+    grad.addColorStop(0, color)
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)")
+    g.fillStyle = grad
+    g.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // A dusting of faint stars through it.
+  for (let i = 0; i < 40; i++) {
+    const x = 70 + ((i * 53) % 100)
+    const y = 18 + ((i * 97) % 156)
+    g.fillStyle = i % 5 === 0 ? "rgba(255, 220, 180, 0.7)" : "rgba(255, 160, 120, 0.35)"
+    g.fillRect(x, y, 1, 1)
+  }
+  nebula = c
+  return c
+}
+
 export const drawWorldMethods = {
   muteWarLane(this: Game, g: CanvasRenderingContext2D): void {
     const img = g.getImageData(0, 0, W, H)
@@ -48,6 +85,7 @@ export const drawWorldMethods = {
     if (!plate) return false
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(plate, 0, 0)
+    if (this.envId === "sun") this.drawSolarBase(ctx)
     if (this.mode !== "warp") {
       const fresh = this.envId === "war" || this.envId === "grave"
       if (fresh || !this.reduced) this.drawPlateLife(ctx, 0, H)
@@ -141,35 +179,148 @@ export const drawWorldMethods = {
     else if (this.envId === "magma") paintMagmaLife(ctx, this.time)
   },
 
+  /* The Solar Furnace's still layer, drawn even with reduced motion: the
+     sun dimmed so enemies and shots stand out against it, and the empty
+     side filled with a hot red and violet nebula and a small distant star. */
+  drawSolarBase(this: Game, ctx: CanvasRenderingContext2D): void {
+    const neb = solarNebula()
+    if (neb) {
+      // It drifts very slowly.
+      const drift = this.reduced ? 0 : Math.round(Math.sin(this.time * 0.05) * 6)
+      ctx.drawImage(neb, drift, 0)
+    }
+    // Dim the sun's bright face behind the action.
+    const shade = ctx.createLinearGradient(0, 0, 90, 0)
+    shade.addColorStop(0, "rgba(16, 2, 0, 0.42)")
+    shade.addColorStop(0.7, "rgba(16, 2, 0, 0.3)")
+    shade.addColorStop(1, "rgba(16, 2, 0, 0)")
+    ctx.fillStyle = shade
+    ctx.fillRect(0, 16, 90, H - 32)
+    // A small far-off star with a soft corona.
+    const sx = 128
+    const sy = 44
+    const pulse = this.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 1.7)
+    const halo = ctx.createRadialGradient(sx, sy, 1, sx, sy, 16 + pulse * 3)
+    halo.addColorStop(0, "rgba(255, 240, 200, 0.9)")
+    halo.addColorStop(0.25, "rgba(255, 176, 64, 0.45)")
+    halo.addColorStop(1, "rgba(255, 80, 20, 0)")
+    ctx.fillStyle = halo
+    ctx.fillRect(sx - 20, sy - 20, 40, 40)
+    ctx.fillStyle = "#fff4d0"
+    ctx.fillRect(sx - 1, sy - 1, 3, 3)
+    ctx.fillStyle = "rgba(255, 224, 160, 0.6)"
+    ctx.fillRect(sx - 5, sy, 11, 1)
+    ctx.fillRect(sx, sy - 5, 1, 11)
+  },
+
+  /* The Solar Furnace, alive: the sun breathes and its face shimmers,
+     sunspots drift across it, flares loop out from its edge and fall back,
+     embers rise across the whole screen, and now and then a streak of plasma
+     blows across the background. All harmless. On the Phoenix's stage the
+     sun grows angrier as the fight goes on. */
   drawSolarLife(this: Game, ctx: CanvasRenderingContext2D, dy: number, dh: number): void {
+    const t = this.time
     const plate = this.plates.get("sun")
+    const fury = this.stage === 35 ? (this.wave === "boss" ? 1 + this.solarAnger() : 0.6) : 0
+    // The sun breathing: a warm glow over its side that swells and fades.
+    const breath = 0.5 + 0.5 * Math.sin(t * (0.9 + fury * 0.6))
+    const warm = ctx.createRadialGradient(-30, H / 2, 20, -30, H / 2, 120)
+    warm.addColorStop(0, `rgba(255, 140, 40, ${0.1 + breath * 0.1 + fury * 0.08})`)
+    warm.addColorStop(1, "rgba(255, 80, 20, 0)")
+    ctx.fillStyle = warm
+    ctx.fillRect(0, dy, 110, dh)
     if (plate) {
+      // Heat shimmer on its face.
       const limb = Math.round(plate.width * 0.46)
-      ctx.globalAlpha = 0.35
+      ctx.globalAlpha = 0.3
       for (let y = 0; y < dh; y += 3) {
-        const wob = Math.sin(this.time * 2.2 + y * 0.5)
+        const wob = Math.sin(t * 2.2 + y * 0.5)
         if (Math.abs(wob) < 0.72) continue
         ctx.drawImage(plate, 0, y, limb, 1, wob > 0 ? 1 : -1, dy + y, limb, 1)
       }
+      ctx.globalAlpha = 1
     }
-    ctx.globalAlpha = 0.65
-    for (let i = 0; i < 4; i++) {
-      const phase = this.time * 1.3 + i * 1.3
-      const reach = 5 + Math.round((Math.sin(phase) * 0.5 + 0.5) * 8)
-      const y0 = dy + 16 + i * Math.round((dh - 28) / 4)
-      ctx.fillStyle = i % 2 === 0 ? "#ffd060" : "#ff7020"
-      for (let n = 0; n < reach; n++) {
-        const bow = Math.round(Math.sin((n / reach) * Math.PI) * (3 + (i % 3)))
-        ctx.fillRect(60 + n, y0 + bow, 1, 1)
+    // Sunspots drifting slowly down its face.
+    for (let i = 0; i < 3; i++) {
+      const y = dy + 16 + ((t * (2 + i) + i * 61) % (dh - 32))
+      const x = 14 + i * 13 + Math.round(Math.sin(t * 0.3 + i) * 3)
+      const r = 2 + (i % 2)
+      ctx.fillStyle = "rgba(40, 6, 0, 0.55)"
+      ctx.fillRect(x - r, y - r + 1, r * 2 + 1, r * 2 - 1)
+      ctx.fillRect(x - r + 1, y - r, r * 2 - 1, r * 2 + 1)
+      ctx.fillStyle = "rgba(90, 20, 0, 0.5)"
+      ctx.fillRect(x - r - 1, y, 1, 1)
+      ctx.fillRect(x + r + 1, y, 1, 1)
+    }
+    // Flares: an arc of fire loops out from the sun's edge and falls back.
+    const flares = fury > 0 ? 3 : 2
+    for (let i = 0; i < flares; i++) {
+      const period = (6.5 - fury * 1.6) + i * 1.3
+      const age = (t + i * 2.7) % period
+      const life = 2.4
+      if (age > life) continue
+      const grow = Math.min(1, age / (life * 0.55))
+      const fade = age < life * 0.6 ? 1 : 1 - (age - life * 0.6) / (life * 0.4)
+      const base = dy + 30 + ((i * 53 + Math.floor((t + i * 2.7) / period) * 37) % (dh - 70))
+      const span = 18 + (i % 2) * 8
+      const lift = (16 + (i % 3) * 6) * (1 + fury * 0.3)
+      const edge = this.solarEdge(base + span / 2)
+      const steps = 26
+      for (let n = 0; n <= steps * grow; n++) {
+        const u = n / steps
+        const x = edge + Math.sin(u * Math.PI) * lift
+        const y = base + u * span
+        ctx.globalAlpha = fade * (0.55 + 0.45 * Math.sin(u * Math.PI))
+        ctx.fillStyle = n % 3 === 0 ? "#fff0a0" : n % 2 ? "#ffb020" : "#ff6018"
+        ctx.fillRect(Math.round(x), Math.round(y), 2, 1)
+        ctx.fillStyle = "rgba(255, 90, 20, 0.35)"
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 4, 3)
       }
+      ctx.globalAlpha = 1
     }
-    for (let i = 0; i < 6; i++) {
-      const y = dy + ((this.time * 18 + i * 23) % dh)
-      ctx.globalAlpha = 0.7
-      ctx.fillStyle = "#ffb020"
-      ctx.fillRect(12 + ((i * 11) % 48), y | 0, 1, 1)
+    // Embers rising across the whole screen.
+    for (let i = 0; i < 26; i++) {
+      const speed = 8 + (i % 5) * 5 + fury * 6
+      const y = dy + dh - ((t * speed + i * 37) % dh)
+      const x = (i * 23 + Math.sin(t * 0.8 + i) * 6 + 400) % W
+      ctx.globalAlpha = 0.35 + (i % 3) * 0.2
+      ctx.fillStyle = i % 4 === 0 ? "#fff0a0" : i % 2 ? "#ffb020" : "#ff6018"
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
     }
     ctx.globalAlpha = 1
+    // A streak of plasma blowing across the background now and then.
+    const gust = (t + 3) % (9 - fury * 2)
+    if (gust < 1.1) {
+      const k = gust / 1.1
+      const y = dy + 40 + ((Math.floor((t + 3) / (9 - fury * 2)) * 47) % (dh - 80))
+      const head = -40 + k * (W + 80)
+      for (let n = 0; n < 40; n++) {
+        const x = head - n * 2
+        if (x < 0 || x >= W) continue
+        ctx.globalAlpha = (1 - n / 40) * 0.5
+        ctx.fillStyle = n < 6 ? "#fff0a0" : "#ff8030"
+        ctx.fillRect(Math.round(x), Math.round(y + Math.sin(n * 0.3 + t * 6) * 1.5), 2, 1)
+      }
+      ctx.globalAlpha = 1
+    }
+    // On the Phoenix's stage, a red heat haze over everything as it rages.
+    if (fury > 1) {
+      ctx.fillStyle = `rgba(255, 40, 10, ${0.05 + 0.05 * Math.sin(t * 3) + (fury - 1) * 0.06})`
+      ctx.fillRect(0, dy, W, dh)
+    }
+  },
+
+  // Where the sun's glowing edge is at a given height (it bulges out at the middle).
+  solarEdge(this: Game, y: number): number {
+    const k = (y - H / 2) / (H / 2)
+    return Math.round(36 - k * k * 16)
+  },
+
+  // How angry the sun is during the Phoenix's fight: 0 when it starts, 1 near its end.
+  solarAnger(this: Game): number {
+    const e = this.enemies.find((q) => q.alive && q.kind === "mega")
+    if (!e || e.hpMax <= 0) return 0
+    return clamp(1 - e.hp / e.hpMax, 0, 1)
   },
 
   drawFrostLife(this: Game, ctx: CanvasRenderingContext2D, dy: number, dh: number): void {
