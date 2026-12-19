@@ -12,10 +12,12 @@ import { drawText } from "@/game/font"
 const MINE_FALL = 22
 const MINE_BURST = 42
 const SHRAPNEL = 38
-// The bonus UFO: speed across the top, its health, and its prizes.
+// The bonus UFO: speed across the top, its health, and its prize, which
+// grows with each one shot down in a row, up to a cap.
 const UFO_SPEED = 40
 const UFO_LIFE = 3
-const UFO_PRIZES = [300, 500, 800, 1000]
+const UFO_PRIZE = 500
+const UFO_PRIZE_MAX = 3000
 // The meteor shower: warning time, how long rocks keep coming, the gap
 // between rocks, and how early each rock's entry point is marked.
 const SHOWER_WARN = 1.3
@@ -47,6 +49,7 @@ export const eventMethods = {
     const mine = this.bullets.find((q) => q.alive && !q.friendly && q.style === "mine" && q.x === e.x && q.y === e.y + 5)
     if (mine) mine.arc = Math.random() * Math.PI * 2
     this.sfx.minePlop()
+    this.showTip("mine", "Mine layers drop mines that burst into shrapnel. Shoot the mines before they reach you!")
   },
 
   // Each frame for a mine: it sinks with a slight sway, then bursts into
@@ -104,6 +107,7 @@ export const eventMethods = {
         const dir = Math.random() < 0.5 ? 1 : -1
         this.ufo = { x: dir > 0 ? -14 : W + 14, y: 26, dir, hp: UFO_LIFE, hurt: 0, t: 0 }
         this.sfx.ufo(W / UFO_SPEED + 0.6)
+        this.showTip("ufo", "Bonus UFO! Shoot it 3 times for a prize. Down one on every stage to make the prize grow!")
       }
       if (this.evShowerAt >= 0 && left <= this.evShowerAt && !this.ufo) {
         this.evShowerAt = -1
@@ -111,6 +115,7 @@ export const eventMethods = {
         this.showerDir = Math.random() < 0.5 ? 1 : -1
         this.showerNext = SHOWER_WARN - ROCK_MARK
         this.sfx.meteorWarn()
+        this.showTip("meteor", "Meteor shower! The arrows at the top show where rocks come in. Dodge them or shoot them for points.")
       }
     }
     this.tickUfo(dt)
@@ -124,7 +129,11 @@ export const eventMethods = {
     u.hurt = Math.max(0, u.hurt - dt)
     u.x += u.dir * UFO_SPEED * dt
     u.y = 26 + Math.sin(u.t * 3) * 3
-    if (u.x < -20 || u.x > W + 20) this.ufo = null
+    if (u.x < -20 || u.x > W + 20) {
+      // It got away: the streak is over.
+      this.ufo = null
+      this.ufoStreak = 0
+    }
   },
 
   tickShower(this: Game, dt: number): void {
@@ -198,9 +207,11 @@ export const eventMethods = {
       u.hp -= 1
       u.hurt = 0.1
       if (u.hp <= 0) {
-        const prize = UFO_PRIZES[Math.floor(Math.random() * UFO_PRIZES.length)] ?? 500
+        this.ufoStreak += 1
+        const prize = Math.min(UFO_PRIZE_MAX, UFO_PRIZE * this.ufoStreak)
         this.addScore(prize)
         this.popup(u.x, u.y + 10, String(prize), "#f8c820")
+        if (this.ufoStreak >= 2) this.popup(u.x, u.y + 20, `STREAK X${this.ufoStreak}`, "#3ee0ff")
         this.burst(u.x, u.y, "#f8c820", 12)
         this.burst(u.x, u.y, "#3ee0ff", 8)
         this.dropGem(u.x, u.y, true)
