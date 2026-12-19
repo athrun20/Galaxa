@@ -958,6 +958,190 @@ export class Sfx {
     }
   }
 
+  // A tone that slides from f0 to f1, with a quick attack and a fade.
+  private voice(type: OscillatorType, f0: number, f1: number, when: number, dur: number, vol: number, attack = 0.02) {
+    if (!this.ctx || !this.sfx) return
+    const ctx = this.ctx
+    const o = ctx.createOscillator()
+    o.type = type
+    o.frequency.setValueAtTime(f0, when)
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), when + dur)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, when)
+    g.gain.linearRampToValueAtTime(vol, when + attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur)
+    o.connect(g)
+    g.connect(this.sfx)
+    o.start(when)
+    o.stop(when + dur + 0.02)
+    o.onended = () => {
+      o.disconnect()
+      g.disconnect()
+    }
+  }
+
+  // Filtered noise whose pitch slides from f0 to f1 (a roar, a rush, a hiss).
+  private noiseBand(when: number, dur: number, vol: number, f0: number, f1: number, q = 1, type: BiquadFilterType = "bandpass", attack = 0.04) {
+    if (!this.ctx || !this.sfx) return
+    const ctx = this.ctx
+    const buf = this.rumbleNoise()
+    if (!buf) return
+    const n = ctx.createBufferSource()
+    n.buffer = buf
+    n.loop = true
+    const f = ctx.createBiquadFilter()
+    f.type = type
+    f.Q.value = q
+    f.frequency.setValueAtTime(f0, when)
+    f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), when + dur)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, when)
+    g.gain.linearRampToValueAtTime(vol, when + attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur)
+    n.connect(f)
+    f.connect(g)
+    g.connect(this.sfx)
+    n.start(when)
+    n.stop(when + dur + 0.05)
+    n.onended = () => {
+      n.disconnect()
+      f.disconnect()
+      g.disconnect()
+    }
+  }
+
+  // VOIDWING: it roars past overhead, rising then falling in pitch as it goes.
+  vwRoar() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.6, 0.32, 300, 1400, 0.9, "bandpass", 0.5)
+      this.noiseBand(t + 0.55, 0.8, 0.32, 1400, 180, 0.9, "bandpass", 0.03)
+      this.voice("sawtooth", 70, 110, t, 0.6, 0.08, 0.5)
+      this.voice("sawtooth", 110, 42, t + 0.55, 0.8, 0.1, 0.03)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: its engines braking hard as it drops into place.
+  vwEngine(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.4, Math.min(3, seconds))
+    try {
+      this.noiseBand(t, d, 0.26, 900, 220, 0.7, "lowpass", 0.15)
+      this.voice("sawtooth", 62, 38, t, d, 0.1, 0.2)
+      this.voice("square", 93, 57, t, d, 0.04, 0.2)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: a deep, two-note horn blast as it arrives.
+  vwHorn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (const [f, v] of [
+        [55, 0.16],
+        [55.6, 0.12],
+        [82.5, 0.1],
+        [110, 0.05],
+      ] as const) {
+        this.voice("sawtooth", f, f * 0.97, t, 1.5, v, 0.08)
+      }
+      this.voice("sine", 41, 36, t, 1.6, 0.3, 0.06)
+      this.noiseBand(t, 1.2, 0.12, 400, 150, 0.6, "lowpass", 0.05)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: a deep cannon boom from a wing gun.
+  vwCannon() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 140, 38, t, 0.28, 0.22, 0.005)
+      this.voice("square", 90, 45, t, 0.12, 0.06, 0.005)
+      this.noiseBand(t, 0.2, 0.22, 1600, 300, 0.8, "bandpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: the lance charging, a whine that rises over `seconds`.
+  vwCharge(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const d = Math.max(0.3, Math.min(2, seconds))
+    try {
+      const o = ctx.createOscillator()
+      o.type = "sawtooth"
+      o.frequency.setValueAtTime(220, t)
+      o.frequency.exponentialRampToValueAtTime(1500, t + d)
+      const trem = ctx.createOscillator()
+      trem.frequency.setValueAtTime(8, t)
+      trem.frequency.linearRampToValueAtTime(26, t + d)
+      const tg = ctx.createGain()
+      tg.gain.value = 0.05
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.1, t + d * 0.9)
+      g.gain.linearRampToValueAtTime(0.0001, t + d + 0.02)
+      trem.connect(tg)
+      tg.connect(g.gain)
+      o.connect(g)
+      g.connect(this.sfx)
+      o.start(t)
+      trem.start(t)
+      o.stop(t + d + 0.05)
+      trem.stop(t + d + 0.05)
+      o.onended = () => {
+        o.disconnect()
+        trem.disconnect()
+        tg.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: the lance firing, a heavy crackling buzz for `seconds`.
+  vwBeam(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.3, Math.min(2.5, seconds))
+    try {
+      this.voice("sawtooth", 72, 64, t, d, 0.12, 0.02)
+      this.voice("square", 145, 128, t, d, 0.04, 0.02)
+      this.noiseBand(t, d, 0.18, 2200, 1400, 0.7, "bandpass", 0.02)
+      this.voice("sine", 300, 60, t, 0.25, 0.2, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // VOIDWING: a quick rising double beep as its missiles lock on.
+  vwLock() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    for (let i = 0; i < 3; i++) this.voice("square", 880 + i * 220, 880 + i * 220, t + i * 0.13, 0.08, 0.11, 0.005)
+  }
+
+  // VOIDWING: the fighter bay alarm, a two-tone klaxon.
+  vwAlarm() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    for (let i = 0; i < 3; i++) {
+      this.voice("square", 440, 440, t + i * 0.28, 0.13, 0.1, 0.01)
+      this.voice("square", 330, 330, t + i * 0.28 + 0.14, 0.13, 0.1, 0.01)
+    }
+  }
+
   // The swoop: a falling screech with a rushing whoosh.
   phoenixDive() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

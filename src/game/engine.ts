@@ -194,6 +194,10 @@ export class Game {
   vwLockAt = -9
   vwBayAt = -9
   vwSmokeAt = 0
+  // Its entrance: seconds into it (-1 once it has arrived), and which way it
+  // first roars past.
+  vwArrive = -1
+  vwArriveDir = 1
   // Which phase its attack list is on, and how far through it.
   vwTier = 0
   vwStep = 0
@@ -2420,6 +2424,7 @@ export class Game {
     if (!this.player.alive) return
     // The phoenix can't be hurt while it is being reborn.
     if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0)) return
+    if (this.isVoidwing(e) && this.vwArrive >= 0) return
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered

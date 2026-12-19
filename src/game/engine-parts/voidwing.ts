@@ -11,6 +11,13 @@ import { H, W, clamp, lerp } from "./shared"
 // it will cover marked, a lock-on around the ship, or the bay doors opening.
 
 export const VOIDWING_LIFE = 44
+// Its entrance, in seconds: it roars past low over the player, swings back in
+// from the top braking hard, then unfolds its wings and sounds its horn.
+export const VOIDWING_ARRIVE = 3.3
+const PASS_TO = 1.15
+const DROP_FROM = 1.3
+const DROP_TO = 2.45
+const HORN = 2.5
 // Its death, in seconds: explosions run along its wounds, it snaps in half,
 // and the halves fall away towards Earth and burn up.
 export const VOIDWING_FALL = 3.4
@@ -76,7 +83,7 @@ export const voidwingMethods = {
       }
       this.vwMuzzle[side < 0 ? 0 : 1] = this.time
     }
-    this.sfx.cannon()
+    this.sfx.vwCannon()
     this.bump(0.08)
   },
 
@@ -99,7 +106,7 @@ export const voidwingMethods = {
     e.y = lerp(e.y, 66, 0.1)
     if (!e.shotB) {
       e.shotB = true
-      this.sfx.wingLance(false)
+      this.sfx.vwCharge((FIRE_FROM - CHARGE_FROM) * this.bossActDur)
       const from = e.x
       const sweep = this.bossPhase(e) >= 3
       const dir = this.player.x >= e.x ? 1 : -1
@@ -118,7 +125,7 @@ export const voidwingMethods = {
       this.bossPose = "attack"
       if (!e.shotA) {
         e.shotA = true
-        this.sfx.wingLance(true)
+        this.sfx.vwBeam((FIRE_TO - FIRE_FROM) * this.bossActDur)
         this.bump(0.3)
       }
       const u = ease((k - FIRE_FROM) / (FIRE_TO - FIRE_FROM) / 0.85)
@@ -151,7 +158,7 @@ export const voidwingMethods = {
       if (!e.shotB) {
         e.shotB = true
         this.vwLockAt = this.time
-        this.sfx.iceWarn()
+        this.sfx.vwLock()
       }
       return
     }
@@ -176,7 +183,7 @@ export const voidwingMethods = {
     if (k >= 0.2 && !e.shotB) {
       e.shotB = true
       this.vwBayAt = this.time
-      this.sfx.coreOpen()
+      this.sfx.vwAlarm()
     }
     const count = this.bossPhase(e) >= 3 ? 3 : 2
     const marks = [0.42, 0.56, 0.7].slice(0, count)
@@ -351,6 +358,93 @@ export const voidwingMethods = {
         const h = this.voidwingHalf(BURN_UP, side)
         this.phoenixGlow(ctx, h.x, h.y, 8 + k * 30, 1 - k, true)
       }
+    }
+  },
+
+  /* Its entrance, step by step (it can't be hurt and doesn't attack until it
+     has arrived). */
+  tickVoidwingArrive(this: Game, e: Enemy, dt: number): void {
+    const before = this.vwArrive
+    const t = (this.vwArrive += dt)
+    const at = this.voidwingArriveAt(t)
+    e.x = at.x
+    e.y = at.y
+    e.open = false
+    this.bossPose = t < PASS_TO ? "move" : "idle"
+    this.bossX = e.x
+    this.bossY = e.y
+    const crossed = (when: number) => before < when && t >= when
+    if (crossed(0.02)) this.sfx.vwRoar()
+    if (t < PASS_TO && t > 0.3 && t < 0.9) this.bump(0.06)
+    if (crossed(DROP_FROM)) this.sfx.vwEngine(DROP_TO - DROP_FROM + 0.2)
+    if (crossed(DROP_TO)) this.bump(0.4)
+    if (crossed(HORN)) {
+      this.sfx.vwHorn()
+      this.bump(0.7)
+      this.burst(e.x - BAY_X, e.y + BAY_Y, "#ff5a12", 4)
+      this.burst(e.x + BAY_X, e.y + BAY_Y, "#ff5a12", 4)
+    }
+    if (t < VOIDWING_ARRIVE) return
+    this.vwArrive = -1
+    e.t = 1
+  },
+
+  // Where it is during its entrance.
+  voidwingArriveAt(this: Game, t: number): { x: number; y: number } {
+    const dir = this.vwArriveDir
+    if (t < PASS_TO) {
+      // Low and fast across the screen, dipping as it passes over the player.
+      const k = t / PASS_TO
+      return { x: lerp(dir > 0 ? -90 : W + 90, dir > 0 ? W + 90 : -90, k), y: 112 - Math.sin(k * Math.PI) * 12 }
+    }
+    if (t < DROP_FROM) return { x: W / 2, y: -60 }
+    if (t < DROP_TO) {
+      const k = (t - DROP_FROM) / (DROP_TO - DROP_FROM)
+      return { x: W / 2, y: lerp(-40, 66, 1 - (1 - k) ** 3) }
+    }
+    // Settling, with a small bounce as it stops.
+    const s = t - DROP_TO
+    return { x: W / 2, y: 66 + Math.sin(s * 9) * Math.exp(-s * 5) * 3 }
+  },
+
+  /* Draws its entrance: speed streaks as it roars past, its engines flaring
+     as it brakes, its wings unfolding, its bays lighting up and a shockwave
+     from its horn. */
+  drawVoidwingArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
+    const t = this.vwArrive
+    const dir = this.vwArriveDir
+    if (t < PASS_TO) {
+      // Speed streaks trailing behind it.
+      for (let i = 0; i < 9; i++) {
+        const y = e.y - 18 + ((i * 7) % 36)
+        const len = 18 + ((i * 13) % 26)
+        const x = e.x - dir * (40 + ((i * 11) % 30))
+        ctx.fillStyle = i % 3 === 0 ? "rgba(255, 255, 255, 0.55)" : "rgba(126, 246, 255, 0.35)"
+        ctx.fillRect(Math.round(dir > 0 ? x - len : x), Math.round(y), len, 1)
+      }
+      this.drawDreadnought(ctx, e.x, e.y, { open: false, hurt: false, attack: true, gap: 0 })
+      return
+    }
+    if (t < DROP_FROM) return
+    // Its wings unfold as it comes to a stop.
+    const unfold = 0.68 + 0.32 * clamp((t - (DROP_TO - 0.45)) / 0.75, 0, 1) ** 0.7
+    const braking = t < DROP_TO + 0.2
+    if (braking) this.phoenixGlow(ctx, e.x, e.y - 22, 10 + 8 * clamp((t - DROP_FROM) / 1, 0, 1), 0.7, true)
+    const lit = t >= HORN - 0.1 && t < HORN + 0.6 ? 1 : 0
+    ctx.save()
+    ctx.translate(e.x, 0)
+    ctx.scale(unfold, 1)
+    ctx.translate(-e.x, 0)
+    this.drawDreadnought(ctx, e.x, e.y, { open: lit > 0, hurt: false, attack: braking || lit > 0, gap: lit, bay: lit })
+    ctx.restore()
+    // The horn's shockwave.
+    const h = t - HORN
+    if (h >= 0 && h < 0.6) {
+      ctx.strokeStyle = `rgba(255, 180, 90, ${0.7 * (1 - h / 0.6)})`
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.ellipse(e.x, e.y, 30 + h * 150, (30 + h * 150) * 0.5, 0, 0, Math.PI * 2)
+      ctx.stroke()
     }
   },
 

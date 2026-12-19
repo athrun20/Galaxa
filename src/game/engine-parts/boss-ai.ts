@@ -55,6 +55,8 @@ export const bossAiMethods = {
     this.bossEntered = false
     this.bossMercy = 0
     this.phoenixArrive = pattern === 5 && this.isFinalStage() ? 0 : -1
+    this.vwArrive = pattern === 7 && this.stage === 5 ? 0 : -1
+    this.vwArriveDir = this.player.x < W / 2 ? 1 : -1
     this.voidBirth = this.stage === 10
     this.broodBirth = this.stage === 20
     this.voidScale = this.stage === 10 ? 0.22 : 1
@@ -181,6 +183,10 @@ export const bossAiMethods = {
     }
     if (e.pattern === 5 && this.phoenixArrive >= 0) {
       this.tickPhoenixArrive(e, dt)
+      return
+    }
+    if (this.isVoidwing(e) && this.vwArrive >= 0) {
+      this.tickVoidwingArrive(e, dt)
       return
     }
     if (e.pattern !== 6 && e.t < 1) {
