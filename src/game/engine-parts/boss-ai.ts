@@ -125,6 +125,10 @@ export const bossAiMethods = {
       if (e.open) this.coreGap = Math.min(1, this.coreGap + dt * 16)
       else this.coreGap = 0
     }
+    if (this.isClone(e) && this.ccArrive >= 0) {
+      this.tickCloneArrive(e, dt)
+      return
+    }
     if (e.pattern === 6 && e.t < 0.45) {
       e.x = this.twinX
       e.y = this.twinY

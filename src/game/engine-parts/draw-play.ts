@@ -127,6 +127,8 @@ export const drawPlayMethods = {
             this.drawVoid(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, false, this.voidWear(e))
             if (this.vdWake >= 0) this.drawVoidWake(ctx, e)
           }
+        } else if (e.kind === "mega" && e.pattern === 6 && this.ccArrive >= 0) {
+          this.drawCloneArrive(ctx, e)
         } else if (e.kind === "mega" && e.pattern === 6) {
           this.drawCloneBeam(ctx)
           this.drawEvilClone(ctx, e.x, e.y, e.hurt > 0.12 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, e.diveSide, this.cloneWear(e))
@@ -825,14 +827,7 @@ export const drawPlayMethods = {
       return
     }
     if (this.bossPattern === 6) {
-      const shatter = clamp(1 - this.bossFall / 1.05, 0, 1)
-      this.drawEvilClone(ctx, this.bossX, this.bossY, true, false, 0)
-      for (let i = 0; i < 8; i++) {
-        const ang = i / 8 * Math.PI * 2 + this.time
-        const dist = 6 + shatter * 18
-        ctx.fillStyle = i % 2 === 0 ? "#ff2040" : "#6a1848"
-        ctx.fillRect(Math.round(this.bossX + Math.cos(ang) * dist), Math.round(this.bossY + Math.sin(ang) * dist), 2, 2)
-      }
+      this.drawCloneDeath(ctx)
       return
     }
     if (this.bossPattern === 7 && this.stage === 30) {

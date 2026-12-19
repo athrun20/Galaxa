@@ -1142,6 +1142,103 @@ export class Sfx {
     }
   }
 
+  // EVIL CLONE: digital glitching for `seconds`, a stutter of random blips.
+  ccGlitch(seconds: number) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const d = Math.max(0.1, Math.min(2, seconds))
+    try {
+      const steps = Math.floor(d / 0.04)
+      for (let i = 0; i < steps; i++) {
+        if (Math.random() < 0.25) continue
+        const f = 180 * Math.pow(2, Math.floor(Math.random() * 30) / 6)
+        this.voice("square", f, f * (0.6 + Math.random() * 0.8), t + i * 0.04, 0.035, 0.09, 0.002)
+      }
+      this.noiseBand(t, d, 0.09, 3000, 1200, 2, "bandpass", 0.05)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: its red eye igniting, a distorted zap and a boom.
+  ccIgnite() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 1800, 120, t, 0.45, 0.14, 0.004)
+      this.voice("square", 1200, 90, t + 0.02, 0.4, 0.06, 0.004)
+      this.voice("sine", 90, 34, t + 0.05, 0.7, 0.4, 0.005)
+      this.noiseBand(t + 0.05, 0.5, 0.2, 1500, 120, 0.8, "lowpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: a copy of your shot, pitched down and detuned.
+  ccCopy() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("square", 660, 260, t, 0.09, 0.09, 0.003)
+      this.voice("sawtooth", 690, 240, t, 0.09, 0.06, 0.003)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: splitting into afterimages, three chirps and a whoosh.
+  ccSplit() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      ;[0, 0.06, 0.12].forEach((at, i) => this.voice("square", 500 + i * 260, 1400 + i * 300, t + at, 0.12, 0.11, 0.004))
+      this.noiseBand(t, 0.45, 0.22, 800, 4000, 1.5, "bandpass", 0.02)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: its ram locking on, three quick rising beeps.
+  ccRamLock() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      ;[0, 0.13, 0.26].forEach((at, i) => this.voice("square", 1100 + i * 220, 1100 + i * 220, t + at, 0.08, 0.12, 0.003))
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: the ram itself, a screaming jet streak.
+  ccRam() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.5, 0.3, 6000, 500, 1.2, "bandpass", 0.01)
+      this.voice("sawtooth", 1600, 200, t, 0.5, 0.09, 0.01)
+      this.voice("sine", 120, 40, t + 0.05, 0.4, 0.25, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // EVIL CLONE: breaking apart, a burst of glitch and a crash.
+  ccDeath() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 14; i++) {
+        const f = 2400 / (1 + i * 0.4)
+        this.voice("square", f, f * 0.5, t + i * 0.025, 0.04, 0.05, 0.002)
+      }
+      this.voice("sine", 110, 28, t + 0.3, 1.0, 0.45, 0.005)
+      this.noiseBand(t + 0.3, 0.9, 0.32, 3000, 90, 0.8, "lowpass", 0.005)
+      this.voice("sawtooth", 900, 60, t + 0.3, 0.8, 0.06, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // BROOD QUEEN: a shrill insect shriek, rasping and warbling.
   bqScreech() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
