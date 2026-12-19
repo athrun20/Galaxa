@@ -71,6 +71,7 @@ export const bossAiMethods = {
     this.vdLid = this.stage === 10 ? 1 : -1
     this.vdLook = null
     this.broodBirth = this.stage === 20
+    this.bqUnfold = this.stage === 20 ? 0 : 1
     this.voidScale = this.stage === 10 ? 0.22 : 1
     this.voidClock = 0
     this.bossFall = 0
@@ -150,7 +151,7 @@ export const bossAiMethods = {
       return
     }
     if (this.broodBirth && e.pattern === 3 && this.stage === 20) {
-      this.flyBroodBirth(e)
+      this.tickBroodArrive(e, dt)
       this.bossX = e.x
       this.bossY = e.y
       return

@@ -1481,7 +1481,8 @@ export const drawIceVoidBossesMethods = {
     ctx.imageSmoothingEnabled = false
     const wing = (side: number, rootX: number, rootY: number, fullReach: number, tipLift: number, chord: number) => {
       // Her wings fray and tear as she weakens: shorter, with holes.
-      const reach = fullReach - Math.round(wear * fullReach * 0.18)
+      const reach = Math.round((fullReach - Math.round(wear * fullReach * 0.18)) * this.bqUnfold)
+      if (reach < 2) return
       for (let i = 0; i <= reach; i++) {
         const t = i / reach
         const wx = rootX + side * i
