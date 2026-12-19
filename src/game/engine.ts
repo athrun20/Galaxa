@@ -2432,7 +2432,9 @@ export class Game {
       e.hurt = exposed ? 0.22 : 0.18
       if (e.pattern !== 5) {
         e.y = Math.max(18, e.y - (exposed ? 3 : 1))
-        e.x += this.player.x < e.x ? 2 : -2
+        // Hits knock it aside, except the VOIDWING while its lance is on, so
+        // the beam stays right under its belly gun.
+        if (!(this.isVoidwing(e) && this.wingBeam >= 0)) e.x += this.player.x < e.x ? 2 : -2
       }
       this.burst(e.x, e.y - 2, e.pattern === 7 ? "#ffb040" : e.pattern === 4 ? "#9ee7ff" : exposed ? "#fff0a0" : "#f4f4f4", exposed ? 10 : 4)
       if (exposed) {
