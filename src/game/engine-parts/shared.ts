@@ -95,7 +95,7 @@ export type EnterStyle =
   | "lift"
   | "loop"
 export type Spot = { col: number; row: number; kind: Kind; x?: number; y?: number; side?: number }
-export type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm" | "solar" | "ring" | "swoop" | "shard" | "glacier" | "breath" | "surge" | "slam" | "eyes" | "burst" | "firebreath" | "rain" | "bay" | "well" | "lash"
+export type BossMove = "sweep" | "center" | "dive" | "cross" | "reposition" | "feint" | "flare" | "nova" | "ice" | "glaze" | "rift" | "cannons" | "barrage" | "overload" | "hover" | "drones" | "meteor" | "beam" | "acid" | "sting" | "swarm" | "solar" | "ring" | "swoop" | "shard" | "glacier" | "breath" | "surge" | "slam" | "eyes" | "burst" | "firebreath" | "rain" | "bay" | "well" | "lash" | "lay"
 export type BossPoseName = "idle" | "move" | "attack"
 export type Tint = "gold" | "red" | "blue" | "cyan"
 export type Wave = "swarm" | "boss" | "dance"
@@ -134,7 +134,7 @@ export type Enemy = {
   markY: number
 }
 
-export type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone" | "quill" | "ring" | "shard" | "glacier" | "surge"
+export type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone" | "quill" | "ring" | "shard" | "glacier" | "surge" | "egg"
 export type GemKind = "spread" | "lance" | "rapid" | "shield" | "bomb" | "tractor"
 export type Bullet = {
   x: number

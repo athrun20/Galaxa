@@ -1464,7 +1464,7 @@ export const drawIceVoidBossesMethods = {
     ctx.restore()
   },
 
-  drawBroodQueen(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean): void {
+  drawBroodQueen(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean, hurt: boolean, attack: boolean, wear = 0): void {
     const spr = hurt && this.queenFlash ? this.queenFlash : this.queen
     if (!spr) {
       paintBroodQueen(ctx, this.time, x, y, { open, hurt, attack })
@@ -1479,7 +1479,9 @@ export const drawIceVoidBossesMethods = {
     const hind = Math.round(Math.sin(beat - 0.5) * 6)
     ctx.save()
     ctx.imageSmoothingEnabled = false
-    const wing = (side: number, rootX: number, rootY: number, reach: number, tipLift: number, chord: number) => {
+    const wing = (side: number, rootX: number, rootY: number, fullReach: number, tipLift: number, chord: number) => {
+      // Her wings fray and tear as she weakens: shorter, with holes.
+      const reach = fullReach - Math.round(wear * fullReach * 0.18)
       for (let i = 0; i <= reach; i++) {
         const t = i / reach
         const wx = rootX + side * i
@@ -1492,6 +1494,8 @@ export const drawIceVoidBossesMethods = {
         if (bot < 16) continue
         for (let yy = top; yy <= bot; yy++) {
           const edge = yy === top || yy === bot
+          if (!edge && wear > 0.15 && ((i * 7 + yy * 13 + side * 5 + 400) % 29) < wear * 7 && i > 4) continue
+          if (edge && i > reach - 3 && wear > 0.4 && (i + yy) % 2 === 0) continue
           ctx.fillStyle = edge ? (yy === top ? "#7a5098" : "#100814") : (i + yy) % 4 === 0 ? "#1a1028" : "#3a2060"
           ctx.fillRect(wx, yy, 1, 1)
         }
@@ -1506,6 +1510,7 @@ export const drawIceVoidBossesMethods = {
     wing(-1, dx + 26, dy + 44, 28, 1 + hind, 3)
     wing(1, dx + 46, dy + 44, 28, 1 + hind, 3)
     ctx.drawImage(spr, dx, dy)
+    if (!hurt) this.drawBroodWounds(ctx, dx, dy, wear)
     ctx.fillStyle = "#3ec8b0"
     ctx.fillRect(dx + 18, dy + 32, 3, 3)
     ctx.fillRect(dx + 51, dy + 32, 3, 3)
@@ -1520,8 +1525,15 @@ export const drawIceVoidBossesMethods = {
       const ex = eye[0]
       const ey = eye[1]
       if (lid === 0) {
-        ctx.fillStyle = "#f6fff8"
+        // In her last phase her eyes burn red.
+        const fury = wear >= 0.7
+        ctx.fillStyle = fury ? (Math.floor(this.time * 8) % 2 === 0 ? "#ff4a6a" : "#ff9ab0") : "#f6fff8"
         ctx.fillRect(ex + 2 + glance, ey + 1, 1, 1)
+        if (fury) {
+          ctx.fillStyle = "#c02040"
+          ctx.fillRect(ex + 1 + glance, ey + 1, 1, 1)
+          ctx.fillRect(ex + 3 + glance, ey + 1, 1, 1)
+        }
       } else {
         ctx.fillStyle = "#241430"
         ctx.fillRect(ex + 1, ey, 4, lid)
@@ -1554,7 +1566,16 @@ export const drawIceVoidBossesMethods = {
       ctx.fillStyle = "#6ec828"
       ctx.fillRect(dx + 34, dy + 28 + drip, 1, 1)
       ctx.fillRect(dx + 37, dy + 28 + ((drip + 4) % 8), 1, 1)
-    } else if (this.bossAct === "sting" && this.bossWind > 0) {
+    } else if (this.bossAct === "lay" && this.bossWind > 0) {
+      // Her abdomen swells and an egg shows at its tip.
+      const swell = Math.round((Math.sin(this.time * 10) + 1) * 1.5)
+      ctx.fillStyle = "#0e2808"
+      ctx.fillRect(dx + 32 - swell, dy + 70, 8 + swell * 2, 6)
+      ctx.fillStyle = "#c8d8a0"
+      ctx.fillRect(dx + 33 - swell, dy + 71, 6 + swell * 2, 4)
+      ctx.fillStyle = "#e8f0c0"
+      ctx.fillRect(dx + 34, dy + 71, 2, 2)
+    } else if ((this.bossAct === "sting" || this.bossAct === "dive") && this.bossWind > 0) {
       const pull = Math.round(Math.sin(this.time * 14) * 2)
       ctx.fillStyle = "#2a0838"
       ctx.fillRect(dx + 30 + pull, dy + 70, 3, 2)

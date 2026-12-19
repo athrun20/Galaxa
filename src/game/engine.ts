@@ -39,6 +39,7 @@ import { type EndingMethods, type EndingState, endingMethods } from "./engine-pa
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
+import { type BroodMethods, broodMethods } from "./engine-parts/brood"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -228,6 +229,10 @@ export class Game {
   // Most enemy shots allowed on screen at once (raised briefly by the Void's
   // last desperate move).
   foeCap = 8
+  // The Brood Queen: burning acid pools on the floor (where, and when they
+  // formed), and the column her dive is locked onto.
+  bqPools: { x: number; t: number }[] = []
+  bqDiveX = 80
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1665,6 +1670,7 @@ export class Game {
     this.foeCap = 8
     this.vdConsume = -1
     this.vdRage = -1
+    this.bqPools = []
     this.broodBirth = false
     this.voidScale = 1
     this.voidClock = 0
@@ -1960,6 +1966,10 @@ export class Game {
         }
         continue
       }
+      if (!b.friendly && b.style === "egg") {
+        this.tickEgg(b, dt)
+        if (!b.alive) continue
+      }
       if (!b.friendly && b.style === "drone" && b.hunt > 0) {
         b.hunt -= dt
         if (b.hunt <= 0 && this.player.alive) {
@@ -1988,6 +1998,10 @@ export class Game {
       }
       b.x += b.vx * dt
       b.y += b.vy * dt
+      if (!b.friendly && b.style === "acid" && b.wide === 1) {
+        this.splashAcid(b)
+        if (!b.alive) continue
+      }
       if (!b.friendly && b.vy > 0 && (b.style === "pulse" || b.style === "ice" || b.style === "magma") && b.y > 136) {
         const edge = 18
         if (b.x < edge) b.x += (edge - b.x) * Math.min(1, dt * 8)
@@ -2243,6 +2257,7 @@ export class Game {
         b.alive = false
         continue
       }
+      if (this.shootEgg(b)) continue
       for (const e of this.enemies) {
         if (!e.alive || e.state === "wait" || e.fuse >= 0) continue
         if (e.kind === "mega" && !this.bossEntered) continue
@@ -2490,7 +2505,7 @@ export class Game {
       if (e.pattern === 7 && this.stage === 30 && !this.titanRage && e.hp > 0 && e.hp <= e.hpMax / 2) this.enrageTitan(e)
       this.hitstop = 0.045
       this.bump(exposed ? 0.34 : 0.12)
-      if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7 && !this.isVoid(e)) {
+      if (tier >= 2 && !this.bossAdds && e.pattern !== 6 && e.pattern !== 7 && !this.isVoid(e) && !this.isBrood(e)) {
         this.bossAdds = true
         this.spawnEscorts()
       }
@@ -2515,7 +2530,7 @@ export class Game {
       }
       this.hitstop = e.kind === "mega" ? 0.045 : 0.02
       this.bump(e.kind === "mega" ? 0.34 : 0.08)
-      if (e.kind === "mega" && e.pattern !== 6 && !this.isVoidwing(e) && !this.isVoid(e) && !this.bossAdds && this.notePhase(e) >= 2) {
+      if (e.kind === "mega" && e.pattern !== 6 && !this.isVoidwing(e) && !this.isVoid(e) && !this.isBrood(e) && !this.bossAdds && this.notePhase(e) >= 2) {
         this.bossAdds = true
         this.spawnEscorts()
       }
@@ -3065,6 +3080,12 @@ export class Game {
         this.popup(W / 2, 108, tier === 2 ? "GRAVITY RISING" : "IT SEES YOU", tier === 2 ? "#c060ff" : "#ff4a8a")
         // It stops and roars (see tickVoidRage), unless its last move is on.
         if (this.vdConsume < 0) this.vdRage = 0
+      }
+      if (this.isBrood(e) && tier >= 2) {
+        // Her eggs (phase 2) and her dive (phase 3) are coming.
+        this.popup(W / 2, 140, tier === 2 ? "THE HIVE STIRS" : "QUEEN'S FURY", tier === 2 ? "#c6ff48" : "#ff70e0")
+        this.bump(0.6)
+        this.sfx.screech()
       }
       if (this.isVoidwing(e) && tier >= 2) {
         // Its armour giving way, called out so the player feels the progress.
@@ -4628,6 +4649,7 @@ export interface Game
     FlybyMethods,
     VoidwingMethods,
     VoidBossMethods,
+    BroodMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4643,4 +4665,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
