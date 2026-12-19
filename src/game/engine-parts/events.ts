@@ -101,7 +101,7 @@ export const eventMethods = {
     // Each event rolls its own chance; at most two happen in one stage.
     const rolled: ("ufo" | "shower" | "ambush" | "rescue")[] = []
     if (this.stage >= 3 && Math.random() < 0.45) rolled.push("ufo")
-    if (this.stage >= 5 && Math.random() < 0.38) rolled.push("shower")
+    if (this.stage >= 5 && Math.random() < 0.5) rolled.push("shower")
     if (this.stage >= 6 && Math.random() < 0.3) rolled.push("ambush")
     if (this.stage >= 4 && Math.random() < 0.3) rolled.push("rescue")
     while (rolled.length > 2) rolled.splice(Math.floor(Math.random() * rolled.length), 1)
