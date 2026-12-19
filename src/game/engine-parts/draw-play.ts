@@ -10,6 +10,7 @@ export const drawPlayMethods = {
   drawPlayWorld(this: Game, ctx: CanvasRenderingContext2D): void {
     this.drawMoltenRise(ctx)
     this.drawPhoenixVeil(ctx)
+    this.drawFlyby(ctx)
     this.drawBeams(ctx)
     this.drawBossDeath(ctx)
     this.drawFlare(ctx)

@@ -36,6 +36,7 @@ import { SHIPS, type ShipId, shipById } from "./ships"
 import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
+import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -84,6 +85,11 @@ export class Game {
   intro: IntroState | null = null
   // The ending cutscene, while it plays.
   ending: EndingState | null = null
+  // The CORE's flyby on stage 3, while it happens; whether it has happened on
+  // this visit to stage 3; and whether the player has met the CORE this run.
+  flyby: FlybyState | null = null
+  flybyDone = false
+  coreMet = false
   introSeen = false
   // Options: screen shake and vibration (vibration only where the device supports it).
   shakeOn = true
@@ -728,6 +734,8 @@ export class Game {
   }
 
   launch() {
+    this.coreMet = false
+    this.flyby = null
     this.stats.games += 1
     if (this.mode === "victory" && this.nameOn) this.commitName()
     const freshRun = this.mode === "victory"
@@ -1337,7 +1345,10 @@ export class Game {
       if (this.bannerT <= 0) {
         if (this.armWave) {
           this.armWave = false
-          if (!this.enemies.some((e) => e.alive && e.kind === "mega")) this.spawnWave()
+          if (this.enemies.some((e) => e.alive && e.kind === "mega")) {
+            /* the boss is already here */
+          } else if (this.wantsFlyby()) this.startFlyby()
+          else this.spawnWave()
           if (this.flow === "STAGE_INITIALIZING") this.go("STAGE_ACTIVE")
         }
         const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
@@ -1362,6 +1373,7 @@ export class Game {
       this.emit()
       return
     }
+    if (this.flyby) this.tickFlyby(dt)
     if (this.weapon !== "pulse") {
       this.weaponT -= dt
       if (this.weaponT <= 0) {
@@ -3030,6 +3042,7 @@ export class Game {
   }
 
   enterBoss() {
+    this.flyby = null
     this.say(`[BOSS ENCOUNTER] enterBoss()`)
     this.say(`[BOSS CHECK] stage=${this.stage} bossStage=${this.isBossStage()}`)
     if (this.gem?.kind === "bomb") this.gem.alive = false
@@ -3470,6 +3483,8 @@ export class Game {
     this.armWave = true
     this.wave = "swarm"
     this.enemies = []
+    this.flyby = null
+    this.flybyDone = false
     this.mode = "ready"
     this.bannerT = 0.5
     this.diveClock = 1.15
@@ -4527,6 +4542,7 @@ export class Game {
 export interface Game
   extends IntroMethods,
     EndingMethods,
+    FlybyMethods,
     TitanMethods,
     CraterMethods,
     PhoenixMethods,
@@ -4542,4 +4558,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
