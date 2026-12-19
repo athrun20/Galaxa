@@ -1,4 +1,4 @@
-import { VOID_LIFE } from "./voidboss"
+import { VOID_EDGE, VOID_LIFE } from "./voidboss"
 import { VOIDWING_LIFE, VOIDWING_SWEEP_EDGE } from "./voidwing"
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
@@ -61,6 +61,7 @@ export const bossAiMethods = {
     this.voidBirth = this.stage === 10
     // It rises with its eye shut, and wakes once it is up.
     this.vdWake = -1
+    this.vdStare = 0
     this.vdLid = this.stage === 10 ? 1 : -1
     this.vdLook = null
     this.broodBirth = this.stage === 20
@@ -233,6 +234,8 @@ export const bossAiMethods = {
     if (this.isVoidwing(e)) this.tickVoidwing(e, dt)
     if (this.isVoid(e)) this.tickVoid(e, dt)
     this.stepBossAct(e, dt)
+    // Keep the Void's whole body on screen whatever move it is making.
+    if (this.isVoid(e) && !this.voidBirth) e.x = clamp(e.x, VOID_EDGE, W - VOID_EDGE)
     const wing = this.stage === 5 && e.pattern === 7
     if (e.pattern === 1 && this.stage === 10 && this.bossEntered && !this.voidBirth) {
       e.x = clamp(e.x, 36, W - 36)

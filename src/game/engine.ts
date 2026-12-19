@@ -218,6 +218,8 @@ export class Game {
   vdWake = -1
   vdLid = -1
   vdLook: number | null = null
+  // Until this time it doesn't blink (it stares after waking).
+  vdStare = 0
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
