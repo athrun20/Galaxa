@@ -38,7 +38,7 @@ export const drawHudMethods = {
       ctx.fillStyle = color
       ctx.fillRect(x, y, Math.max(1, Math.round(24 * amount)), 2)
     }
-    if (this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weapon !== "quill" && this.weapon !== "ring" && this.weapon !== "shard" && this.weapon !== "glacier" && this.weapon !== "surge" && this.weaponT > 0) {
+    if (this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weapon !== "quill" && this.weapon !== "ring" && this.weapon !== "shard" && this.weapon !== "glacier" && this.weapon !== "surge" && this.weapon !== "egg" && this.weaponT > 0) {
       const label = this.weapon === "spread" ? "SPR" : this.weapon === "lance" ? "LNC" : "RPD"
       const color = this.gemColor(this.weapon)
       drawText(ctx, label, W / 2, 182, color, "center")

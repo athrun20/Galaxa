@@ -1,4 +1,5 @@
 import { VOID_EDGE, VOID_LIFE } from "./voidboss"
+import { BROOD_LIFE } from "./brood"
 import { VOIDWING_LIFE, VOIDWING_SWEEP_EDGE } from "./voidwing"
 import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
@@ -35,7 +36,7 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 7 && this.stage === 5 ? VOIDWING_LIFE : pattern === 1 && this.stage === 10 ? VOID_LIFE : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
+    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 7 && this.stage === 5 ? VOIDWING_LIFE : pattern === 1 && this.stage === 10 ? VOID_LIFE : pattern === 3 ? Math.max(BROOD_LIFE, this.bossLife()) : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
@@ -66,6 +67,7 @@ export const bossAiMethods = {
     this.vdConsume = -1
     this.vdConsumed = false
     this.foeCap = 8
+    this.bqPools = []
     this.vdLid = this.stage === 10 ? 1 : -1
     this.vdLook = null
     this.broodBirth = this.stage === 20
@@ -237,6 +239,7 @@ export const bossAiMethods = {
     if (e.pattern === 5 && this.isFinalStage()) this.tickPhoenixLife(e, dt)
     if (this.isVoidwing(e)) this.tickVoidwing(e, dt)
     if (this.isVoid(e)) this.tickVoid(e, dt)
+    if (this.isBrood(e)) this.tickBrood(e, dt)
     if (this.isVoid(e) && this.vdRage >= 0) this.tickVoidRage(e, dt)
     else if (this.isVoid(e) && this.vdConsume >= 0) this.tickVoidConsume(e, dt)
     else this.stepBossAct(e, dt)
@@ -398,8 +401,20 @@ export const bossAiMethods = {
       this.vdStep += 1
     } else if (e.pattern === 3) {
       const tier = this.bossPhase(e)
-      const script: BossMove[] = tier >= 3 ? ["acid", "sting", "swarm"] : tier >= 2 ? ["acid", "sting", "sweep"] : ["acid", "sweep"]
-      pick = script[this.bossTick % script.length] ?? "acid"
+      // Phase 2 brings her eggs and acid pools, phase 3 her dive.
+      const script: BossMove[] =
+        tier >= 3
+          ? ["dive", "acid", "lay", "sting", "dive", "swarm"]
+          : tier >= 2
+            ? ["lay", "acid", "sting", "sweep"]
+            : ["acid", "sting", "sweep"]
+      // Each phase starts its script from the top (the step counters are shared with the Void).
+      if (tier !== this.vdTier) {
+        this.vdTier = tier
+        this.vdStep = 0
+      }
+      pick = script[this.vdStep % script.length] ?? "acid"
+      this.vdStep += 1
     } else {
       const menu = this.bossMenu(e.pattern, this.bossPhase(e))
       let index = Math.floor(this.bossJitter() * menu.length) % menu.length
@@ -497,7 +512,7 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4 }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0 }
       this.bossActDur = table[this.bossAct] * pace
       this.bossActT = this.bossActDur
     }
@@ -527,6 +542,8 @@ export const bossAiMethods = {
     else if (e.pattern === 3 && this.bossAct === "sting") this.runBroodSting(e, k)
     else if (e.pattern === 3 && this.bossAct === "swarm") this.runBroodSwarm(e, k)
     else if (e.pattern === 3 && this.bossAct === "sweep") this.runBroodRest(e, k)
+    else if (e.pattern === 3 && this.bossAct === "lay") this.runBroodLay(e, k)
+    else if (e.pattern === 3 && this.bossAct === "dive") this.runBroodDive(e, k)
     else if (this.bossAct === "center") this.runCenter(e, k, tier)
     else if (this.bossAct === "dive") {
       if (e.pattern === 7) this.runCoreDive(e, k)

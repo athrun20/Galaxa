@@ -46,7 +46,11 @@ export const bossVoidMethods = {
       e.shotA = true
       this.bossPose = "attack"
       const y = this.broodMouth(e)
-      for (const vx of [-24, 0, 24]) this.armFoe(e.x, y, vx, 32, 1, "acid")
+      for (const vx of [-24, 0, 24]) {
+        const glob = this.armTagged(e.x, y, vx, 32, "acid")
+        // From phase 2 its acid splashes into burning pools on the floor.
+        if (glob && this.bossPhase(e) >= 2) glob.wide = 1
+      }
       this.burst(e.x, y, "#c6ff48", 6)
       this.burst(e.x, y + 4, "#3a7818", 4)
       this.sfx.acid()
@@ -60,7 +64,7 @@ export const bossVoidMethods = {
       this.bossWind = Math.max(this.bossWind, 0.4)
       return
     }
-    const marks = [0.38, 0.54, 0.7]
+    const marks = this.bossPhase(e) >= 3 ? [0.38, 0.5, 0.62, 0.74] : [0.38, 0.54, 0.7]
     const want = marks.filter((mark) => k >= mark).length
     if (this.cannonWave < want) {
       this.cannonWave += 1

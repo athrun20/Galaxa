@@ -131,7 +131,7 @@ export const drawPlayMethods = {
           this.drawCloneBeam(ctx)
           this.drawEvilClone(ctx, e.x, e.y, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, e.diveSide)
         } else if (e.kind === "mega" && e.pattern === 3) {
-          this.drawBroodQueen(ctx, e.x, e.y, e.open, e.hurt > 0 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0)
+          this.drawBroodQueen(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, this.broodWear(e))
         } else if (e.kind === "mega" && e.pattern === 4) {
           const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
           this.drawLeviathan(ctx, e.x, e.y, {
@@ -331,6 +331,7 @@ export const drawPlayMethods = {
     this.drawWingBeam(ctx)
     this.drawVoidwingAttacks(ctx)
     this.drawVoidAttacks(ctx)
+    this.drawBroodAttacks(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
@@ -435,6 +436,8 @@ export const drawPlayMethods = {
         this.shot(ctx, (b.x - 1) | 0, (b.y - 2) | 0, 3, 5, "#ff5a12")
         ctx.fillStyle = "#fff6d2"
         ctx.fillRect(b.x | 0, (b.y - 1) | 0, 1, 2)
+      } else if (b.style === "egg") {
+        this.drawEgg(ctx, b)
       } else if (b.style === "acid") {
         const px = b.x | 0
         const py = b.y | 0
