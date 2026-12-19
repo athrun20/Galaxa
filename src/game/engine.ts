@@ -36,7 +36,7 @@ import { SHIPS, type ShipId, shipById } from "./ships"
 import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
-import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
+import { FLYBY_STAGE, type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
@@ -47,6 +47,11 @@ import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo,
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
+
+// When one stage flows straight into the next: the pause before the new
+// swarm starts flying in, and how long the "STAGE n" flash stays up.
+const FLOW_BREATH = 0.7
+const STAGE_FLASH = 1.8
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class Game {
@@ -242,6 +247,10 @@ export class Game {
   bqUnfold = 1
   bqWings: { x: number; y: number; vx: number; vy: number; a: number; spin: number; big: boolean }[] = []
   bqLastFall = 0
+  // The "STAGE n" flash at the top when one stage flows into the next: time
+  // left, and the clear bonus it shows.
+  stageFlashT = 0
+  stageFlashBonus = 0
   // When the player last fired (the Evil Clone copies it).
   shotAt = -1
   // The Evil Clone: the last shot of yours it copied and when it fired back;
@@ -1532,6 +1541,7 @@ export class Game {
     }
     this.tickEvents(dt)
     this.tickFormation(dt)
+    this.stageFlashT = Math.max(0, this.stageFlashT - dt)
     if (this.bossFall > 0) {
       this.bossFall -= dt
       if (this.isFinalStage()) this.tickFinalRuin()
@@ -3447,6 +3457,10 @@ export class Game {
       return
     }
     const bonus = dance ? 2000 : this.stageClean ? 2000 : 1200
+    if (!dance && this.flowsOn()) {
+      this.flowOn(bonus)
+      return
+    }
     this.clearBonus = bonus
     this.addScore(bonus)
     for (const b of this.bullets) b.alive = false
@@ -3723,6 +3737,52 @@ export class Game {
     this.hyperdriveCompleted = false
     this.pendingStage = null
     this.loadEnvironmentForStage(this.stage)
+  }
+
+  /* Whether the next stage follows straight on, with no stop: any regular
+     stage leading into another regular one in the same world. Boss stages,
+     the stage before a boss, and the CORE's flyby stage still get their
+     break. */
+  flowsOn() {
+    const next = this.stage + 1
+    return !this.isBossStage() && !this.isBossStage(next) && next !== FLYBY_STAGE && next <= 35 && this.player.alive
+  }
+
+  /* Goes straight on to the next stage: the bonus and the new stage number
+     flash at the top while the next swarm starts flying in after a short
+     breath. You keep flying and shooting the whole time. */
+  flowOn(bonus: number) {
+    this.clearBonus = bonus
+    this.addScore(bonus)
+    for (const b of this.bullets) if (!b.friendly) b.alive = false
+    this.runClears += 1
+    this.checkUnlocks()
+    this.stage += 1
+    this.flow = "STAGE_ACTIVE"
+    this.pendingStage = null
+    this.bossDefeatProcessed = false
+    this.bossFought = false
+    this.bossWarningShown = false
+    this.bossState = "NO_BOSS"
+    this.hyperdriveCompleted = false
+    this.hyperdriveAuthorized = false
+    this.resetBossState()
+    this.rescue = null
+    this.stageClean = true
+    this.armWave = false
+    this.wave = "swarm"
+    this.enemies = []
+    this.flyby = null
+    this.flybyDone = false
+    this.wavesCleared = 0
+    this.loadEnvironmentForStage(this.stage)
+    this.spawnWave()
+    // A short breath before the new swarm comes in.
+    for (const e of this.enemies) e.enterDelay += FLOW_BREATH
+    this.diveClock = (this.stage <= 4 ? 0.45 : 0.9) + FLOW_BREATH
+    this.stageFlashT = STAGE_FLASH
+    this.stageFlashBonus = bonus
+    this.sfx.rescue()
   }
 
   beginReady() {
