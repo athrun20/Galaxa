@@ -220,6 +220,14 @@ export class Game {
   vdLook: number | null = null
   // Until this time it doesn't blink (it stares after waking).
   vdStare = 0
+  // Its roar on entering a new phase, and its last desperate move: seconds
+  // into each (-1 when not happening), and whether that move was used.
+  vdRage = -1
+  vdConsume = -1
+  vdConsumed = false
+  // Most enemy shots allowed on screen at once (raised briefly by the Void's
+  // last desperate move).
+  foeCap = 8
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1654,6 +1662,9 @@ export class Game {
     this.bossEntered = false
     this.bossMercy = 0
     this.voidBirth = false
+    this.foeCap = 8
+    this.vdConsume = -1
+    this.vdRage = -1
     this.broodBirth = false
     this.voidScale = 1
     this.voidClock = 0
@@ -3052,8 +3063,8 @@ export class Game {
       this.bossTier = tier
       if (this.isVoid(e) && tier >= 2) {
         this.popup(W / 2, 108, tier === 2 ? "GRAVITY RISING" : "IT SEES YOU", tier === 2 ? "#c060ff" : "#ff4a8a")
-        this.bump(0.6)
-        this.sfx.screech()
+        // It stops and roars (see tickVoidRage), unless its last move is on.
+        if (this.vdConsume < 0) this.vdRage = 0
       }
       if (this.isVoidwing(e) && tier >= 2) {
         // Its armour giving way, called out so the player feels the progress.
@@ -3620,7 +3631,7 @@ export class Game {
       if (b.style === "quill") quills++
       else count++
     }
-    if (style === "quill" ? quills >= 9 : count >= 8) return
+    if (style === "quill" ? quills >= 9 : count >= this.foeCap) return
     const b = this.allocBullet()
     if (!b) return
     b.alive = true

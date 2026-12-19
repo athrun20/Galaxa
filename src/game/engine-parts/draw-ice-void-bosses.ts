@@ -1256,7 +1256,7 @@ export const drawIceVoidBossesMethods = {
     const cycle = t % 3.1
     let closed = 0
     if (this.vdLid >= 0) closed = this.vdLid
-    else if (this.voidGaze < 0 && cycle > 2.35 && this.time > this.vdStare) {
+    else if (this.voidGaze < 0 && cycle > 2.35 && this.time > this.vdStare && this.vdRage < 0 && this.vdConsume < 0) {
       const u = (cycle - 2.35) / 0.75
       const ease = (p: number) => p * p * (3 - 2 * p)
       if (u < 0.34) closed = ease(u / 0.34)
