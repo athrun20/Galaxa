@@ -12,7 +12,7 @@ import { H, W, clamp, lerp } from "./shared"
 
 export const VOIDWING_LIFE = 44
 // Its entrance, in seconds: it roars past low over the player, swings back in
-// from the top braking hard, then unfolds its wings and sounds its horn.
+// from the top braking hard, then lights up and sounds its horn.
 export const VOIDWING_ARRIVE = 3.3
 const PASS_TO = 1.15
 const DROP_FROM = 1.3
@@ -408,8 +408,8 @@ export const voidwingMethods = {
   },
 
   /* Draws its entrance: speed streaks as it roars past, its engines flaring
-     as it brakes, its wings unfolding, its bays lighting up and a shockwave
-     from its horn. */
+     as it brakes, its bays and core lighting up and a shockwave from its horn.
+     Its shape is always drawn true, never stretched. */
   drawVoidwingArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
     const t = this.vwArrive
     const dir = this.vwArriveDir
@@ -426,17 +426,10 @@ export const voidwingMethods = {
       return
     }
     if (t < DROP_FROM) return
-    // Its wings unfold as it comes to a stop.
-    const unfold = 0.68 + 0.32 * clamp((t - (DROP_TO - 0.45)) / 0.75, 0, 1) ** 0.7
     const braking = t < DROP_TO + 0.2
     if (braking) this.phoenixGlow(ctx, e.x, e.y - 22, 10 + 8 * clamp((t - DROP_FROM) / 1, 0, 1), 0.7, true)
     const lit = t >= HORN - 0.1 && t < HORN + 0.6 ? 1 : 0
-    ctx.save()
-    ctx.translate(e.x, 0)
-    ctx.scale(unfold, 1)
-    ctx.translate(-e.x, 0)
     this.drawDreadnought(ctx, e.x, e.y, { open: lit > 0, hurt: false, attack: braking || lit > 0, gap: lit, bay: lit })
-    ctx.restore()
     // The horn's shockwave.
     const h = t - HORN
     if (h >= 0 && h < 0.6) {
