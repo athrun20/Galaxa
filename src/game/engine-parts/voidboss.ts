@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import type { Bullet, Enemy } from "./shared"
 import { H, W, clamp, lerp } from "./shared"
+import { HOLE_X, HOLE_Y } from "@/game/worlds"
 
 // The VOID (stage 10): a giant eye risen from the black hole. Its weapons
 // grow with each phase:
@@ -14,6 +15,19 @@ import { H, W, clamp, lerp } from "./shared"
 // tentacle will strike.
 
 export const VOID_LIFE = 48
+// Its awakening after it rises from the black hole, in seconds: its eyelid
+// opens, it looks left, then right, then fixes on the player with a shriek.
+export const VOID_WAKE = 2.0
+const LID_FROM = 0.25
+const LID_TO = 0.95
+const LOOK_L = 1.0
+const LOOK_R = 1.3
+const FIX = 1.6
+// Its death, in seconds: it spasms, is dragged down into the black hole
+// spiralling and shrinking, and the hole collapses in a blinding flash.
+export const VOID_FALL = 3.2
+const SPASM = 0.8
+const SWALLOWED = 2.5
 // How strongly the gravity well drags the player's ship (it moves at 96).
 const PULL = 26
 // The gaze in phase 3 follows the player this fast.
@@ -106,7 +120,7 @@ export const voidBossMethods = {
     e.y = rim
     if (!e.shotA) {
       e.shotA = true
-      this.sfx.voidBeam(false)
+      this.sfx.vdCharge((0.5 - 0.22) * this.bossActDur)
     }
     if (k < 0.5) {
       this.bossPose = "attack"
@@ -122,7 +136,7 @@ export const voidBossMethods = {
       this.voidGazeHot = true
       if (!e.shotB) {
         e.shotB = true
-        this.sfx.voidBeam(true)
+        this.sfx.vdBeam((0.8 - 0.5) * this.bossActDur)
         this.bump(0.3)
       }
       const pupil = this.eyePupil(this.voidCentre(e).x, this.voidCentre(e).y)
@@ -156,7 +170,7 @@ export const voidBossMethods = {
     this.bossWind = Math.max(this.bossWind, 0.25)
     if (!e.shotB) {
       e.shotB = true
-      this.sfx.iceWarn()
+      this.sfx.vdHum((0.88 - 0.18) * this.bossActDur)
     }
     const rings = this.bossPhase(e) >= 3 ? [0.4, 0.64] : [0.5]
     rings.forEach((at, i) => {
@@ -235,7 +249,7 @@ export const voidBossMethods = {
       if (x == null || k < at) return
       if (this.cannonWave <= i) {
         this.cannonWave = i + 1
-        this.sfx.magmaBlast()
+        this.sfx.vdLash()
         this.bump(0.35)
         this.burst(x, H - 20, "#c060ff", 6)
       }
@@ -265,6 +279,144 @@ export const voidBossMethods = {
       const c = this.voidCentre(e)
       const a = Math.random() * Math.PI * 2
       this.mote(c.x - 4 + Math.cos(a) * 20, c.y - 12 + Math.sin(a) * 18, Math.random() < 0.5 ? "#c060ff" : "#ff4a8a")
+    }
+  },
+
+  /* Its awakening, step by step (it can't be hurt or attack until it ends). */
+  tickVoidWake(this: Game, e: Enemy, dt: number): void {
+    const before = this.vdWake
+    const t = (this.vdWake += dt)
+    const crossed = (at: number) => before < at && t >= at
+    this.bossPose = "idle"
+    e.open = false
+    this.bossX = e.x
+    this.bossY = e.y
+    if (crossed(0.02)) this.sfx.vdDrone(VOID_WAKE + 0.4)
+    // The eyelid: shut, then slowly opening.
+    const lid = clamp((t - LID_FROM) / (LID_TO - LID_FROM), 0, 1)
+    this.vdLid = t < LID_TO ? 1 - lid * lid * (3 - 2 * lid) : -1
+    // It looks one way, then the other, then fixes on the player.
+    if (t < LOOK_L) this.vdLook = 0
+    else if (t < LOOK_R) this.vdLook = -3
+    else if (t < FIX) this.vdLook = 3
+    else this.vdLook = null
+    if (crossed(FIX)) {
+      this.sfx.screech()
+      this.bump(0.6)
+      this.bossFlash = 0.15
+    }
+    if (t < VOID_WAKE) return
+    this.vdWake = -1
+    this.vdLid = -1
+    this.vdLook = null
+  },
+
+  // A shockwave from its eye as it fixes on the player.
+  drawVoidWake(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
+    if (this.vdWake < FIX) return
+    const f = this.vdWake - FIX
+    if (f > 0.4) return
+    const c = this.voidCentre(e)
+    const pupil = this.eyePupil(c.x, c.y)
+    this.phoenixGlow(ctx, pupil.x, pupil.y, 6 + f * 40, 1 - f / 0.4, true)
+    ctx.strokeStyle = `rgba(232, 168, 255, ${1 - f / 0.4})`
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.ellipse(pupil.x, pupil.y, 6 + f * 160, (6 + f * 160) * 0.6, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  },
+
+  /* Its death, step by step: spasms with bursts from its cracks, then it is
+     dragged into the black hole, which collapses in a blinding flash. */
+  tickVoidFall(this: Game): void {
+    const fall = VOID_FALL - this.bossFall
+    const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
+    if (cue(1, 0.02)) {
+      this.ruinStep = 1
+      this.sfx.screech()
+    }
+    ;[0.2, 0.42, 0.62].forEach((at, i) => {
+      if (!cue(2 + i, at)) return
+      this.ruinStep = 2 + i
+      this.burst(this.bossX - 4 + (i - 1) * 12, this.bossY - 12 + (i % 2) * 8, i % 2 ? "#ff4a8a" : "#c060ff", 8)
+      this.sfx.explode(false)
+      this.bump(0.35)
+    })
+    if (fall < SPASM) this.bump(0.05)
+    if (cue(6, SPASM)) {
+      this.ruinStep = 6
+      this.sfx.vdImplode(SWALLOWED - SPASM)
+      this.bump(0.4)
+    }
+    if (fall > SPASM && fall < SWALLOWED) {
+      this.bump(0.04 + 0.1 * ((fall - SPASM) / (SWALLOWED - SPASM)))
+      if (!this.reduced && Math.random() < 0.5) {
+        const a = Math.random() * Math.PI * 2
+        this.mote(HOLE_X + Math.cos(a) * 30, HOLE_Y + Math.sin(a) * 14, Math.random() < 0.5 ? "#c060ff" : "#e8a8ff")
+      }
+    }
+    if (cue(7, SWALLOWED)) {
+      this.ruinStep = 7
+      this.sfx.explode(true)
+      this.bump(1)
+      this.bossFlash = 0.5
+      this.burst(HOLE_X, HOLE_Y, "#ffffff", 16)
+      this.burst(HOLE_X, HOLE_Y, "#c060ff", 14)
+    }
+  },
+
+  drawVoidDeath(this: Game, ctx: CanvasRenderingContext2D): void {
+    const fall = VOID_FALL - this.bossFall
+    const x = this.bossX
+    const y = this.bossY
+    const t = this.time
+    if (fall < SPASM) {
+      // Spasms: it shudders and its eye flutters shut and open.
+      const jx = Math.round(Math.sin(t * 57) * (1 + fall * 2))
+      this.vdLid = Math.floor(t * 14) % 3 === 0 ? 0.6 : 0
+      this.drawVoid(ctx, x + jx, y, true, Math.floor(t * 12) % 4 === 0, false, false, 1)
+      this.vdLid = -1
+      return
+    }
+    if (fall < SWALLOWED) {
+      // Dragged into the hole: spiralling, shrinking, pulled down into it.
+      const u = (fall - SPASM) / (SWALLOWED - SPASM)
+      const pull = u * u
+      const px = lerp(x, HOLE_X, pull)
+      const py = lerp(y, HOLE_Y, pull)
+      const s = Math.max(0.04, 1 - pull)
+      // Light and debris streaming into the hole.
+      for (let i = 0; i < 30; i++) {
+        const f = (t * 1.2 + i / 30) % 1
+        const a = (i * 2.399) % (Math.PI * 2) + f * 4
+        const r = (1 - f) * 90 + 4
+        ctx.globalAlpha = 0.3 + 0.6 * f
+        ctx.fillStyle = i % 3 ? "#c060ff" : "#ffffff"
+        ctx.fillRect(Math.round(HOLE_X + Math.cos(a) * r), Math.round(HOLE_Y + Math.sin(a) * r * 0.45), 1, 1)
+      }
+      ctx.globalAlpha = 1
+      ctx.save()
+      ctx.translate(px, py)
+      ctx.rotate(pull * 5)
+      ctx.scale(s, s)
+      ctx.translate(-x, -y)
+      this.drawVoid(ctx, x, y, true, false, false, false, 1)
+      ctx.restore()
+      this.phoenixGlow(ctx, HOLE_X, HOLE_Y, 10 + u * 30, 0.3 + 0.5 * u, true)
+      return
+    }
+    // The hole collapses in a blinding flash and a shockwave.
+    const f = fall - SWALLOWED
+    const k = clamp(f / 0.7, 0, 1)
+    this.phoenixGlow(ctx, HOLE_X, HOLE_Y, 20 + k * 120, 1 - k, true)
+    ctx.strokeStyle = `rgba(232, 168, 255, ${1 - k})`
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(HOLE_X, HOLE_Y, 8 + k * 150, (8 + k * 150) * 0.5, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    if (f < 0.12) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.7 * (1 - f / 0.12)})`
+      ctx.fillRect(0, 16, W, H - 32)
     }
   },
 

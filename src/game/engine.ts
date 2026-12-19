@@ -38,7 +38,7 @@ import { type IntroMethods, type IntroState, introMethods } from "./engine-parts
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
 import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
-import { type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
+import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -213,6 +213,11 @@ export class Game {
   vdLashHit: boolean[] = []
   vdTier = 0
   vdStep = 0
+  // Its awakening: seconds into it (-1 when not waking), how shut its eyelid
+  // is (-1 to blink normally), and where it is looking (null: at the player).
+  vdWake = -1
+  vdLid = -1
+  vdLook: number | null = null
   wingFrom = W / 2
   wingTo = W / 2
   glazeFrom = 28
@@ -1467,6 +1472,7 @@ export class Game {
           rock.life -= dt
         }
       } else if (this.bossPattern === 7 && this.stage === 5) this.tickVoidwingFall()
+      else if (this.bossPattern === 1 && this.stage === 10) this.tickVoidFall()
       else if (Math.random() < 0.55) this.firework(this.bossX + (Math.random() - 0.5) * 24, this.bossY + (Math.random() - 0.5) * 12, "#ffb000", Math.random() < 0.35)
       if (this.bossFall <= 0) {
         this.titanRocks = []
@@ -2437,6 +2443,7 @@ export class Game {
     // The phoenix can't be hurt while it is being reborn.
     if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0)) return
     if (this.isVoidwing(e) && this.vwArrive >= 0) return
+    if (this.isVoid(e) && (this.voidBirth || this.vdWake >= 0)) return
     if (e.kind === "mega" && e.hp > 0) {
       if (e.hurt > 0.05) return
       const exposed = e.open && this.bossEntered
@@ -2590,7 +2597,7 @@ export class Game {
       this.bossX = e.x
       this.bossY = e.y
       this.ruinStep = 0
-      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
+      this.bossFall = e.pattern === 7 && this.stage === 30 ? TITAN_FALL : e.pattern === 7 && this.stage === 5 ? VOIDWING_FALL : e.pattern === 1 && this.stage === 10 ? VOID_FALL : this.isFinalStage() ? PHOENIX_FALL : 1.05
       this.bossAct = "center"
       this.bossWind = 0
       this.cannonWave = 0
@@ -2604,6 +2611,11 @@ export class Game {
         // Let the roar and the collapse be heard over the music.
         this.sfx.pulseMusic(0.3, TITAN_FALL)
         this.bump(0.8)
+      } else if (e.pattern === 1 && this.stage === 10) {
+        // It is swallowed by the black hole (see the boss-fall tick).
+        this.voidGaze = -1
+        this.voidGazeHot = false
+        this.sfx.pulseMusic(0.35, VOID_FALL)
       } else if (e.pattern === 7 && this.stage === 5) {
         // Its death plays out in the boss-fall tick: no fireworks over it.
         this.wingBeam = -1

@@ -59,6 +59,10 @@ export const bossAiMethods = {
     this.vwArrive = pattern === 7 && this.stage === 5 ? 0 : -1
     this.vwArriveDir = this.player.x < W / 2 ? 1 : -1
     this.voidBirth = this.stage === 10
+    // It rises with its eye shut, and wakes once it is up.
+    this.vdWake = -1
+    this.vdLid = this.stage === 10 ? 1 : -1
+    this.vdLook = null
     this.broodBirth = this.stage === 20
     this.voidScale = this.stage === 10 ? 0.22 : 1
     this.voidClock = 0
@@ -187,6 +191,10 @@ export const bossAiMethods = {
     }
     if (e.pattern === 5 && this.phoenixArrive >= 0) {
       this.tickPhoenixArrive(e, dt)
+      return
+    }
+    if (this.isVoid(e) && this.vdWake >= 0) {
+      this.tickVoidWake(e, dt)
       return
     }
     if (this.isVoidwing(e) && this.vwArrive >= 0) {

@@ -1250,18 +1250,20 @@ export const drawIceVoidBossesMethods = {
     ctx.save()
     ctx.imageSmoothingEnabled = false
     if (spr) ctx.drawImage(spr, ox - Math.round(spr.width / 2), oy - Math.round(spr.height / 2))
-    const glance = this.voidGaze >= 0 ? 0 : this.player.x < x - 10 ? -3 : this.player.x > x + 10 ? 3 : 0
+    const glance = this.vdLook ?? (this.voidGaze >= 0 ? 0 : this.player.x < x - 10 ? -3 : this.player.x > x + 10 ? 3 : 0)
     const ex = ox - 4
     const ey = oy - 12
     const cycle = t % 3.1
     let closed = 0
-    if (this.voidGaze < 0 && cycle > 2.35) {
+    if (this.vdLid >= 0) closed = this.vdLid
+    else if (this.voidGaze < 0 && cycle > 2.35) {
       const u = (cycle - 2.35) / 0.75
       const ease = (p: number) => p * p * (3 - 2 * p)
       if (u < 0.34) closed = ease(u / 0.34)
       else if (u < 0.52) closed = 1
       else closed = 1 - ease((u - 0.52) / 0.48)
     }
+    const sleepy = this.vdLid >= 0
     if (closed > 0.02) {
       const rx = 22
       const ry = 20
@@ -1275,14 +1277,17 @@ export const drawIceVoidBossesMethods = {
           const botEdge = ry - drop * 0.22 - 2 * (1 - nx * nx)
           if (dy <= topEdge) {
             const dist = topEdge - dy
-            ctx.fillStyle = dist < 1.1 ? "#1a0814" : dist < 2.2 ? "#ff7ac4" : dy < -4 ? "#d090e4" : "#e8a8e4"
+            // Asleep (before it wakes) its lid is dark and veined; a blink is pale.
+            if (sleepy) ctx.fillStyle = dist < 1.1 ? "#0a0410" : dist < 2.2 ? "#c03a8a" : (dx * 3 + dy * 5) % 11 === 0 ? "#7a2468" : dy < -4 ? "#3a1848" : "#4a2058"
+            else ctx.fillStyle = dist < 1.1 ? "#1a0814" : dist < 2.2 ? "#ff7ac4" : dy < -4 ? "#d090e4" : "#e8a8e4"
           } else if (closed > 0.2 && dy >= botEdge) {
             ctx.fillStyle = dy - botEdge < 1.2 ? "#ff6ab8" : "#c04098"
           } else continue
           const px = ex + dx
           const py = ey + dy
           if (py < 17 || py > 168 || px < 2 || px > 157) continue
-          ctx.fillRect(px, py, 1, 1)
+          // While it rises it is drawn shrunk, so overlap the pixels to leave no gaps.
+          ctx.fillRect(px, py, emerge ? 2 : 1, emerge ? 2 : 1)
         }
       }
     }
