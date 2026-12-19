@@ -4500,7 +4500,11 @@ export class Game {
       ctx.translate(ox, oy)
       const plated = this.mode !== "title" && this.mode !== "victory" && this.mode !== "ending" && this.drawWorldPlate(ctx)
       const skipOval = this.descent || this.landing
-      if (this.mode === "warp" && !skipOval) this.drawBend(ctx)
+      // The hyperdrive's tunnel, then the next world opening over it, both under the ship.
+      if (this.mode === "warp" && !skipOval) {
+        this.drawTunnel(ctx)
+        this.drawBend(ctx)
+      }
       if (this.mode === "warp" && this.landing) this.drawLanding(ctx)
       if (!plated || (this.mode === "warp" && !skipOval) || this.mode === "victory") this.drawStars(ctx)
       if (this.mode !== "title" && this.mode !== "ending" && this.envId === "stars" && !plated) paintDecor(ctx, this.decor, this.envId, this.time)
@@ -4510,7 +4514,6 @@ export class Game {
       else if (this.mode === "victory") this.drawEnding(ctx)
       else this.drawPlayWorld(ctx)
       if (this.mode === "warp" && this.descent) this.drawSwallowFront(ctx)
-      if (this.mode === "warp" && !this.descent && !this.landing) this.drawTunnel(ctx)
     } finally {
       ctx.restore()
     }

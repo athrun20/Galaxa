@@ -1,10 +1,15 @@
 import type { Game } from "@/game/engine"
-import { H, W } from "./shared"
+import { H, W, clamp } from "./shared"
 import { sectorFor } from "@/game/sectors"
 import { paintEntryLife, paintHoleLife, paintHorizonCap, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
 
 // Backgrounds: world plates, stars, the title screen and warp/landing scenery.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
+
+// The hyperdrive's vanishing point (where the tunnel's stars stream from).
+const HYPER_X = W / 2
+const HYPER_Y = 74
+
 export const drawWorldMethods = {
   muteWarLane(this: Game, g: CanvasRenderingContext2D): void {
     const img = g.getImageData(0, 0, W, H)
@@ -52,28 +57,39 @@ export const drawWorldMethods = {
     return true
   },
 
+  /* Coming out of hyperspace: the next world appears in a bright circle
+     that opens from the vanishing point and spreads over the screen, with a
+     glowing rim. */
   drawBend(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.reduced || this.warpT < 2.75 || this.pendingStage == null) return
     const next = this.plates.get(sectorFor(this.pendingStage).env)
     if (!next) return
     const k = Math.min(1, (this.warpT - 2.75) / 1.5)
     const ease = k * k * (3 - 2 * k)
-    const open = Math.round(ease * 96)
+    const r = ease * 150
+    if (r < 1) return
+    ctx.save()
     ctx.imageSmoothingEnabled = false
-    for (let y = 0; y < H; y += 2) {
-      const bell = Math.sin((y / H) * Math.PI)
-      const half = Math.max(0, Math.round(open * (0.28 + bell * 0.85)))
-      if (half < 1) continue
-      const x = Math.max(0, (W / 2 - half) | 0)
-      const w = Math.min(W - x, half * 2)
-      ctx.drawImage(next, x, y, w, 2, x, y, w, 2)
-      if (k < 0.92) {
-        ctx.fillStyle = y % 4 === 0 ? "#f4f4f4" : "#3ee0ff"
-        ctx.fillRect(x, y, 1, 2)
-        ctx.fillRect(x + w - 1, y, 1, 2)
-      }
+    ctx.beginPath()
+    ctx.arc(HYPER_X, HYPER_Y, r, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.drawImage(next, 0, 0)
+    ctx.restore()
+    if (k < 0.95) {
+      // Its rim: a bright ring with a softer halo.
+      const fade = 1 - k
+      ctx.strokeStyle = `rgba(62, 224, 255, ${0.5 * fade})`
+      ctx.lineWidth = 6
+      ctx.beginPath()
+      ctx.arc(HYPER_X, HYPER_Y, r, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(244, 252, 255, ${0.9 * fade})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(HYPER_X, HYPER_Y, r, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.lineWidth = 1
     }
-    ctx.imageSmoothingEnabled = false
   },
 
   inkOf(this: Game, spr: HTMLCanvasElement): HTMLCanvasElement {
@@ -185,6 +201,8 @@ export const drawWorldMethods = {
   },
 
   drawStars(this: Game, ctx: CanvasRenderingContext2D): void {
+    // In hyperspace the tunnel draws its own star streaks.
+    if (this.mode === "warp" && !this.descent && !this.landing && !this.reduced && this.warpT >= 2 && this.warpT < 4.25) return
     const push = this.mode === "warp" || this.mode === "victory" || this.mode === "ending" ? this.starPush : 1
     const len = Math.min(16, Math.max(1, Math.round(push * 0.7)))
     const heat = this.envId === "sun" && this.mode !== "warp" && !this.reduced
@@ -262,32 +280,114 @@ export const drawWorldMethods = {
     }
   },
 
+  /* The hyperdrive, over the world:
+     charging, sparks of energy stream into the ship's engines and the screen's
+     edges glow blue; at the jump, a white flash and a shockwave; in
+     hyperspace, stars streak out from a vanishing point down a swirling blue
+     and violet tunnel that rings rush through; then it slows as the next
+     world opens around you. */
   drawTunnel(this: Game, ctx: CanvasRenderingContext2D): void {
-    if (this.reduced || this.warpT < 2 || this.warpT >= 4.05) return
-    const fade = this.warpT > 2.75 ? Math.max(0, 1 - (this.warpT - 2.75) / 1.1) : 1
-    const cx = W / 2
-    const cy = 78
-    ctx.globalAlpha = 0.16 * fade
-    ctx.fillStyle = "#142850"
-    ctx.fillRect(0, 0, W, H)
-    ctx.globalAlpha = 0.85 * fade
-    for (let i = 0; i < 10; i++) {
-      const a = this.time * 0.7 + (i / 10) * Math.PI * 2
-      ctx.fillStyle = i % 2 === 0 ? "#3ee0ff" : "#9070d0"
-      for (let d = 8; d < 70; d += 4) {
-        if ((d + i) % 8 < 3) continue
-        ctx.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d * 0.62), 1, 1)
+    if (this.reduced) return
+    const t = this.warpT
+    const now = this.time
+    const sx = this.player.x
+    const sy = this.player.y
+    // Charging: sparks pulled into the engines, and a glow growing round it.
+    if (t > 1.1 && t < 2.1) {
+      const k = clamp((t - 1.1) / 0.9, 0, 1)
+      const edge = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 130)
+      edge.addColorStop(0, "rgba(62, 224, 255, 0)")
+      edge.addColorStop(1, `rgba(62, 224, 255, ${0.25 * k})`)
+      ctx.fillStyle = edge
+      ctx.fillRect(0, 0, W, H)
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2 + i * 0.7
+        const f = (now * (1.4 + (i % 3) * 0.3) + i * 0.37) % 1
+        const d = (1 - f) * (40 + (i % 5) * 12)
+        const x = sx + Math.cos(a) * d
+        const y = sy + 3 + Math.sin(a) * d * 0.7
+        ctx.globalAlpha = f * k
+        ctx.fillStyle = i % 3 === 0 ? "#f4f4f4" : "#3ee0ff"
+        ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+        ctx.fillRect(Math.round(x + Math.cos(a) * 2), Math.round(y + Math.sin(a) * 1.4), 1, 1)
       }
+      ctx.globalAlpha = 1
+      const glow = ctx.createRadialGradient(sx, sy + 3, 1, sx, sy + 3, 6 + k * 12)
+      glow.addColorStop(0, `rgba(244, 252, 255, ${0.8 * k})`)
+      glow.addColorStop(0.4, `rgba(62, 224, 255, ${0.5 * k})`)
+      glow.addColorStop(1, "rgba(62, 224, 255, 0)")
+      ctx.fillStyle = glow
+      ctx.fillRect(sx - 20, sy - 17, 40, 40)
     }
-    for (const r of this.rings) {
-      ctx.fillStyle = r > 40 ? "#f4f4f4" : "#3ee0ff"
-      const n = 16
-      for (let i = 0; i < n; i++) {
-        const a = (Math.PI * 2 * i) / n
-        ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * 0.62), 1, 1)
+    if (t < 2 || t >= 4.25) return
+    // Hyperspace: how fast we're going (up quickly, down again as we arrive).
+    const speed = t < 2.75 ? clamp((t - 2) / 0.4, 0, 1) : t < 3.5 ? 1 : clamp(1 - (t - 3.5) / 0.75, 0, 1)
+    const tint = t < 3.5 ? clamp((t - 2) / 0.3, 0, 1) : clamp(1 - (t - 3.5) / 0.5, 0, 1)
+    // The tunnel: dark blue at its heart, violet at its walls, with faint
+    // spiral arms turning.
+    if (tint > 0) {
+      const tube = ctx.createRadialGradient(HYPER_X, HYPER_Y, 4, HYPER_X, HYPER_Y, 120)
+      tube.addColorStop(0, `rgba(2, 4, 20, ${0.97 * tint})`)
+      tube.addColorStop(0.55, `rgba(14, 26, 80, ${0.92 * tint})`)
+      tube.addColorStop(1, `rgba(70, 30, 130, ${0.9 * tint})`)
+      ctx.fillStyle = tube
+      ctx.fillRect(0, 0, W, H)
+      for (let arm = 0; arm < 4; arm++) {
+        for (let d = 10; d < 110; d += 3) {
+          const a = arm * (Math.PI / 2) + d * 0.045 - now * 2.2
+          ctx.globalAlpha = 0.35 * tint * (d / 110)
+          ctx.fillStyle = arm % 2 ? "#9070d0" : "#3ee0ff"
+          ctx.fillRect(Math.round(HYPER_X + Math.cos(a) * d), Math.round(HYPER_Y + Math.sin(a) * d * 0.8), 2, 1)
+        }
       }
+      ctx.globalAlpha = 1
+    }
+    // Star streaks flying out from the vanishing point, longer the faster we go.
+    for (let i = 0; i < 80; i++) {
+      const a = (i * 2.399) % (Math.PI * 2)
+      const f = (now * (0.5 + speed * 1.6) * (0.7 + (i % 7) * 0.08) + i * 0.137) % 1
+      const d0 = 4 + f * f * 130
+      const len = 1 + speed * (4 + f * f * 40)
+      const ca = Math.cos(a)
+      const sa = Math.sin(a) * 0.85
+      ctx.strokeStyle = i % 5 === 0 ? "#3ee0ff" : i % 7 === 0 ? "#c0a0ff" : "#f4fcff"
+      ctx.globalAlpha = Math.min(1, 0.25 + f) * (0.4 + 0.6 * Math.max(speed, 0.3))
+      ctx.beginPath()
+      ctx.moveTo(HYPER_X + ca * d0, HYPER_Y + sa * d0)
+      ctx.lineTo(HYPER_X + ca * (d0 + len), HYPER_Y + sa * (d0 + len))
+      ctx.stroke()
     }
     ctx.globalAlpha = 1
+    // Rings of light rushing out through the tunnel.
+    if (t >= 2.4 && t < 3.6) {
+      for (const r of this.rings) {
+        if (r < 6) continue
+        ctx.strokeStyle = `rgba(${r > 40 ? "244, 252, 255" : "62, 224, 255"}, ${0.7 * (1 - r / 90)})`
+        ctx.lineWidth = 1 + r / 40
+        ctx.beginPath()
+        ctx.ellipse(HYPER_X, HYPER_Y, r * 1.4, r, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.lineWidth = 1
+    }
+    // The jump: a white flash and a shockwave from the ship.
+    const jump = t - 2
+    if (jump >= 0 && jump < 0.35) {
+      ctx.fillStyle = `rgba(244, 252, 255, ${0.75 * (1 - jump / 0.35)})`
+      ctx.fillRect(0, 0, W, H)
+      ctx.strokeStyle = `rgba(62, 224, 255, ${1 - jump / 0.35})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(sx, sy, 6 + jump * 300, (6 + jump * 300) * 0.6, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.lineWidth = 1
+    }
+    // Dropping out: a smaller flash as we arrive.
+    const out = t - 3.5
+    if (out >= 0 && out < 0.25) {
+      ctx.fillStyle = `rgba(244, 252, 255, ${0.5 * (1 - out / 0.25)})`
+      ctx.fillRect(0, 0, W, H)
+    }
   },
 
   drawTitleWorld(this: Game, ctx: CanvasRenderingContext2D): void {

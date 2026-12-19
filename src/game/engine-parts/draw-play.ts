@@ -970,15 +970,20 @@ export const drawPlayMethods = {
     return this.sprites.megaFlash
   },
 
+  // The hyperdrive charging: its name and a bar that fills, the last
+  // segment flickering white.
   drawCharge(this: Game, ctx: CanvasRenderingContext2D, t: number): void {
-    const k = Math.min(1, Math.max(0, (t - 1.6) / 1.15))
+    const k = Math.min(1, Math.max(0, (t - 1.4) / 0.6))
     this.ink(ctx, "HYPERDRIVE", W / 2, 36, "#3ee0ff")
-    this.ink(ctx, "CHARGING", W / 2, 48, "#f4f4f4")
-    const slots = 10
+    const slots = 12
     const filled = Math.round(k * slots)
+    ctx.fillStyle = "#0a0614"
+    ctx.fillRect(W / 2 - 31, 46, 62, 7)
     for (let i = 0; i < slots; i++) {
-      ctx.fillStyle = i < filled ? "#3ee0ff" : "#1a3048"
-      ctx.fillRect(W / 2 - 24 + i * 5, 60, 3, 5)
+      const lit = i < filled
+      const tip = i === filled - 1 && Math.floor(this.time * 20) % 2 === 0
+      ctx.fillStyle = tip ? "#f4fcff" : lit ? "#3ee0ff" : "#1a3048"
+      ctx.fillRect(W / 2 - 30 + i * 5, 47, 4, 5)
     }
   },
 }
