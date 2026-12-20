@@ -12,8 +12,8 @@ const H = 192
 export const SOLAR_HORIZON = 122
 const CURVE = 12
 // The plasma texture: one square tile of boiling cells that repeats.
-const TILE = 64
-const STRIP = TILE * 10
+const TILE = 128
+const STRIP = TILE * 6
 // The smoke band: wider than the screen so it can drift sideways and wrap.
 const SMOKE_W = W * 2
 const SMOKE_H = 64
@@ -21,6 +21,7 @@ const SMOKE_Y = 34
 
 let sky: HTMLCanvasElement | null = null
 let strip: HTMLCanvasElement | null = null
+let veins: HTMLCanvasElement | null = null
 let shade: HTMLCanvasElement | null = null
 let smoke: HTMLCanvasElement | null = null
 
@@ -123,51 +124,87 @@ function paintSmoke(): HTMLCanvasElement | null {
   return c
 }
 
-/* One tile of boiling plasma: rounded cells, white-hot at their hearts, split
-   by dark lanes, some cells cooler and darker than others. It wraps, so it
-   repeats without seams. */
-function paintTile(): HTMLCanvasElement | null {
+/* Tileable noise for the plasma: smooth random values on a grid that wraps
+   every `period` cells, blended between, summed over a few sizes. */
+function noiseField(size: number, seed: number) {
+  const rnd = seeded(seed)
+  const lattices: { period: number; vals: Float32Array }[] = []
+  for (const period of [4, 8, 16, 32]) {
+    const vals = new Float32Array(period * period)
+    for (let n = 0; n < vals.length; n++) vals[n] = rnd()
+    lattices.push({ period, vals })
+  }
+  const smooth = (t: number) => t * t * (3 - 2 * t)
+  // Fractal noise at (x, y) in pixels, wrapping every `size` pixels. 0 to 1.
+  return (x: number, y: number): number => {
+    let sum = 0
+    let weight = 0
+    let amp = 1
+    for (const { period, vals } of lattices) {
+      const fx = (((x / size) * period) % period + period) % period
+      const fy = (((y / size) * period) % period + period) % period
+      const x0 = Math.floor(fx)
+      const y0 = Math.floor(fy)
+      const x1 = (x0 + 1) % period
+      const y1 = (y0 + 1) % period
+      const tx = smooth(fx - x0)
+      const ty = smooth(fy - y0)
+      const a = vals[y0 * period + x0] + (vals[y0 * period + x1] - vals[y0 * period + x0]) * tx
+      const b = vals[y1 * period + x0] + (vals[y1 * period + x1] - vals[y1 * period + x0]) * tx
+      sum += (a + (b - a) * ty) * amp
+      weight += amp
+      amp *= 0.55
+    }
+    return sum / weight
+  }
+}
+
+// From cool to white-hot, for the plasma's glow.
+const HEAT: [number, number, number, number][] = [
+  [0, 52, 4, 2],
+  [0.3, 128, 18, 4],
+  [0.45, 198, 52, 10],
+  [0.58, 240, 104, 20],
+  [0.7, 255, 156, 40],
+  [0.82, 255, 206, 90],
+  [0.93, 255, 244, 190],
+]
+
+function heatColor(v: number): [number, number, number] {
+  for (let n = 1; n < HEAT.length; n++) {
+    if (v <= HEAT[n][0]) {
+      const [a0, r0, g0, b0] = HEAT[n - 1]
+      const [a1, r1, g1, b1] = HEAT[n]
+      const k = Math.max(0, (v - a0) / (a1 - a0))
+      return [r0 + (r1 - r0) * k, g0 + (g1 - g0) * k, b0 + (b1 - b0) * k]
+    }
+  }
+  const last = HEAT[HEAT.length - 1]
+  return [last[1], last[2], last[3]]
+}
+
+/* The plasma's base: big swirling currents of fire, the noise bent by
+   itself so it flows instead of forming cells. Wraps on all sides. */
+function paintBase(): HTMLCanvasElement | null {
   const c = canvas(TILE, TILE)
   const g = c?.getContext("2d")
   if (!c || !g) return null
-  const grid = 6
-  const cell = TILE / grid
-  const rnd = seeded(7)
-  const pts: [number, number, number][] = []
-  for (let gy = 0; gy < grid; gy++) for (let gx = 0; gx < grid; gx++) pts.push([(gx + 0.15 + rnd() * 0.7) * cell, (gy + 0.15 + rnd() * 0.7) * cell, rnd()])
+  const n1 = noiseField(TILE, 7)
+  const n2 = noiseField(TILE, 41)
+  const n3 = noiseField(TILE, 83)
   const img = g.createImageData(TILE, TILE)
   for (let y = 0; y < TILE; y++) {
     for (let x = 0; x < TILE; x++) {
-      let d1 = 1e9
-      let d2 = 1e9
-      let heat = 0
-      for (const [px, py, h] of pts) {
-        let dx = Math.abs(x - px)
-        let dy = Math.abs(y - py)
-        if (dx > TILE / 2) dx = TILE - dx
-        if (dy > TILE / 2) dy = TILE - dy
-        const d = dx * dx + dy * dy
-        if (d < d1) {
-          d2 = d1
-          d1 = d
-          heat = h
-        } else if (d < d2) d2 = d
-      }
-      const lane = Math.sqrt(d2) - Math.sqrt(d1)
-      const heart = Math.sqrt(d1) / (cell * 0.7)
-      // Cool cells are a dull red; hot ones blaze.
-      const hot = heat > 0.3
-      let col: [number, number, number]
-      if (lane < 1.3) col = [44, 4, 2]
-      else if (lane < 2.4) col = [120, 18, 4]
-      else if (!hot) col = heart < 0.45 ? [214, 70, 14] : [170, 40, 8]
-      else if (heart < 0.28) col = [255, 236, 150]
-      else if (heart < 0.55) col = [255, 168, 48]
-      else col = [228, 92, 18]
+      const wx = x + (n2(x, y) - 0.5) * 70
+      const wy = y + (n3(x, y) - 0.5) * 70
+      let v = n1(wx, wy)
+      // Stretch the contrast: deep red troughs, blazing crests.
+      v = Math.min(1, Math.max(0, (v - 0.5) * 2.4 + 0.55))
+      const [r, gg, b] = heatColor(v)
       const i = (y * TILE + x) * 4
-      img.data[i] = col[0]
-      img.data[i + 1] = col[1]
-      img.data[i + 2] = col[2]
+      img.data[i] = r
+      img.data[i + 1] = gg
+      img.data[i + 2] = b
       img.data[i + 3] = 255
     }
   }
@@ -175,16 +212,49 @@ function paintTile(): HTMLCanvasElement | null {
   return c
 }
 
-// The tile repeated in a long strip (each row of the surface draws a slice of it).
-function paintStrip(): HTMLCanvasElement | null {
-  if (strip) return strip
-  const tile = paintTile()
+/* Thin bright veins of fire, on a clear background. Laid over the base and
+   moving at a different speed, so the two never line up the same way twice. */
+function paintVeins(): HTMLCanvasElement | null {
+  const c = canvas(TILE, TILE)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const n1 = noiseField(TILE, 13)
+  const n2 = noiseField(TILE, 59)
+  const img = g.createImageData(TILE, TILE)
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const wx = x + (n2(x, y) - 0.5) * 50
+      // Where the noise crosses its middle: a thin, winding ridge.
+      const ridge = 1 - Math.abs(n1(wx, y) - 0.5) * 2
+      const a = Math.pow(Math.max(0, ridge), 10)
+      const i = (y * TILE + x) * 4
+      img.data[i] = 255
+      img.data[i + 1] = 196 + 50 * a
+      img.data[i + 2] = 60 + 110 * a
+      img.data[i + 3] = Math.round(Math.min(1, a * 1.3) * 230)
+    }
+  }
+  g.putImageData(img, 0, 0)
+  return c
+}
+
+// A tile repeated in a long strip (each row of the surface draws a slice of it).
+function stripOf(tile: HTMLCanvasElement | null): HTMLCanvasElement | null {
   const c = canvas(STRIP, TILE)
   const g = c?.getContext("2d")
   if (!c || !g || !tile) return null
   for (let x = 0; x < STRIP; x += TILE) g.drawImage(tile, x, 0)
-  strip = c
   return c
+}
+
+function paintStrip(): HTMLCanvasElement | null {
+  if (!strip) strip = stripOf(paintBase())
+  return strip
+}
+
+function paintVeinStrip(): HTMLCanvasElement | null {
+  if (!veins) veins = stripOf(paintVeins())
+  return veins
 }
 
 // Haze over the surface: blinding along the horizon, falling into deep red
@@ -211,6 +281,7 @@ function paintShade(): HTMLCanvasElement | null {
 export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0): void {
   const skyC = paintSky()
   const stripC = paintStrip()
+  const veinC = paintVeinStrip()
   const shadeC = paintShade()
   const smokeC = paintSmoke()
   ctx.imageSmoothingEnabled = false
@@ -241,11 +312,21 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
       const v = (y - (SOLAR_HORIZON - 6)) / (H - (SOLAR_HORIZON - 6))
       const scale = 0.25 + 2.2 * v * v
       const depth = 26 / (v + 0.06)
-      const row = Math.floor((((depth + time * (12 + fury * 6)) % TILE) + TILE) % TILE)
-      const span = Math.min(STRIP - 8, W / scale)
+      const speed = 12 + fury * 6
+      const row = Math.floor((((depth + time * speed) % TILE) + TILE) % TILE)
+      const span = Math.min(STRIP - 40, W / scale)
       const boil = Math.sin(depth * 0.5 + time * 3) * 2
       const sx = (STRIP - span) / 2 + boil
       ctx.drawImage(stripC, sx, row, span, 1, 0, y, W, 1)
+      // The veins race ahead faster and slide sideways, so the pattern keeps
+      // changing; they fade out toward the horizon.
+      if (veinC) {
+        const vrow = Math.floor((((depth * 1.3 + time * speed * 1.7 + 40) % TILE) + TILE) % TILE)
+        const slide = (Math.sin(time * 0.3) * 14 + 14)
+        ctx.globalAlpha = Math.min(1, 0.25 + v * 1.1)
+        ctx.drawImage(veinC, (STRIP - span) / 2 - boil + slide, vrow, span, 1, 0, y, W, 1)
+        ctx.globalAlpha = 1
+      }
     }
     paintSunspots(ctx, time, fury)
     // The haze stays inside the surface's curve.
