@@ -46,6 +46,7 @@ import { type FormationMethods, type FormMotion, formationMethods } from "./engi
 import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
 import { horizonAt } from "@/game/solar-scene"
 import { type World1Methods, world1Methods } from "./engine-parts/world1"
+import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -296,6 +297,8 @@ export class Game {
   stageStartAt = 0
   vwPassHeard = false
   vwPassAt = -1
+  // A first being celebrated (firsts.ts), or null.
+  cheer: Cheer | null = null
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
   // until it comes (Infinity once it has been).
   stormT = -1
@@ -1364,6 +1367,7 @@ export class Game {
 
   tick(dt: number) {
     this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
+    this.tickCheer(dt)
     if (this.mode === "playing") {
       this.stats.playSeconds += dt
       if (this.stage > this.stats.bestStage) this.stats.bestStage = this.stage
@@ -2215,7 +2219,7 @@ export class Game {
       r.alive = false
       this.player.dual = true
       this.sfx.rescue()
-      this.popup(this.player.x, this.player.y - 16, "DUAL")
+      if (!this.cheerFirst("rescue")) this.popup(this.player.x, this.player.y - 16, "DUAL")
       this.bump(0.3)
       return
     }
@@ -2286,7 +2290,7 @@ export class Game {
     if (kind === "spread" || kind === "lance" || kind === "rapid") {
       this.weapon = kind
       this.weaponT = WEAPON_TIME
-      this.popup(this.player.x, this.player.y - 16, kind.toUpperCase(), this.gemColor(kind))
+      if (!this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, kind.toUpperCase(), this.gemColor(kind))
       this.sfx.powerup()
       this.sfx.say(kind)
     } else if (kind === "shield") {
@@ -2858,7 +2862,7 @@ export class Game {
       if (e.pattern === 6 && this.twinReward && this.player.alive) {
         this.player.dual = true
         this.twinReward = false
-        this.popup(this.player.x, this.player.y - 16, "DUAL")
+        if (!this.cheerFirst("rescue")) this.popup(this.player.x, this.player.y - 16, "DUAL")
         this.sfx.rescue()
       }
       if (this.isFinalStage()) {
@@ -3529,11 +3533,18 @@ export class Game {
     this.addScore(bonus)
     for (const b of this.bullets) b.alive = false
     if (this.gem) this.gem.alive = false
+    const cheered = this.cheerFirst("stage")
     this.bannerTop = dance ? "DANCE CLEAR" : "FORMATION CLEAR"
     this.bannerSub = `+${bonus}`
     this.mode = "bonus"
     this.bannerT = 1.15
-    this.sfx.fanfare()
+    // The first stage a player ever clears is celebrated instead of the
+    // banner (with its own jingle), and the break is a little longer.
+    if (cheered) {
+      this.bannerTop = ""
+      this.bannerSub = ""
+      this.bannerT = 2.2
+    } else this.sfx.fanfare()
   }
 
   tickFinale(dt: number) {
@@ -3829,6 +3840,7 @@ export class Game {
      number at the bottom blinks, and the next swarm starts flying in after a
      short breath. You keep flying and shooting the whole time. */
   flowOn(bonus: number) {
+    this.cheerFirst("stage")
     this.clearBonus = bonus
     this.addScore(bonus)
     for (const b of this.bullets) if (!b.friendly) b.alive = false
@@ -4601,6 +4613,7 @@ export class Game {
     }
     if (this.mode === "title") this.drawTitleHud(ctx)
     else if (this.mode !== "gameover" && this.mode !== "victory" && this.mode !== "intro" && this.mode !== "ending") this.drawHud(ctx)
+    if (this.cheer && this.mode !== "title" && this.mode !== "gameover") this.drawCheer(ctx)
     this.drawBanner(ctx)
   }
 
@@ -4924,6 +4937,7 @@ export interface Game
     EventMethods,
     SunfireMethods,
     World1Methods,
+    FirstsMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -4942,4 +4956,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
