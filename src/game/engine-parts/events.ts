@@ -130,6 +130,7 @@ export const eventMethods = {
     this.ambushIds = []
     this.pod = null
     this.evTotal = 0
+    this.endSunfire()
   },
 
   // Starts any event whose moment has come, and runs the ones going on.

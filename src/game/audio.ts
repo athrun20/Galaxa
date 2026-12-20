@@ -1306,6 +1306,32 @@ export class Sfx {
     }
   }
 
+  // A solar flare's warning: a rumble welling up from below and a rising whine.
+  flareWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.4, 0.16, 120, 600, 1.2, "bandpass", 1.1)
+      this.voice("sawtooth", 140, 520, t, 1.35, 0.05, 0.9)
+      this.voice("square", 280, 1040, t + 0.6, 0.75, 0.035, 0.5)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The flare bursting up: a roaring whoosh of fire.
+  flareBurst() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.9, 0.36, 2400, 300, 0.8, "bandpass", 0.01)
+      this.noiseBand(t, 0.5, 0.25, 160, 80, 1, "lowpass", 0.005)
+      this.voice("sawtooth", 220, 60, t, 0.5, 0.08, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The meteor shower's warning: two falling alarm tones.
   meteorWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
