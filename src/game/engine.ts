@@ -297,6 +297,9 @@ export class Game {
   stageStartAt = 0
   vwPassHeard = false
   vwPassAt = -1
+  // Where the Moon is now (world1.ts), and when the VOIDWING's halves hit it.
+  moonAt = { x: 36, y: 66, r: 36 }
+  vwCraterAt = -99
   // A first being celebrated (firsts.ts), or null.
   cheer: Cheer | null = null
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
