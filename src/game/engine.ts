@@ -13,7 +13,8 @@
 import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
-import { PHOENIX_BURST, PHOENIX_FALL, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
+import { PHOENIX_BURST, PHOENIX_FALL, PHOENIX_IMPACT, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
+import { type PhoenixSunMethods, phoenixSunMethods } from "./engine-parts/phoenix-sun"
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
@@ -43,6 +44,7 @@ import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/broo
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
 import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
 import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
+import { horizonAt } from "@/game/solar-scene"
 import { type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -275,10 +277,9 @@ export class Game {
   // what share of the formation must be left for each to start.
   ufo: Ufo | null = null
   meteors: Meteor[] = []
-  // Solar flares (sunfire.ts): time into the current flare (-1 for none),
-  // its column, and the time until the next one.
-  flareT = -1
-  flareX = 0
+  // Solar flares (sunfire.ts): each one's column and time into it, and the
+  // time until the next one comes on its own.
+  flares: { x: number; t: number }[] = []
   flareNext = 3.5
   showerT = -1
   showerDir = 1
@@ -491,6 +492,20 @@ export class Game {
   // How brightly the sun behind it is flaring, eased frame to frame.
   phoenixSunHeat = 0
   phoenixSunAt = 0
+  // Its plunge into the sun (phoenix-sun.ts): whether it is under the
+  // surface (and can't be hurt), how far through the move it is, where it
+  // dived in and comes out, where its glow swims, and its last splash.
+  phoenixUnder = false
+  // The sun scene's own clock (see draw-world.ts) and when it last ran.
+  solarClock = 0
+  solarAt = 0
+  solarFuryNow = 0
+  phoenixPlungeStep = 0
+  phoenixDiveX = W / 2
+  phoenixEmergeX = W / 2
+  phoenixSwimX = W / 2
+  phoenixSplashAt = -9
+  phoenixSplashX = W / 2
   phoenixFeathers = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; tips: { x: number; y: number; dx: number; dy: number; len: number; hot: boolean; seed: number }[] }>()
   shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   leviClock = 0
@@ -1785,6 +1800,9 @@ export class Game {
     this.phoenixSunHeat = 0
     this.phoenixLastStand = false
     this.phoenixPlumes = []
+    this.phoenixUnder = false
+    this.phoenixPlungeStep = 0
+    this.phoenixSplashAt = -9
     this.titanLiftL = 0
     this.titanLiftR = 0
     this.titanSlamX = -1
@@ -2589,7 +2607,7 @@ export class Game {
   hurtEnemy(e: Enemy) {
     if (!this.player.alive) return
     // The phoenix can't be hurt while it is being reborn.
-    if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0)) return
+    if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0 || this.phoenixUnder)) return
     if (this.isVoidwing(e) && this.vwArrive >= 0) return
     if (this.isVoid(e) && (this.voidBirth || this.vdWake >= 0)) return
     if (this.isClone(e) && this.ccArrive >= 0) return
@@ -3379,15 +3397,23 @@ export class Game {
     const left = this.bossFall
     const cue = (step: number, at: number) => left <= at && this.ruinStep < step
     if (this.bossPattern === 5) {
-      // The phoenix: a rumble through its last cry, then it explodes.
+      // The phoenix: a rumble through its last cry, then it plunges into
+      // the sun, and the sun swallows it in a splash of fire.
       if (left > PHOENIX_FALL - PHOENIX_BURST) this.bump(0.05)
       if (cue(1, PHOENIX_FALL - PHOENIX_BURST)) {
         this.ruinStep = 1
         this.phoenixRain = []
+        this.flares = []
+        this.sfx.phoenixDive()
+      }
+      if (cue(2, PHOENIX_FALL - PHOENIX_IMPACT)) {
+        this.ruinStep = 2
+        const sea = horizonAt(this.bossX)
         this.bossFlash = 0.4
-        this.burst(this.bossX, this.bossY, "#fff6d2", 16)
-        this.burst(this.bossX, this.bossY, "#ffb000", 12)
+        this.burst(this.bossX, sea, "#fff6d2", 16)
+        this.burst(this.bossX, sea, "#ffb000", 14)
         this.sfx.phoenixDeath()
+        this.sfx.flareBurst()
         this.bump(1)
       }
       return
@@ -4853,6 +4879,7 @@ export interface Game
     CloneMethods,
     EventMethods,
     SunfireMethods,
+    PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
     TitanMethods,
@@ -4870,4 +4897,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

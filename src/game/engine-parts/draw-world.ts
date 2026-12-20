@@ -47,7 +47,16 @@ export const drawWorldMethods = {
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()
     if (this.envId === "sun") {
       // Drawn live, so it moves (still when motion is reduced).
-      paintSolarScene(ctx, this.reduced ? 2.5 : this.time, this.mode === "warp" ? 0 : this.solarFury())
+      const calm = this.solarCalm()
+      // The scene's own clock runs faster when the sun is angry, slower as it
+      // calms; the anger itself eases in and out, so nothing pops.
+      const dt = clamp(this.time - this.solarAt, 0, 0.1)
+      this.solarAt = this.time
+      const want = this.mode === "warp" ? 0 : this.solarFury()
+      this.solarFuryNow += (want - this.solarFuryNow) * Math.min(1, dt * 3)
+      const fury = this.solarFuryNow
+      this.solarClock += dt * (1 + fury * 0.45) * (1 - calm * 0.6)
+      paintSolarScene(ctx, this.reduced ? 2.5 : this.solarClock, fury, calm)
       if (this.mode !== "warp" && !this.reduced) this.drawSolarLife(ctx, 0, H)
       ctx.globalAlpha = 1
       return true
@@ -153,9 +162,9 @@ export const drawWorldMethods = {
      On the Phoenix's stage, a red heat haze as she rages. All harmless. */
   drawSolarLife(this: Game, ctx: CanvasRenderingContext2D, dy: number, dh: number): void {
     const t = this.time
-    const fury = this.solarFury()
+    const fury = this.solarFuryNow
     for (let i = 0; i < 26; i++) {
-      const speed = 8 + (i % 5) * 5 + fury * 6
+      const speed = 8 + (i % 5) * 5
       const y = dy + dh - ((t * speed + i * 37) % dh)
       const x = (i * 23 + Math.sin(t * 0.8 + i) * 6 + 400) % W
       ctx.globalAlpha = 0.35 + (i % 3) * 0.2
@@ -163,10 +172,10 @@ export const drawWorldMethods = {
       ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
     }
     ctx.globalAlpha = 1
-    const gust = (t + 3) % (9 - fury * 2)
+    const gust = (t + 3) % 9
     if (gust < 1.1) {
       const k = gust / 1.1
-      const y = dy + 30 + ((Math.floor((t + 3) / (9 - fury * 2)) * 47) % 70)
+      const y = dy + 30 + ((Math.floor((t + 3) / 9) * 47) % 70)
       const head = -40 + k * (W + 80)
       for (let n = 0; n < 40; n++) {
         const x = head - n * 2
@@ -188,6 +197,10 @@ export const drawWorldMethods = {
   solarFury(this: Game): number {
     if (this.stage !== 35) return 0
     if (this.wave !== "boss") return 0.6
+    // As it dies the sun rages, then falls quiet.
+    if (this.bossFall > 0) return 2 * (1 - this.solarCalm())
+    // While it is under the surface, the sun seethes.
+    if (this.phoenixUnder) return 2
     const e = this.enemies.find((q) => q.alive && q.kind === "mega")
     if (!e || e.hpMax <= 0) return 1
     return 1 + clamp(1 - e.hp / e.hpMax, 0, 1)
