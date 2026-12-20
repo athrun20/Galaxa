@@ -86,7 +86,7 @@ export const drawWorldMethods = {
           g.fillRect(0, 0, W, Math.ceil(drop) + 1)
           g.translate(0, Math.round(drop))
         }
-        paintSolarScene(g, this.reduced ? 2.5 : this.solarClock, fury, calm)
+        paintSolarScene(g, this.reduced ? 2.5 : this.solarClock, fury, calm, this.reduced ? -1 : this.stormPhase(), !this.reduced && this.mode !== "warp")
         g.restore()
         ctx.imageSmoothingEnabled = false
         ctx.drawImage(sc, 0, 0)
