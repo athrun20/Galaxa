@@ -1,4 +1,5 @@
 import type { Game } from "@/game/engine"
+import { bakeSolarPlate } from "@/game/solar-scene"
 import { H, W } from "./shared"
 import { bakeWorldPlate } from "@/game/worlds"
 import { asset } from "../asset"
@@ -244,9 +245,11 @@ export const assetsMethods = {
       ["war", asset("plates/war.png")],
       ["grave", asset("plates/grave.png")],
       ["frost", asset("plates/frost.png?v=7")],
-      ["sun", asset("plates/sun.png?v=7")],
       ["magma", asset("plates/magma.png?v=6")],
     ]
+    // The Solar Furnace is drawn in code (see solar-scene.ts).
+    const solar = bakeSolarPlate()
+    if (solar) this.plates.set("sun", solar)
     for (const [env, src] of files) {
       if (env === "rocks") {
         const baked = bakeWorldPlate("rocks")
