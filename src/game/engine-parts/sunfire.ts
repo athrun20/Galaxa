@@ -9,8 +9,8 @@ import { H, W, clamp } from "./shared"
 
 // How long the warning lasts, how long the fire burns, and the column's
 // half width (the ship is hit if its middle is within this plus 2).
-const FLARE_WARN = 1.4
-const FLARE_BURN = 0.8
+export const FLARE_WARN = 1.4
+export const FLARE_BURN = 0.8
 const FLARE_HALF = 7
 // The fire's bottom (just above the bottom HUD) and how high it reaches:
 // well below the formation, so it only catches ships that dive into it.
@@ -18,6 +18,12 @@ const FLARE_BASE = H - 16
 const FLARE_TALL = 112
 // When the first flare comes after a stage starts.
 const FLARE_FIRST = 3.5
+
+// How far up a flare's fire has shot (0 to 1), t seconds into it: fast up,
+// then it holds.
+function flareRise(t: number): number {
+  return clamp((t - FLARE_WARN) / 0.16, 0, 1)
+}
 
 /* The heat around a burning enemy: a soft round glow that fades to nothing
    at its edge (a square one looked like a hit box). Painted once. */
@@ -43,73 +49,69 @@ function burnGlow(): HTMLCanvasElement | null {
 }
 
 export const sunfireMethods = {
-  // Whether flares and burning enemies are on: the sun's regular stages.
+  // Whether flares come on their own and enemies burn: the sun's regular stages.
   sunfireOn(this: Game): boolean {
     return this.envId === "sun" && this.wave === "swarm" && !this.isBossStage()
   },
 
-  // Clears any flare (a stage ending or starting).
+  // Clears any flares (a stage ending or starting).
   endSunfire(this: Game): void {
-    this.flareT = -1
+    this.flares = []
     this.flareNext = FLARE_FIRST
   },
 
+  // Starts a flare: the surface under column x starts to glow.
+  startFlare(this: Game, x: number): void {
+    this.flares.push({ x: clamp(x, FLARE_HALF + 2, W - FLARE_HALF - 2), t: 0 })
+    this.sfx.flareWarn()
+  },
+
   tickSunfire(this: Game, dt: number): void {
-    if (this.mode !== "playing" || !this.sunfireOn()) {
-      this.flareT = -1
+    if (this.mode !== "playing" || this.envId !== "sun") {
+      this.flares = []
       return
     }
+    const swarm = this.sunfireOn()
     // Diving enemies leave a trail of embers.
-    if (!this.reduced) {
+    if (swarm && !this.reduced) {
       for (const e of this.enemies) {
         if (!e.alive || e.kind === "mega" || e.state !== "dive") continue
         if (Math.random() < 0.55) this.mote(e.x + (Math.random() - 0.5) * 6, e.y - 3, Math.random() < 0.35 ? "#fff0a0" : Math.random() < 0.5 ? "#ffb020" : "#ff5a12")
       }
     }
-    if (this.flareT < 0) {
-      // Not while a meteor shower or an ambush is going on, so there is
-      // only one thing to dodge at a time.
-      if (this.showerT >= 0 || this.ambushT >= 0 || !this.player.alive) return
+    // On the regular stages, one flare at a time, and not while a meteor
+    // shower or an ambush is going on, so there is one thing to dodge at a time.
+    if (swarm && this.flares.length === 0 && this.showerT < 0 && this.ambushT < 0 && this.player.alive) {
       this.flareNext -= dt
-      if (this.flareNext > 0) return
-      this.flareT = 0
-      // Often right under the ship, so it has to move.
-      const near = Math.random() < 0.6
-      const x = near ? this.player.x + (Math.random() - 0.5) * 16 : 14 + Math.random() * (W - 28)
-      this.flareX = clamp(x, FLARE_HALF + 2, W - FLARE_HALF - 2)
-      this.sfx.flareWarn()
-      this.showTip("flare", "Solar flare! When the surface glows and a column blinks, fire bursts up there. Move out of the way!")
-      return
+      if (this.flareNext <= 0) {
+        // Often right under the ship, so it has to move.
+        const near = Math.random() < 0.6
+        this.startFlare(near ? this.player.x + (Math.random() - 0.5) * 16 : 14 + Math.random() * (W - 28))
+        this.showTip("flare", "Solar flare! When the surface glows and a column blinks, fire bursts up there. Move out of the way!")
+        // Flares come a little more often on each stage of the world.
+        const step = clamp(this.stage - 31, 0, 3)
+        this.flareNext = 5.5 - step * 0.6 + Math.random() * 3 + FLARE_WARN + FLARE_BURN
+      }
     }
-    const before = this.flareT
-    this.flareT += dt
-    if (before < FLARE_WARN && this.flareT >= FLARE_WARN) {
-      this.sfx.flareBurst()
-      if (!this.reduced) this.trauma = Math.max(this.trauma, 0.35)
-      this.burst(this.flareX, FLARE_BASE - 4, "#ffd040", 10)
-    }
-    if (this.flareT >= FLARE_WARN && this.flareT < FLARE_WARN + FLARE_BURN) {
-      const top = FLARE_BASE - FLARE_TALL * this.flareRise()
-      if (this.player.alive && Math.abs(this.player.x - this.flareX) < FLARE_HALF + 2 && this.player.y > top) this.hazardHit()
+    for (const f of this.flares) {
+      const before = f.t
+      f.t += dt
+      if (before < FLARE_WARN && f.t >= FLARE_WARN) {
+        this.sfx.flareBurst()
+        if (!this.reduced) this.trauma = Math.max(this.trauma, 0.35)
+        this.burst(f.x, FLARE_BASE - 4, "#ffd040", 10)
+      }
+      if (f.t < FLARE_WARN || f.t >= FLARE_WARN + FLARE_BURN) continue
+      const top = FLARE_BASE - FLARE_TALL * flareRise(f.t)
+      if (this.player.alive && Math.abs(this.player.x - f.x) < FLARE_HALF + 2 && this.player.y > top) this.hazardHit()
       // It burns up any enemy that flies into it too, for points.
       for (const e of this.enemies) {
         if (!e.alive || e.kind === "mega" || e.state === "wait") continue
-        if (Math.abs(e.x - this.flareX) < FLARE_HALF + 3 && e.y > top && e.y < FLARE_BASE) this.killEnemy(e, true)
+        if (Math.abs(e.x - f.x) < FLARE_HALF + 3 && e.y > top && e.y < FLARE_BASE) this.killEnemy(e, true)
       }
-      if (!this.reduced && Math.random() < 0.8) this.mote(this.flareX + (Math.random() - 0.5) * 12, top + Math.random() * 10, Math.random() < 0.5 ? "#fff0a0" : "#ff8a20")
+      if (!this.reduced && Math.random() < 0.8) this.mote(f.x + (Math.random() - 0.5) * 12, top + Math.random() * 10, Math.random() < 0.5 ? "#fff0a0" : "#ff8a20")
     }
-    if (this.flareT >= FLARE_WARN + FLARE_BURN) {
-      this.flareT = -1
-      // Flares come a little more often on each stage of the world.
-      const step = clamp(this.stage - 31, 0, 3)
-      this.flareNext = 5.5 - step * 0.6 + Math.random() * 3
-    }
-  },
-
-  // How far up the fire has shot (0 to 1): fast up, then it holds.
-  flareRise(this: Game): number {
-    const k = (this.flareT - FLARE_WARN) / 0.16
-    return clamp(k, 0, 1)
+    this.flares = this.flares.filter((f) => f.t < FLARE_WARN + FLARE_BURN)
   },
 
   // Flames licking up from each enemy, drawn behind them, so they look on fire.
@@ -138,12 +140,16 @@ export const sunfireMethods = {
   },
 
   // The flare: its warning, then the column of fire.
-  drawFlareColumn(this: Game, ctx: CanvasRenderingContext2D): void {
-    if (this.flareT < 0 || !this.sunfireOn()) return
+  drawFlares(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.envId !== "sun") return
+    for (const f of this.flares) this.drawFlareColumn(ctx, f)
+  },
+
+  drawFlareColumn(this: Game, ctx: CanvasRenderingContext2D, f: { x: number; t: number }): void {
     const t = this.time
-    const x = Math.round(this.flareX)
-    if (this.flareT < FLARE_WARN) {
-      const k = this.flareT / FLARE_WARN
+    const x = Math.round(f.x)
+    if (f.t < FLARE_WARN) {
+      const k = f.t / FLARE_WARN
       const blink = Math.floor(t * (8 + k * 10)) % 2 === 0
       // The surface boils white-hot under the column.
       const gy = FLARE_BASE - 6
@@ -178,9 +184,9 @@ export const sunfireMethods = {
       }
       return
     }
-    const burn = this.flareT - FLARE_WARN
+    const burn = f.t - FLARE_WARN
     const fade = clamp((FLARE_BURN - burn) / 0.2, 0, 1)
-    const top = Math.round(FLARE_BASE - FLARE_TALL * this.flareRise())
+    const top = Math.round(FLARE_BASE - FLARE_TALL * flareRise(f.t))
     ctx.globalAlpha = fade
     for (let y = top; y < FLARE_BASE + 4; y++) {
       const wob = Math.round(Math.sin(y * 0.35 + t * 18) * 1.5)

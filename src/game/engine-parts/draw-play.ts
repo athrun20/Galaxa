@@ -17,7 +17,7 @@ export const drawPlayMethods = {
     this.drawDragonTell(ctx)
     this.drawRift(ctx)
     this.drawCoreFire(ctx)
-    this.drawFlareColumn(ctx)
+    this.drawFlares(ctx)
     this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
@@ -155,7 +155,13 @@ export const drawPlayMethods = {
           if (this.phoenixArrive >= 0) this.drawPhoenixArrive(ctx, e)
           else if (this.phoenixRebirth >= 0) this.drawPhoenixRebirth(ctx, e)
           // Only the first moment of each hit flashes, so steady fire doesn't strobe.
-          else this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), { open: e.open, hurt: this.time - this.phoenixHitAt < 0.025, act: this.bossAct, k, defeat: false })
+          else {
+            const pose = { open: e.open, hurt: this.time - this.phoenixHitAt < 0.025, act: this.bossAct, k, defeat: false }
+            const draw = () => this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), pose)
+            // Plunging into the sun, it is cut off at the surface.
+            if (this.bossAct === "plunge" && this.envId === "sun") this.drawPhoenixSunken(ctx, draw)
+            else draw()
+          }
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
         else this.stamp(ctx, spr, dx, dy, dw, dh)
       } else {

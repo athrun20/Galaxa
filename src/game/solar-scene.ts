@@ -25,6 +25,10 @@ let veins: HTMLCanvasElement | null = null
 let shade: HTMLCanvasElement | null = null
 let smoke: HTMLCanvasElement | null = null
 
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v))
+}
+
 export function horizonAt(x: number): number {
   const k = (x - W / 2) / (W / 2)
   return SOLAR_HORIZON + k * k * CURVE
@@ -277,8 +281,11 @@ function paintShade(): HTMLCanvasElement | null {
 }
 
 /* The whole scene at a moment in time. `fury` (0 calm, up to 2) makes the
-   arches taller and quicker, the surface faster and the sky redder. */
-export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0): void {
+   arches taller and more of them and the sky redder; `calm` (0 to 1, after
+   the phoenix dies) stills the fire and dims the surface. `time` is the
+   scene's own clock, which the game runs faster when the sun is angry (so
+   changing the anger never makes anything jump). */
+export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0, calm = 0): void {
   const skyC = paintSky()
   const stripC = paintStrip()
   const veinC = paintVeinStrip()
@@ -286,16 +293,16 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   const smokeC = paintSmoke()
   ctx.imageSmoothingEnabled = false
   if (skyC) ctx.drawImage(skyC, 0, 0)
-  paintGiant(ctx, time, fury)
+  paintGiant(ctx, time, fury, calm)
   // The smoke drifts slowly left, the far band slower than the near one.
   if (smokeC) {
-    const drift = (time * (3 + fury * 2)) % SMOKE_W
+    const drift = (time * 3) % SMOKE_W
     ctx.globalAlpha = 0.9
     ctx.drawImage(smokeC, -drift, SMOKE_Y)
     ctx.drawImage(smokeC, SMOKE_W - drift, SMOKE_Y)
     ctx.globalAlpha = 1
   }
-  paintArches(ctx, time, fury, true)
+  paintArches(ctx, time, fury, calm, true)
   // The surface, row by row, in perspective: far rows near the horizon are
   // squeezed small, near rows big, and it all rushes toward you. Each row
   // wavers sideways a little, so the whole sea seems to boil.
@@ -312,7 +319,7 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
       const v = (y - (SOLAR_HORIZON - 6)) / (H - (SOLAR_HORIZON - 6))
       const scale = 0.25 + 2.2 * v * v
       const depth = 26 / (v + 0.06)
-      const speed = 12 + fury * 6
+      const speed = 12
       const row = Math.floor((((depth + time * speed) % TILE) + TILE) % TILE)
       const span = Math.min(STRIP - 40, W / scale)
       const boil = Math.sin(depth * 0.5 + time * 3) * 2
@@ -331,6 +338,11 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
     paintSunspots(ctx, time, fury)
     // The haze stays inside the surface's curve.
     if (shadeC) ctx.drawImage(shadeC, 0, 0)
+    // Gone quiet: the surface dims to a dull glow.
+    if (calm > 0) {
+      ctx.fillStyle = `rgba(30, 0, 0, ${0.4 * calm})`
+      ctx.fillRect(0, SOLAR_HORIZON - 4, W, H)
+    }
     ctx.restore()
   }
   // The blazing rim of the horizon.
@@ -344,8 +356,8 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
     ctx.fillStyle = "rgba(255, 120, 30, 0.35)"
     ctx.fillRect(x, y - 3, 1, 1)
   }
-  paintSpicules(ctx, time, fury)
-  paintArches(ctx, time, fury, false)
+  if (calm < 1) paintSpicules(ctx, time, fury * (1 - calm))
+  paintArches(ctx, time, fury, calm, false)
   // When the sun is angry, the sky above fills with a red glare.
   if (fury > 0) {
     const glare = ctx.createLinearGradient(0, 16, 0, SOLAR_HORIZON)
@@ -358,12 +370,12 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
 
 /* Dark sunspots: cool black-red blotches in the plasma, drifting toward you
    with the surface, growing as they come near. */
-function paintSunspots(ctx: CanvasRenderingContext2D, time: number, fury: number): void {
+function paintSunspots(ctx: CanvasRenderingContext2D, time: number, _fury: number): void {
   const count = 3
   for (let i = 0; i < count; i++) {
     const period = 9 + i * 2.3
-    const age = ((time * (1 + fury * 0.5) + i * 3.7) % period) / period
-    const cycle = Math.floor((time * (1 + fury * 0.5) + i * 3.7) / period)
+    const age = ((time + i * 3.7) % period) / period
+    const cycle = Math.floor((time + i * 3.7) / period)
     // From the horizon toward the bottom, faster as it gets near.
     const v = age * age
     const y = SOLAR_HORIZON + 2 + v * (H - SOLAR_HORIZON + 20)
@@ -405,13 +417,16 @@ function paintSpicules(ctx: CanvasRenderingContext2D, time: number, fury: number
 /* Arches of fire rising from the horizon: each grows, flows with bright
    knots of plasma running along it, then sinks away, one after another.
    Drawn in two parts so the far side passes behind the surface. */
-function paintArches(ctx: CanvasRenderingContext2D, time: number, fury: number, back: boolean): void {
-  const arches = 3 + Math.round(fury)
+function paintArches(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number, back: boolean): void {
+  // Five arches take turns; the last two only show when the sun is angry.
+  const arches = 5
+  const life = 7
   for (let i = 0; i < arches; i++) {
-    const life = 7 - fury * 1.5
     const age = (time + i * (life / arches) + 1.3) % life
     const cycle = Math.floor((time + i * (life / arches) + 1.3) / life)
-    const rise = Math.sin(Math.min(1, age / life) * Math.PI)
+    const shown = (i < 3 ? 1 : clamp01(fury - (i - 3))) * (1 - calm)
+    if (shown <= 0) continue
+    const rise = Math.sin(Math.min(1, age / life) * Math.PI) * shown
     if (rise <= 0.02) continue
     const foot = 14 + ((i * 47 + cycle * 53) % (W - 28))
     const span = 18 + ((i * 11 + cycle * 7) % 16)
@@ -439,8 +454,9 @@ function paintArches(ctx: CanvasRenderingContext2D, time: number, fury: number, 
    heaves up from the horizon, climbing high into the sky behind the smoke,
    hangs there writhing, then collapses, raining plasma back down. It is
    far away, behind everything, and harmless. */
-function paintGiant(ctx: CanvasRenderingContext2D, time: number, fury: number): void {
-  const life = 14 - fury * 3
+function paintGiant(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number): void {
+  if (calm >= 1) return
+  const life = 14
   const age = (time + 4) % life
   const cycle = Math.floor((time + 4) / life)
   const k = age / life
@@ -455,7 +471,7 @@ function paintGiant(ctx: CanvasRenderingContext2D, time: number, fury: number): 
   const steps = 140
   // The arc leans to one side as it climbs.
   const lean = side * 14
-  ctx.globalAlpha = Math.min(1, rise * 1.4)
+  ctx.globalAlpha = Math.min(1, rise * 1.4) * (1 - calm)
   for (let pass = 0; pass < 3; pass++) {
     for (let n = 0; n <= steps; n++) {
       const u = n / steps

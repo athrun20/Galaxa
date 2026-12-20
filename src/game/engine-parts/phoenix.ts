@@ -1,4 +1,5 @@
 import type { Game } from "@/game/engine"
+import { SOLAR_HORIZON, horizonAt } from "@/game/solar-scene"
 import { type Bullet, type Enemy, H, W, clamp, easeInOut, lerp } from "./shared"
 
 // The phoenix (the final boss, stage 35): how it is drawn so it looks alive,
@@ -19,16 +20,20 @@ export const REBIRTH = 4.2
 const PILLAR_HIT = 0.82
 // When, after the egg cracks, the reborn bird spreads its wings and cries.
 const SPREAD = 0.42
-// Its entrance: an ember falls from the sun, flares, and ignites into the
+// Its entrance: the sun's surface boils under its nest, a pillar of fire
+// erupts, an ember rides up inside it and swells, and ignites into the
 // phoenix, which spreads its wings with a cry.
-export const PHOENIX_ARRIVE = 2.8
-const EMBER_FALL = 0.95
-const IGNITE = 1.25
-const FORMED = 2.3
-// Its final defeat: a last cry, then it explodes into flame, ash and
-// feathers, and the screen fades out into the victory scene.
-export const PHOENIX_FALL = 3.6
+export const PHOENIX_ARRIVE = 3.5
+const BOIL = 1.0
+const EMBER_UP = 1.5
+const IGNITE = 1.9
+const FORMED = 2.95
+// Its final defeat: a last cry, then it plunges into the sun and is
+// swallowed in a great splash of fire, the sun goes quiet, and the screen
+// fades out into the victory scene.
+export const PHOENIX_FALL = 4.6
 export const PHOENIX_BURST = 0.9
+export const PHOENIX_IMPACT = 1.75
 // Below this share of its health in its second life, it makes its last stand.
 const LAST_STAND = 0.3
 // The feather rain: when in its act it falls, and half the safe gap's width.
@@ -559,10 +564,11 @@ export const phoenixMethods = {
     if (!this.isFinalStage() || this.wave !== "boss") return
     const on = this.bossEntered ? 1 : 0
     if (!on) return
-    ctx.fillStyle = "rgba(14, 2, 0, 0.38)"
+    ctx.fillStyle = "rgba(14, 2, 0, 0.22)"
     ctx.fillRect(0, 16, W, H - 32)
     this.drawPhoenixSun(ctx)
     this.drawPhoenixFloorLight(ctx)
+    this.drawPhoenixPlunge(ctx)
   },
 
   /* Fire breath: a glow builds at its beak while the floor it will sweep
@@ -803,7 +809,14 @@ export const phoenixMethods = {
     this.bossPose = "idle"
     this.bossX = e.x
     this.bossY = e.y
-    if (before <= 0.05 && t > 0.05) this.sfx.flame()
+    if (before <= 0.05 && t > 0.05) this.sfx.flareWarn()
+    if (t < BOIL && !this.reduced) this.trauma = Math.max(this.trauma, 0.12 * (t / BOIL))
+    if (before < BOIL && t >= BOIL) {
+      this.sfx.flareBurst()
+      this.sfx.flame()
+      this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.05 : 0.4))
+      this.burst(e.x, SOLAR_HORIZON, "#ffd040", 14)
+    }
     if (before < IGNITE && t >= IGNITE) {
       this.sfx.phoenixCry()
       this.trauma = Math.min(1, this.trauma + (this.reduced ? 0.06 : 0.45))
@@ -821,25 +834,50 @@ export const phoenixMethods = {
   drawPhoenixArrive(this: Game, ctx: CanvasRenderingContext2D, e: Enemy): void {
     const t = this.phoenixArrive
     const clock = this.phoenixClock
-    const from = { x: 20, y: 22 }
-    const ctrl = { x: 34, y: 92 }
-    const at = (u: number) => {
-      const v = clamp(u, 0, 1)
-      const w = 1 - v
-      return { x: w * w * from.x + 2 * w * v * ctrl.x + v * v * e.x, y: w * w * from.y + 2 * w * v * ctrl.y + v * v * e.y }
-    }
-    if (t < EMBER_FALL) {
-      const u = (t / EMBER_FALL) ** 1.6
-      for (let i = 10; i >= 0; i--) {
-        const p = at(u - i * 0.035)
-        this.phoenixGlow(ctx, p.x, p.y, 2 + (10 - i) * 0.45, ((10 - i) / 10) * 0.75)
+    const sea = horizonAt(e.x)
+    if (t < BOIL) {
+      // The surface boils under its nest: a growing white-hot glow, sparks
+      // spitting up.
+      const k = t / BOIL
+      this.phoenixGlow(ctx, e.x, sea - 2, 4 + k * 18 + Math.sin(clock * 24) * 2 * k, 0.4 + 0.6 * k, k > 0.6)
+      for (let i = 0; i < 10; i++) {
+        const a = (clock * 1.6 + i * 0.29) % 1
+        const sx = e.x + Math.sin(i * 2.3 + clock * 2) * (4 + k * 8)
+        ctx.fillStyle = i % 2 ? "#fff0a0" : "#ffb020"
+        ctx.fillRect(Math.round(sx), Math.round(sea - a * (6 + k * 30)), 1, 1)
       }
-      const p = at(u)
-      this.phoenixGlow(ctx, p.x, p.y, 6, 1)
       return
     }
-    // The ember swells as flames swirl into it.
-    const swell = clamp((t - EMBER_FALL) / (IGNITE - EMBER_FALL), 0, 1)
+    // The pillar of fire it rides up in, fading once it ignites.
+    const pill = t - BOIL
+    const shoot = clamp(pill / 0.18, 0, 1)
+    const fadeOut = clamp(1 - (t - IGNITE) / 0.5, 0, 1)
+    if (fadeOut > 0) {
+      const top = Math.round(sea - (sea - 20) * shoot)
+      ctx.globalAlpha = fadeOut
+      for (let y = top; y < sea + 2; y++) {
+        const wob = Math.round(Math.sin(y * 0.35 + clock * 18) * 1.5)
+        const near = clamp((y - top) / 24, 0.4, 1)
+        const half = Math.round(11 * near)
+        ctx.fillStyle = "#c81e08"
+        ctx.fillRect(e.x - half - 1 + wob, y, half * 2 + 3, 1)
+        ctx.fillStyle = "#ff8a20"
+        ctx.fillRect(e.x - half + 1 + wob, y, half * 2 - 1, 1)
+        ctx.fillStyle = "#ffe060"
+        ctx.fillRect(e.x - Math.round(half / 2) + wob, y, Math.round(half / 2) * 2 + 1, 1)
+      }
+      ctx.globalAlpha = 1
+    }
+    // The ember rides up inside it.
+    if (t < EMBER_UP) {
+      const u = easeInOut(clamp(pill / (EMBER_UP - BOIL), 0, 1))
+      const y = lerp(sea, e.y, u)
+      for (let i = 6; i >= 0; i--) this.phoenixGlow(ctx, e.x, y + i * 5, 2 + (6 - i) * 0.6, ((6 - i) / 6) * 0.7, true)
+      this.phoenixGlow(ctx, e.x, y, 6, 1, true)
+      return
+    }
+    // At the top it swells as flames swirl into it.
+    const swell = clamp((t - EMBER_UP) / (IGNITE - EMBER_UP), 0, 1)
     if (t < IGNITE + 0.3) {
       this.phoenixGlow(ctx, e.x, e.y, 6 + swell * 14 + Math.sin(clock * 30) * swell * 2, 1)
       for (let i = 0; i < 12; i++) {
@@ -895,39 +933,55 @@ export const phoenixMethods = {
       }
       return
     }
-    const age = fall - PHOENIX_BURST
-    // The explosion.
-    if (age < 0.5) {
-      this.phoenixGlow(ctx, x, y, 60 + age * 160, 1 - age / 0.5, true)
-      ctx.strokeStyle = `rgba(255, 230, 160, ${1 - age / 0.5})`
-      ctx.lineWidth = 2.5
-      ctx.beginPath()
-      ctx.arc(x, y, 10 + age * 220, 0, Math.PI * 2)
-      ctx.stroke()
+    // It plunges into the sun, faster and faster, tipping head first and
+    // shrinking as it falls away from you, cut off at the surface.
+    if (fall < PHOENIX_IMPACT) {
+      const u = (fall - PHOENIX_BURST) / (PHOENIX_IMPACT - PHOENIX_BURST)
+      const spr = this.phoenixUp ?? this.phoenix
+      if (!spr) return
+      const sheet = this.trimPhoenixSkirt(spr)
+      const sea = horizonAt(x)
+      const py = lerp(y - 3, sea + 34, u * u)
+      const scale = 1 - 0.45 * u
+      // A trail of fire left in the sky behind it.
+      for (let i = 0; i < 8; i++) {
+        const back = lerp(y - 3, sea + 34, Math.max(0, u - i * 0.06) ** 2)
+        this.phoenixGlow(ctx, x, back - 6, 10 - i, 0.5 * (1 - i / 8), this.phoenixReborn)
+      }
+      this.drawPhoenixSunken(ctx, () => {
+        ctx.save()
+        ctx.translate(x, py)
+        ctx.rotate(u * 0.5)
+        ctx.scale(scale, scale)
+        ctx.imageSmoothingEnabled = false
+        this.phoenixGlow(ctx, 0, 0, 34, 0.5, this.phoenixReborn)
+        this.drawPhoenixBody(ctx, sheet.canvas, -spr.width / 2, -spr.height / 2, false)
+        this.drawPhoenixFlames(ctx, -spr.width / 2, -spr.height / 2, sheet.tips)
+        ctx.restore()
+      })
+      return
     }
-    // Burning feathers drifting down, cooling from flame to grey.
-    const span = PHOENIX_FALL - PHOENIX_BURST
+    const age = fall - PHOENIX_IMPACT
+    // The sun swallows it in a great splash of fire.
+    this.drawSunSplash(ctx, x, age, 1.25)
+    const span = PHOENIX_FALL - PHOENIX_IMPACT
     const fade = 1 - clamp((age - (span - 1.2)) / 1.2, 0, 1)
-    for (let i = 0; i < 34; i++) {
+    // A few of its burning feathers left floating in the air, cooling and falling.
+    for (let i = 0; i < 16; i++) {
       const a = (i * 2.399) % (Math.PI * 2)
-      const sp = 26 + ((i * 37) % 50)
-      const fx = x + Math.cos(a) * sp * Math.min(age, 1.2) + Math.sin(clock * 1.6 + i) * 4 * age
-      const fy = y + Math.sin(a) * sp * Math.min(age, 1.2) * 0.8 + 10 * age * age
-      if (fy > H - 18 || fx < -4 || fx > W + 4) continue
-      const heat = clamp(1 - age / 1.6, 0, 1)
-      const r = Math.round(140 + 115 * heat)
-      const g = Math.round(110 + 100 * heat * heat)
-      const b = Math.round(100 - 60 * heat)
+      const fx = x + Math.cos(a) * (20 + ((i * 37) % 40)) + Math.sin(clock * 1.6 + i) * 4
+      const fy = y - 10 + Math.sin(a) * 18 + 14 * age
+      if (fy > horizonAt(clamp(fx, 0, W))) continue
+      const heat = clamp(1 - age / 2, 0, 1)
       ctx.save()
       ctx.translate(fx, fy)
       ctx.rotate(a + clock * (i % 2 ? 1.5 : -1.2))
-      ctx.globalAlpha = fade * 0.9
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+      ctx.globalAlpha = fade * 0.85
+      ctx.fillStyle = `rgb(${Math.round(140 + 115 * heat)}, ${Math.round(110 + 100 * heat * heat)}, ${Math.round(100 - 60 * heat)})`
       ctx.beginPath()
       ctx.ellipse(0, 0, 1, 3, 0, 0, Math.PI * 2)
       ctx.fill()
       ctx.restore()
-      if (heat > 0.3) this.phoenixGlow(ctx, fx, fy, 3, heat * 0.5 * fade, this.phoenixReborn)
     }
     // Ash drifting slowly down.
     for (let i = 0; i < 40; i++) {
@@ -1142,12 +1196,10 @@ export const phoenixMethods = {
   drawPhoenixSun(this: Game, ctx: CanvasRenderingContext2D): void {
     if (!this.isFinalStage() || this.wave !== "boss" || this.reduced) return
     let heat = 0
-    let dim = 0
     const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 1
     if (this.bossFall > 0 && this.bossPattern === 5) {
       const fall = PHOENIX_FALL - this.bossFall
-      heat = fall < PHOENIX_BURST ? fall / PHOENIX_BURST : Math.max(0, 1 - (fall - PHOENIX_BURST) / 0.4)
-      dim = clamp((fall - PHOENIX_BURST) / 1.6, 0, 1)
+      heat = fall < PHOENIX_BURST ? fall / PHOENIX_BURST : fall < PHOENIX_IMPACT + 0.3 ? 1 : Math.max(0, 1 - (fall - PHOENIX_IMPACT - 0.3) / 0.6)
     } else if (this.phoenixRebirth >= 0) {
       heat = this.phoenixRebirth >= CRACK ? 1 : 0.35 + 0.35 * Math.max(0, Math.sin(this.phoenixRebirth * 11.4))
     } else if (this.phoenixArrive >= 0) {
@@ -1157,6 +1209,7 @@ export const phoenixMethods = {
         (this.bossAct === "firebreath" && k < 0.3) ||
         (this.bossAct === "solar" && k < 0.3) ||
         (this.bossAct === "rain" && k < RAIN_START) ||
+        (this.bossAct === "plunge" && (k < 0.17 || this.phoenixUnder)) ||
         (this.bossAct === "swoop" && !this.enemies.some((q) => q.alive && q.kind === "mega" && q.shotA))
       heat = charging ? 0.6 + 0.4 * Math.sin(this.time * 14) * 0.5 : this.bossAct === "rain" ? 0.35 : 0
       if (this.phoenixLastStand) heat = Math.max(heat, 0.35 + 0.15 * Math.sin(this.time * 9))
@@ -1164,36 +1217,8 @@ export const phoenixMethods = {
     const dt = clamp(this.time - this.phoenixSunAt, 0, 0.1)
     this.phoenixSunAt = this.time
     this.phoenixSunHeat += (heat - this.phoenixSunHeat) * Math.min(1, dt * 6)
-    const h = this.phoenixSunHeat
-    if (h > 0.02) {
-      ctx.save()
-      ctx.globalCompositeOperation = "lighter"
-      const g = ctx.createRadialGradient(-30, 104, 20, -30, 104, 120)
-      g.addColorStop(0, `rgba(255, 200, 90, ${0.5 * h})`)
-      g.addColorStop(0.55, `rgba(255, 120, 30, ${0.3 * h})`)
-      g.addColorStop(1, "rgba(255, 60, 0, 0)")
-      ctx.fillStyle = g
-      ctx.fillRect(0, 16, 100, H - 32)
-      // Prominences arcing off the edge of the sun.
-      ctx.strokeStyle = `rgba(255, 210, 110, ${0.7 * h})`
-      ctx.lineWidth = 1.5
-      for (let i = 0; i < 3; i++) {
-        const y0 = 46 + i * 44 + Math.sin(this.time + i) * 6
-        const reach = (10 + 14 * h) * (0.7 + 0.3 * Math.sin(this.time * 2.3 + i * 2))
-        ctx.beginPath()
-        ctx.moveTo(58, y0)
-        ctx.quadraticCurveTo(58 + reach, y0 + 9, 58, y0 + 18)
-        ctx.stroke()
-      }
-      ctx.restore()
-    }
-    if (dim > 0) {
-      const g = ctx.createLinearGradient(0, 0, 110, 0)
-      g.addColorStop(0, `rgba(0, 0, 0, ${0.6 * dim})`)
-      g.addColorStop(1, "rgba(0, 0, 0, 0)")
-      ctx.fillStyle = g
-      ctx.fillRect(0, 16, 110, H - 32)
-    }
+    // The horizon blazes as it gathers its power.
+    this.drawHorizonBlaze(ctx, this.phoenixSunHeat)
   },
 
   /* Its heartbeat, 0 to 1: a strong beat and a softer one after it, like a

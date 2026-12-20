@@ -5,6 +5,7 @@ import type { Game } from "@/game/engine"
 import { BOSSES, type BossMove, type Enemy, H, type Tint, W, clamp, easeInOut, lerp } from "./shared"
 import { TITAN_TOP } from "./titan"
 import { PHOENIX_LIFE } from "./phoenix"
+import { PLUNGE } from "./phoenix-sun"
 import { HOLE_Y } from "@/game/worlds"
 
 // Boss fights shared by every boss: spawning, movement, choosing and running attacks, and the core/titan attacks.
@@ -261,8 +262,9 @@ export const bossAiMethods = {
     if (e.pattern === 1 && this.stage === 10 && this.bossEntered && !this.voidBirth) {
       e.x = clamp(e.x, 36, W - 36)
       e.y = clamp(e.y, 72, 78)
-    } else if (!(this.isClone(e) && this.bossAct === "ram")) {
-      // (The clone's ram streaks off the screen and back, so it isn't held in.)
+    } else if (!(this.isClone(e) && this.bossAct === "ram") && !(e.pattern === 5 && this.bossAct === "plunge")) {
+      // (The clone's ram streaks off the screen and back, and the phoenix
+      // plunges into the sun, so they aren't held in.)
       const diving = e.pattern === 5 && this.bossAct === "swoop"
       // The VOIDWING keeps to the middle, except while its lance sweeps: then it
       // follows its beam further out, so the beam never leaves its belly gun.
@@ -375,9 +377,11 @@ export const bossAiMethods = {
       // The phoenix's own attacks: feather storms, fire breath and fire-trail
       // swoops; reborn, it adds the sun rings and rests less.
       const script: BossMove[] = this.phoenixReborn
-        ? ["rain", "swoop", "firebreath", "ring", "solar", "rain", "swoop", "firebreath"]
+        ? ["rain", "swoop", "firebreath", "ring", "plunge", "solar", "rain", "swoop", "firebreath", "plunge"]
         : ["hover", "solar", "swoop", "firebreath", "hover", "solar", "swoop", "firebreath"]
       pick = script[this.bossTick % script.length] ?? "hover"
+      // In its last stand it plunges into the sun instead of swooping.
+      if (this.phoenixLastStand && pick === "swoop") pick = "plunge"
     } else if (e.pattern === 5) {
       const script: BossMove[] = ["hover", "flare", "barrage", "nova", "hover", "solar", "hover", "ring", "hover", "swoop"]
       const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
@@ -452,6 +456,7 @@ export const bossAiMethods = {
       }
     }
     this.bossLast = pick
+    this.resetPlunge()
     this.bossAct = pick
     this.bossFromX = e.x
     this.bossFromY = e.y
@@ -539,8 +544,10 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, copy: 4.2, ghosts: 4.8, ram: 3.6 }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, copy: 4.2, ghosts: 4.8, ram: 3.6, plunge: PLUNGE }
       this.bossActDur = table[this.bossAct] * pace
+      // The plunge keeps its full length, so each flare keeps its full warning.
+      if (this.bossAct === "plunge") this.bossActDur = PLUNGE
       this.bossActT = this.bossActDur
     }
     this.bossActT = Math.max(0, this.bossActT - dt)
@@ -591,6 +598,7 @@ export const bossAiMethods = {
     else if (this.bossAct === "swoop" && e.pattern === 5) this.runPhoenixDive(e, k)
     else if (this.bossAct === "firebreath" && e.pattern === 5) this.runPhoenixBreath(e, k)
     else if (this.bossAct === "rain" && e.pattern === 5) this.runPhoenixRain(e, k)
+    else if (this.bossAct === "plunge" && e.pattern === 5) this.runPhoenixPlunge(e, k)
     else if (this.bossAct === "flare") this.runFlare(e, k, tier)
     else if (this.bossAct === "nova") this.runNova(e, k, tier)
     else if (this.bossAct === "rift") this.runRift(e, k, tier)
