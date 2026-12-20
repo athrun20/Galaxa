@@ -294,6 +294,9 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   ctx.imageSmoothingEnabled = false
   if (skyC) ctx.drawImage(skyC, 0, 0)
   paintGiant(ctx, time, fury, calm)
+  // Light rays from the horizon, drawn before the smoke so they shine
+  // through the gaps between the clouds.
+  paintRays(ctx, time, fury, calm)
   // The smoke drifts slowly left, the far band slower than the near one.
   if (smokeC) {
     const drift = (time * 3) % SMOKE_W
@@ -366,6 +369,38 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
     ctx.fillStyle = glare
     ctx.fillRect(0, 16, W, SOLAR_HORIZON - 16)
   }
+}
+
+/* Shafts of light rising from the blazing horizon and fanning out across the
+   sky, each slowly brightening and fading and swaying a little. */
+function paintRays(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number): void {
+  const oy = SOLAR_HORIZON + 4
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  const grad = ctx.createLinearGradient(0, oy, 0, 12)
+  grad.addColorStop(0, "rgba(255, 190, 100, 0.3)")
+  grad.addColorStop(0.35, "rgba(255, 140, 50, 0.14)")
+  grad.addColorStop(1, "rgba(255, 90, 20, 0)")
+  ctx.fillStyle = grad
+  const rays = 7
+  for (let i = 0; i < rays; i++) {
+    const ox = 14 + (i * (W - 28)) / (rays - 1) + Math.sin(time * 0.2 + i * 1.3) * 6
+    // They fan out from the middle of the horizon.
+    const lean = ((ox - W / 2) / (W / 2)) * 0.45 + Math.sin(time * 0.13 + i * 1.7) * 0.07
+    const a = -Math.PI / 2 + lean
+    const w = 0.045 + 0.03 * (0.5 + 0.5 * Math.sin(i * 2.3))
+    const glow = 0.5 + 0.5 * Math.sin(time * 0.37 + i * 2.1)
+    ctx.globalAlpha = Math.min(1, glow * (0.7 + fury * 0.2)) * (1 - calm * 0.6)
+    const reach = 190
+    ctx.beginPath()
+    ctx.moveTo(ox - 2, oy)
+    ctx.lineTo(ox + Math.cos(a - w) * reach, oy + Math.sin(a - w) * reach)
+    ctx.lineTo(ox + Math.cos(a + w) * reach, oy + Math.sin(a + w) * reach)
+    ctx.lineTo(ox + 2, oy)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
 }
 
 /* Dark sunspots: cool black-red blotches in the plasma, drifting toward you
