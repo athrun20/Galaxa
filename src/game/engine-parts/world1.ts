@@ -35,6 +35,12 @@ const GLIDE = 0.22
 const SHADOW_AT = 0.6
 const SHADOW_FOR = 9
 
+// The cloud layer drifting over Earth: a strip that wraps around the globe.
+const CLOUD_W = 256
+const CLOUD_H = 128
+// How fast the clouds drift (globe turns a second, roughly).
+const CLOUD_SPEED = 0.006
+
 type Piece = { canvas: HTMLCanvasElement; burns: [number, number][] }
 
 let earth: HTMLCanvasElement | null = null
@@ -42,6 +48,10 @@ let space: HTMLCanvasElement | null = null
 let moon: HTMLCanvasElement | null = null
 let pieces: Piece[] | null = null
 let shadow: HTMLCanvasElement | null = null
+let clouds: HTMLCanvasElement | null = null
+// City lights on Earth's night side: where they are (relative to its centre,
+// in radii) and how each flickers.
+let cities: [number, number, number][] | null = null
 
 function canvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null
@@ -185,6 +195,89 @@ function paintMoon(): HTMLCanvasElement | null {
   return c
 }
 
+/* The drifting cloud layer: soft white swirls on a clear background, made
+   from smooth noise that wraps left to right. */
+function paintClouds(): HTMLCanvasElement | null {
+  if (clouds) return clouds
+  const c = canvas(CLOUD_W, CLOUD_H)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const rnd = seeded(71)
+  const layers: { cells: number; vals: number[] }[] = []
+  for (const cells of [4, 8, 16, 32]) {
+    const vals: number[] = []
+    for (let i = 0; i < cells * (cells / 2 + 1); i++) vals.push(rnd())
+    layers.push({ cells, vals })
+  }
+  const smooth = (t: number) => t * t * (3 - 2 * t)
+  const img = g.createImageData(CLOUD_W, CLOUD_H)
+  for (let y = 0; y < CLOUD_H; y++) {
+    for (let x = 0; x < CLOUD_W; x++) {
+      let v = 0
+      let wsum = 0
+      let amp = 1
+      for (const { cells, vals } of layers) {
+        const rows = cells / 2
+        const fx = (x / CLOUD_W) * cells
+        const fy = (y / CLOUD_H) * rows
+        const x0 = Math.floor(fx) % cells
+        const x1 = (x0 + 1) % cells
+        const y0 = Math.floor(fy)
+        const y1 = y0 + 1
+        const tx = smooth(fx - Math.floor(fx))
+        const ty = smooth(fy - y0)
+        const at = (cx: number, cy: number) => vals[cy * cells + cx]
+        const a = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tx
+        const b = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tx
+        v += (a + (b - a) * ty) * amp
+        wsum += amp
+        amp *= 0.55
+      }
+      v /= wsum
+      const a = clamp((v - 0.52) / 0.18, 0, 1)
+      const i = (y * CLOUD_W + x) * 4
+      img.data[i] = 245
+      img.data[i + 1] = 248
+      img.data[i + 2] = 255
+      img.data[i + 3] = Math.round(a * a * 200)
+    }
+  }
+  g.putImageData(img, 0, 0)
+  clouds = c
+  return c
+}
+
+/* Picks the spots for city lights: dark land pixels on Earth's night side
+   (the lower left of the disc), so the lights sit on the continents there. */
+function pickCities(): [number, number, number][] {
+  if (cities) return cities
+  const out: [number, number, number][] = []
+  const g = earth?.getContext("2d")
+  if (!earth || !g) return out
+  const img = g.getImageData(0, 0, earth.width, earth.height)
+  const c = earth.width / 2
+  const r = EARTH[0][2]
+  const rnd = seeded(97)
+  for (let tries = 0; tries < 6000 && out.length < 40; tries++) {
+    const ang = (104 + rnd() * 46) * (Math.PI / 180)
+    const d = r * (0.8 + rnd() * 0.19)
+    const x = Math.floor(c + Math.cos(ang) * d)
+    const y = Math.floor(c + Math.sin(ang) * d)
+    const i = (y * earth.width + x) * 4
+    if (img.data[i + 3] < 255) continue
+    const red = img.data[i]
+    const grn = img.data[i + 1]
+    const blu = img.data[i + 2]
+    // Land, not sea: not much bluer than it is red and green.
+    if (blu > (red + grn) * 0.75 + 12) continue
+    // Only where it is properly dark: night.
+    if (red + grn + blu > 120) continue
+    out.push([(x + 0.5 - c) / r, (y + 0.5 - c) / r, rnd() * 6])
+  }
+  cities = out
+  return out
+}
+
 /* The mothership's wreckage: its picture cut into four broken chunks (wings,
    bow, stern), charred, with ragged edges where they tore apart. Each keeps a
    few spots along its torn edges that still burn. */
@@ -266,6 +359,19 @@ function paintShadow(game: Game): HTMLCanvasElement | null {
   return c
 }
 
+// Builds the first world's pictures ahead of time (called once its picture loads).
+export function prepareWorld1(plate: HTMLCanvasElement): void {
+  try {
+    splitPlate(plate)
+    paintMoon()
+    paintClouds()
+    paintPieces()
+    pickCities()
+  } catch {
+    /* they are built when first needed instead */
+  }
+}
+
 export const world1Methods = {
   // Whether the journey's scene is showing: the first world, in play.
   journeyOn(this: Game): boolean {
@@ -319,8 +425,218 @@ export const world1Methods = {
     ctx.imageSmoothingEnabled = er < EARTH[0][2] - 0.5
     ctx.drawImage(earth, ex - size / 2, ey - size / 2, size, size)
     ctx.imageSmoothingEnabled = false
+    if (!this.reduced) this.drawLivingEarth(ctx, ex, ey, er)
+    if (!this.reduced && this.mode !== "warp") this.drawBattle(ctx, ex, ey, er)
     this.drawWreckage(ctx)
     return true
+  },
+
+  /* Earth alive: clouds drifting slowly across it (wrapped round the globe,
+     bunching up toward its edge), city lights twinkling on its night side,
+     a thin blue band of atmosphere round its rim, sunrise glowing where
+     night meets day, and satellites crossing in front of it. */
+  drawLivingEarth(this: Game, ctx: CanvasRenderingContext2D, ex: number, ey: number, er: number): void {
+    const t = this.time
+    // The clouds, column by column: each column of the disc shows the slice
+    // of the cloud strip at that longitude, so they bunch up at the rim.
+    const cl = paintClouds()
+    if (cl) {
+      const scroll = (t * CLOUD_SPEED * CLOUD_W) % CLOUD_W
+      ctx.globalAlpha = 0.42
+      const left = Math.max(0, Math.floor(ex - er))
+      const right = Math.min(W, Math.ceil(ex + er))
+      for (let x = left; x < right; x++) {
+        const dx = x + 0.5 - ex
+        if (Math.abs(dx) >= er) continue
+        const half = Math.sqrt(er * er - dx * dx)
+        const lon = Math.asin(dx / er)
+        const u = (((lon / Math.PI + 0.5) * (CLOUD_W / 2) + scroll) % CLOUD_W + CLOUD_W) % CLOUD_W
+        ctx.drawImage(cl, Math.floor(u), 0, 1, CLOUD_H, x, ey - half, 1, half * 2)
+      }
+      // Clouds on the night side are in shadow.
+      ctx.globalAlpha = 1
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(ex, ey, er, 0, Math.PI * 2)
+      ctx.clip()
+      const night = ctx.createLinearGradient(ex + Math.cos(2.2) * er, ey + Math.sin(2.2) * er, ex + Math.cos(-0.94) * er * 0.2, ey + Math.sin(-0.94) * er * 0.2)
+      night.addColorStop(0, "rgba(4, 6, 20, 0.55)")
+      night.addColorStop(0.45, "rgba(4, 6, 20, 0.15)")
+      night.addColorStop(1, "rgba(4, 6, 20, 0)")
+      ctx.fillStyle = night
+      ctx.fillRect(ex - er, ey - er, er * 2, er * 2)
+      ctx.restore()
+    }
+    // City lights on the night side.
+    for (const [cx, cy, ph] of pickCities()) {
+      const x = ex + cx * er
+      const y = ey + cy * er
+      if (x < 0 || x >= W || y < 16 || y >= H - 16) continue
+      const tw = Math.sin(t * 1.7 + ph * 3)
+      if (tw < -0.6) continue
+      ctx.fillStyle = tw > 0.7 ? "#fff2b0" : "#ffb44a"
+      ctx.globalAlpha = 0.4 + 0.3 * tw
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+    }
+    ctx.globalAlpha = 1
+    // The atmosphere: a thin blue band round the rim, breathing gently.
+    ctx.save()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = `rgba(120, 190, 255, ${0.28 + 0.08 * Math.sin(t * 0.8)})`
+    ctx.beginPath()
+    ctx.arc(ex, ey, er + 1, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = "rgba(170, 220, 255, 0.35)"
+    ctx.beginPath()
+    ctx.arc(ex, ey, er + 2.5, 0, Math.PI * 2)
+    ctx.stroke()
+    // Sunrise: a golden glow on the rim where night meets day.
+    const sun = 2.98
+    const glow = 0.55 + 0.25 * Math.sin(t * 0.5)
+    for (let i = -6; i <= 6; i++) {
+      const a = sun + i * 0.035
+      const k = 1 - Math.abs(i) / 7
+      ctx.strokeStyle = `rgba(255, ${200 - Math.abs(i) * 8}, 120, ${glow * k})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(ex, ey, er + 1, a - 0.02, a + 0.02)
+      ctx.stroke()
+    }
+    const sx = ex + Math.cos(sun) * (er + 1)
+    const sy = ey + Math.sin(sun) * (er + 1)
+    const flare = ctx.createRadialGradient(sx, sy, 0, sx, sy, 10)
+    flare.addColorStop(0, `rgba(255, 240, 200, ${0.7 * glow})`)
+    flare.addColorStop(1, "rgba(255, 180, 90, 0)")
+    ctx.fillStyle = flare
+    ctx.fillRect(sx - 10, sy - 10, 20, 20)
+    ctx.restore()
+    // Satellites in orbit, crossing in front of Earth: each a blinking dot,
+    // the space station a little bigger with its solar wings.
+    const scale = er / EARTH[0][2]
+    for (let i = 0; i < 3; i++) {
+      const period = [26, 37, 49][i]
+      const a = ((t / period + i * 0.37) % 1) * Math.PI * 2
+      // Only the half of the orbit in front of Earth.
+      const front = Math.cos(a)
+      if (front < 0) continue
+      const orbit = er * (1.05 + i * 0.05)
+      const tilt = [0.35, -0.2, 0.6][i]
+      const x = ex - front * orbit * 0.98
+      const y = ey + Math.sin(a) * orbit * 0.9 + tilt * (x - ex) * 0.4
+      if (x < -2 || x > W + 2) continue
+      const blink = Math.floor(t * 3 + i) % 3 === 0
+      if (i === 0) {
+        // The space station.
+        const sz = Math.max(1, Math.round(2 * scale + 0.5))
+        ctx.fillStyle = "#c8d4e8"
+        ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+        ctx.fillStyle = "#6a8ac8"
+        ctx.fillRect(Math.round(x) - sz, Math.round(y), sz, 1)
+        ctx.fillRect(Math.round(x) + 1, Math.round(y), sz, 1)
+        if (blink) {
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 1)
+        }
+      } else {
+        ctx.fillStyle = blink ? "#ffffff" : "#8fa4c8"
+        ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+      }
+    }
+  },
+
+  /* A battle far away round Earth: tiny defenders (blue) and raiders (red)
+     wheeling round each other in dogfights just off its rim, laser flashes
+     between them, Earth's orbital guns firing beams up from its edge, and
+     now and then a distant explosion. It all stays close to Earth, so as the
+     journey leaves Earth behind the battle falls away too; by stage 4 it is
+     gone. Thin and small, so none of it looks like a shot at the player. */
+  drawBattle(this: Game, ctx: CanvasRenderingContext2D, ex: number, ey: number, er: number): void {
+    const fade = clamp(1 - this.journey / 3, 0, 1)
+    if (fade <= 0) return
+    const t = this.time
+    const scale = er / EARTH[0][2]
+    // Places just off Earth's rim (angles round it) where the fights are.
+    const spots = [3.4, 3.75, 2.75, 4.1]
+    ctx.save()
+    for (let i = 0; i < spots.length; i++) {
+      const a = spots[i] + Math.sin(t * 0.07 + i) * 0.08
+      const d = er + (10 + i * 5) * Math.max(0.5, scale)
+      const fx = ex + Math.cos(a) * d
+      const fy = ey + Math.sin(a) * d
+      if (fx < -10 || fx > W + 10 || fy < 18 || fy > H - 18) continue
+      // A defender chasing a raider round a little loop.
+      const sp = 1.3 + i * 0.25
+      const rx = 6 * Math.max(0.5, scale) + 2
+      const p = t * sp + i * 1.7
+      const raider = { x: fx + Math.cos(p) * rx, y: fy + Math.sin(p * 1.3) * rx * 0.6 }
+      const def = { x: fx + Math.cos(p - 0.7) * rx, y: fy + Math.sin((p - 0.7) * 1.3) * rx * 0.6 }
+      ctx.globalAlpha = fade * 0.9
+      ctx.fillStyle = "#ff5a5a"
+      ctx.fillRect(Math.round(raider.x), Math.round(raider.y), 1, 1)
+      ctx.fillStyle = "#7ef6ff"
+      ctx.fillRect(Math.round(def.x), Math.round(def.y), 1, 1)
+      // Tiny trails behind them.
+      ctx.globalAlpha = fade * 0.35
+      const back = { x: fx + Math.cos(p - 0.12) * rx, y: fy + Math.sin((p - 0.12) * 1.3) * rx * 0.6 }
+      ctx.fillStyle = "#ff5a5a"
+      ctx.fillRect(Math.round(back.x), Math.round(back.y), 1, 1)
+      // The defender fires: a short flash of laser toward the raider.
+      if (Math.floor(t * 4 + i * 1.3) % 5 === 0) {
+        ctx.globalAlpha = fade * 0.75
+        ctx.strokeStyle = "#bff8ff"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(def.x, def.y)
+        ctx.lineTo(def.x + (raider.x - def.x) * 0.7, def.y + (raider.y - def.y) * 0.7)
+        ctx.stroke()
+      }
+    }
+    // Earth's guns: now and then a beam shoots up from its rim into space.
+    const beamEvery = 3.2
+    const beam = t % beamEvery
+    if (beam < 0.35) {
+      const n = Math.floor(t / beamEvery)
+      const a = 2.7 + ((n * 0.61) % 1) * 1.5
+      const x0 = ex + Math.cos(a) * er
+      const y0 = ey + Math.sin(a) * er
+      const len = 40 * Math.max(0.5, scale)
+      ctx.globalAlpha = fade * (1 - beam / 0.35) * 0.8
+      ctx.strokeStyle = "#9ff4ff"
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x0, y0)
+      ctx.lineTo(x0 + Math.cos(a) * len, y0 + Math.sin(a) * len)
+      ctx.stroke()
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(Math.round(x0), Math.round(y0), 1, 1)
+    }
+    // A distant explosion every couple of seconds: a flash, then a ring.
+    const boomEvery = 2.3
+    const boom = t % boomEvery
+    if (boom < 0.7) {
+      const n = Math.floor(t / boomEvery)
+      const a = 2.6 + ((n * 0.37) % 1) * 1.8
+      const d = er + (8 + ((n * 13) % 24)) * Math.max(0.5, scale)
+      const x = ex + Math.cos(a) * d
+      const y = ey + Math.sin(a) * d
+      if (x > 0 && x < W && y > 18 && y < H - 18) {
+        const k = boom / 0.7
+        if (k < 0.2) {
+          ctx.globalAlpha = fade * (1 - k / 0.2)
+          ctx.fillStyle = "#fff6d2"
+          ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3)
+        }
+        ctx.globalAlpha = fade * (1 - k) * 0.8
+        ctx.strokeStyle = k < 0.4 ? "#ffd040" : "#ff7a30"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.arc(x, y, 1 + k * 5 * Math.max(0.6, scale), 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+    ctx.globalAlpha = 1
   },
 
   /* Stage 1: the mothership's wreckage drifting slowly through the background,
