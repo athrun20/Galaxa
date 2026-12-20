@@ -1,8 +1,9 @@
 // The Solar Furnace scene (stages 31–35): flying low over the sun's surface.
-// A sky that burns from black at the top to orange at a curved horizon, a
-// boiling sea of plasma cells rushing toward you below it, and huge arches
-// of fire rising from the horizon and falling back. Drawn in code, so it
-// moves and can grow angrier (the Phoenix's fight).
+// A dark, smoke-choked sky lit red from below, a blazing horizon, a boiling
+// sea of plasma rushing toward you with dark sunspots drifting through it,
+// arches of fire rising off the horizon, and now and then a colossal
+// prominence that climbs high into the sky. Drawn in code, so it moves and
+// can grow angrier (the Phoenix's fight).
 
 const W = 160
 const H = 192
@@ -13,10 +14,15 @@ const CURVE = 12
 // The plasma texture: one square tile of boiling cells that repeats.
 const TILE = 64
 const STRIP = TILE * 10
+// The smoke band: wider than the screen so it can drift sideways and wrap.
+const SMOKE_W = W * 2
+const SMOKE_H = 64
+const SMOKE_Y = 34
 
 let sky: HTMLCanvasElement | null = null
 let strip: HTMLCanvasElement | null = null
 let shade: HTMLCanvasElement | null = null
+let smoke: HTMLCanvasElement | null = null
 
 export function horizonAt(x: number): number {
   const k = (x - W / 2) / (W / 2)
@@ -31,59 +37,111 @@ function canvas(w: number, h: number): HTMLCanvasElement | null {
   return c
 }
 
-// The sky, painted once: black at the top through deep red to a hot orange
-// glow along the horizon, with a few faint stars high up.
+function seeded(start: number): () => number {
+  let seed = start
+  return () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+}
+
+// The sky, painted once: near black at the top, through blood red, to a
+// thin band of blazing orange right at the horizon.
 function paintSky(): HTMLCanvasElement | null {
   if (sky) return sky
   const c = canvas(W, H)
   const g = c?.getContext("2d")
   if (!c || !g) return null
   const grad = g.createLinearGradient(0, 16, 0, SOLAR_HORIZON + CURVE)
-  grad.addColorStop(0, "#050104")
-  grad.addColorStop(0.5, "#160306")
-  grad.addColorStop(0.78, "#420a06")
-  grad.addColorStop(0.93, "#a02c0a")
-  grad.addColorStop(1, "#ff8a20")
+  grad.addColorStop(0, "#030001")
+  grad.addColorStop(0.45, "#120103")
+  grad.addColorStop(0.7, "#2e0404")
+  grad.addColorStop(0.86, "#6a0c06")
+  grad.addColorStop(0.95, "#c8340a")
+  grad.addColorStop(1, "#ff9a30")
   g.fillStyle = grad
   g.fillRect(0, 0, W, H)
-  // The corona: a great glow rising off the curve of the sun below.
-  const corona = g.createRadialGradient(W / 2, SOLAR_HORIZON + 170, 160, W / 2, SOLAR_HORIZON + 170, 235)
-  corona.addColorStop(0, "rgba(255, 170, 60, 0.6)")
-  corona.addColorStop(0.25, "rgba(255, 90, 20, 0.28)")
-  corona.addColorStop(1, "rgba(255, 60, 10, 0)")
+  // The corona: a glow hugging the curve of the sun, not much higher.
+  const corona = g.createRadialGradient(W / 2, SOLAR_HORIZON + 200, 196, W / 2, SOLAR_HORIZON + 200, 236)
+  corona.addColorStop(0, "rgba(255, 140, 40, 0.5)")
+  corona.addColorStop(0.35, "rgba(220, 50, 10, 0.22)")
+  corona.addColorStop(1, "rgba(160, 20, 0, 0)")
   g.fillStyle = corona
   g.fillRect(0, 0, W, H)
-  for (let i = 0; i < 34; i++) {
-    const x = (i * 53 + 17) % W
-    const y = 18 + ((i * 89) % 58)
-    g.fillStyle = i % 6 === 0 ? "rgba(255, 230, 200, 0.75)" : "rgba(255, 170, 140, 0.35)"
+  const rnd = seeded(31)
+  for (let i = 0; i < 26; i++) {
+    const x = Math.floor(rnd() * W)
+    const y = 18 + Math.floor(rnd() * 40)
+    g.fillStyle = i % 5 === 0 ? "rgba(255, 210, 190, 0.6)" : "rgba(255, 120, 100, 0.3)"
     g.fillRect(x, y, 1, 1)
   }
   sky = c
   return c
 }
 
-// One tile of boiling plasma: rounded cells, bright at their hearts, split by
-// dark lanes. It wraps, so it repeats without seams.
+/* A band of heavy smoke drifting across the sky: dark billows lit red from
+   the fire below. Painted once, twice the screen's width so it wraps. */
+function paintSmoke(): HTMLCanvasElement | null {
+  if (smoke) return smoke
+  const c = canvas(SMOKE_W, SMOKE_H)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const rnd = seeded(97)
+  const blobs: [number, number, number][] = []
+  // Billows gather in clumps, so the smoke forms clouds with gaps between.
+  for (let c = 0; c < 9; c++) {
+    const cx = (c / 9) * SMOKE_W + rnd() * 20
+    const cy = 22 + rnd() * (SMOKE_H - 40)
+    const wide = 16 + rnd() * 22
+    for (let i = 0; i < 14; i++) {
+      const x = cx + (rnd() - 0.5) * wide * 2
+      const y = cy + (rnd() - 0.5) * 12 + Math.abs(x - cx) * 0.12
+      const r = 3 + rnd() * 7 * (1 - Math.abs(x - cx) / (wide * 1.4))
+      blobs.push([x, y, Math.max(2.5, r)])
+    }
+  }
+  const disc = (x: number, y: number, r: number) => {
+    // Drawn at x and at x ± the width, so the band wraps without a seam.
+    for (const ox of [-SMOKE_W, 0, SMOKE_W]) {
+      g.beginPath()
+      g.arc(Math.round(x + ox), Math.round(y), r, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  // The red-lit undersides first, then the dark smoke over them, a little
+  // higher, so only a rim of red shows underneath each billow.
+  g.fillStyle = "#7a1206"
+  for (const [x, y, r] of blobs) disc(x, y + 1.5, r)
+  g.fillStyle = "#3a0604"
+  for (const [x, y, r] of blobs) disc(x, y + 0.75, r)
+  g.fillStyle = "#160304"
+  for (const [x, y, r] of blobs) disc(x, y - 0.5, r - 0.5)
+  // A few darker cores.
+  g.fillStyle = "#0c0102"
+  for (const [x, y, r] of blobs) if (r > 6) disc(x, y - 1.5, r * 0.6)
+  smoke = c
+  return c
+}
+
+/* One tile of boiling plasma: rounded cells, white-hot at their hearts, split
+   by dark lanes, some cells cooler and darker than others. It wraps, so it
+   repeats without seams. */
 function paintTile(): HTMLCanvasElement | null {
   const c = canvas(TILE, TILE)
   const g = c?.getContext("2d")
   if (!c || !g) return null
   const grid = 6
   const cell = TILE / grid
-  let seed = 7
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647
-    return seed / 2147483647
-  }
-  const pts: [number, number][] = []
-  for (let gy = 0; gy < grid; gy++) for (let gx = 0; gx < grid; gx++) pts.push([(gx + 0.15 + rnd() * 0.7) * cell, (gy + 0.15 + rnd() * 0.7) * cell])
+  const rnd = seeded(7)
+  const pts: [number, number, number][] = []
+  for (let gy = 0; gy < grid; gy++) for (let gx = 0; gx < grid; gx++) pts.push([(gx + 0.15 + rnd() * 0.7) * cell, (gy + 0.15 + rnd() * 0.7) * cell, rnd()])
   const img = g.createImageData(TILE, TILE)
   for (let y = 0; y < TILE; y++) {
     for (let x = 0; x < TILE; x++) {
       let d1 = 1e9
       let d2 = 1e9
-      for (const [px, py] of pts) {
+      let heat = 0
+      for (const [px, py, h] of pts) {
         let dx = Math.abs(x - px)
         let dy = Math.abs(y - py)
         if (dx > TILE / 2) dx = TILE - dx
@@ -92,20 +150,24 @@ function paintTile(): HTMLCanvasElement | null {
         if (d < d1) {
           d2 = d1
           d1 = d
+          heat = h
         } else if (d < d2) d2 = d
       }
       const lane = Math.sqrt(d2) - Math.sqrt(d1)
       const heart = Math.sqrt(d1) / (cell * 0.7)
-      let r: number, gg: number, b: number
-      if (lane < 1.2) [r, gg, b] = [120, 22, 4]
-      else if (lane < 2.2) [r, gg, b] = [196, 60, 10]
-      else if (heart < 0.3) [r, gg, b] = [255, 200, 90]
-      else if (heart < 0.6) [r, gg, b] = [255, 150, 44]
-      else [r, gg, b] = [236, 104, 24]
+      // Cool cells are a dull red; hot ones blaze.
+      const hot = heat > 0.3
+      let col: [number, number, number]
+      if (lane < 1.3) col = [44, 4, 2]
+      else if (lane < 2.4) col = [120, 18, 4]
+      else if (!hot) col = heart < 0.45 ? [214, 70, 14] : [170, 40, 8]
+      else if (heart < 0.28) col = [255, 236, 150]
+      else if (heart < 0.55) col = [255, 168, 48]
+      else col = [228, 92, 18]
       const i = (y * TILE + x) * 4
-      img.data[i] = r
-      img.data[i + 1] = gg
-      img.data[i + 2] = b
+      img.data[i] = col[0]
+      img.data[i + 1] = col[1]
+      img.data[i + 2] = col[2]
       img.data[i + 3] = 255
     }
   }
@@ -125,35 +187,47 @@ function paintStrip(): HTMLCanvasElement | null {
   return c
 }
 
-// Haze over the surface: hot and bright near the horizon, darker close to
-// you (so shots and ships stand out down there).
+// Haze over the surface: blinding along the horizon, falling into deep red
+// shadow close to you (so shots and ships stand out down there).
 function paintShade(): HTMLCanvasElement | null {
   if (shade) return shade
   const c = canvas(W, H)
   const g = c?.getContext("2d")
   if (!c || !g) return null
   const grad = g.createLinearGradient(0, SOLAR_HORIZON - 4, 0, H)
-  grad.addColorStop(0, "rgba(255, 220, 140, 0.6)")
-  grad.addColorStop(0.15, "rgba(255, 150, 60, 0.2)")
-  grad.addColorStop(0.45, "rgba(90, 8, 0, 0.2)")
-  grad.addColorStop(1, "rgba(50, 0, 0, 0.45)")
+  grad.addColorStop(0, "rgba(255, 230, 160, 0.55)")
+  grad.addColorStop(0.12, "rgba(255, 140, 50, 0.12)")
+  grad.addColorStop(0.4, "rgba(60, 0, 0, 0.3)")
+  grad.addColorStop(1, "rgba(24, 0, 0, 0.62)")
   g.fillStyle = grad
-  g.fillRect(0, 0, W, H)
+  // Only over the surface: above its start the gradient would wash the sky.
+  g.fillRect(0, SOLAR_HORIZON - 4, W, H - (SOLAR_HORIZON - 4))
   shade = c
   return c
 }
 
 /* The whole scene at a moment in time. `fury` (0 calm, up to 2) makes the
-   arches taller and quicker and the surface hotter. */
+   arches taller and quicker, the surface faster and the sky redder. */
 export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0): void {
   const skyC = paintSky()
   const stripC = paintStrip()
   const shadeC = paintShade()
+  const smokeC = paintSmoke()
   ctx.imageSmoothingEnabled = false
   if (skyC) ctx.drawImage(skyC, 0, 0)
+  paintGiant(ctx, time, fury)
+  // The smoke drifts slowly left, the far band slower than the near one.
+  if (smokeC) {
+    const drift = (time * (3 + fury * 2)) % SMOKE_W
+    ctx.globalAlpha = 0.9
+    ctx.drawImage(smokeC, -drift, SMOKE_Y)
+    ctx.drawImage(smokeC, SMOKE_W - drift, SMOKE_Y)
+    ctx.globalAlpha = 1
+  }
   paintArches(ctx, time, fury, true)
   // The surface, row by row, in perspective: far rows near the horizon are
-  // squeezed small, near rows big, and it all rushes toward you.
+  // squeezed small, near rows big, and it all rushes toward you. Each row
+  // wavers sideways a little, so the whole sea seems to boil.
   if (stripC) {
     ctx.save()
     ctx.beginPath()
@@ -167,30 +241,70 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
       const v = (y - (SOLAR_HORIZON - 6)) / (H - (SOLAR_HORIZON - 6))
       const scale = 0.25 + 2.2 * v * v
       const depth = 26 / (v + 0.06)
-      const row = Math.floor((((depth + time * (10 + fury * 5)) % TILE) + TILE) % TILE)
-      const span = Math.min(STRIP, W / scale)
-      const sx = (STRIP - span) / 2
+      const row = Math.floor((((depth + time * (12 + fury * 6)) % TILE) + TILE) % TILE)
+      const span = Math.min(STRIP - 8, W / scale)
+      const boil = Math.sin(depth * 0.5 + time * 3) * 2
+      const sx = (STRIP - span) / 2 + boil
       ctx.drawImage(stripC, sx, row, span, 1, 0, y, W, 1)
     }
+    paintSunspots(ctx, time, fury)
+    // The haze stays inside the surface's curve.
+    if (shadeC) ctx.drawImage(shadeC, 0, 0)
     ctx.restore()
   }
-  if (shadeC) ctx.drawImage(shadeC, 0, 0)
-  // The bright rim of the horizon.
+  // The blazing rim of the horizon.
   for (let x = 0; x < W; x++) {
     const y = Math.round(horizonAt(x))
-    const flicker = Math.sin(x * 0.7 + time * 5) > 0.6
-    ctx.fillStyle = flicker ? "#fff4c0" : "#ffd070"
+    const flicker = Math.sin(x * 0.7 + time * 5) > 0.5
+    ctx.fillStyle = flicker ? "#ffffff" : "#fff0a0"
     ctx.fillRect(x, y - 1, 1, 1)
-    ctx.fillStyle = "rgba(255, 200, 100, 0.5)"
+    ctx.fillStyle = "rgba(255, 190, 80, 0.6)"
     ctx.fillRect(x, y - 2, 1, 1)
+    ctx.fillStyle = "rgba(255, 120, 30, 0.35)"
+    ctx.fillRect(x, y - 3, 1, 1)
   }
   paintSpicules(ctx, time, fury)
   paintArches(ctx, time, fury, false)
+  // When the sun is angry, the sky above fills with a red glare.
+  if (fury > 0) {
+    const glare = ctx.createLinearGradient(0, 16, 0, SOLAR_HORIZON)
+    glare.addColorStop(0, "rgba(120, 0, 0, 0)")
+    glare.addColorStop(1, `rgba(255, 40, 0, ${0.08 * fury + 0.04 * Math.sin(time * 4)})`)
+    ctx.fillStyle = glare
+    ctx.fillRect(0, 16, W, SOLAR_HORIZON - 16)
+  }
+}
+
+/* Dark sunspots: cool black-red blotches in the plasma, drifting toward you
+   with the surface, growing as they come near. */
+function paintSunspots(ctx: CanvasRenderingContext2D, time: number, fury: number): void {
+  const count = 3
+  for (let i = 0; i < count; i++) {
+    const period = 9 + i * 2.3
+    const age = ((time * (1 + fury * 0.5) + i * 3.7) % period) / period
+    const cycle = Math.floor((time * (1 + fury * 0.5) + i * 3.7) / period)
+    // From the horizon toward the bottom, faster as it gets near.
+    const v = age * age
+    const y = SOLAR_HORIZON + 2 + v * (H - SOLAR_HORIZON + 20)
+    const lane = (((i * 0.37 + cycle * 0.61) % 1) - 0.5) * 1.6
+    const scale = 0.25 + 2.2 * v
+    const x = W / 2 + lane * 60 * scale
+    const rx = 5 * scale
+    const ry = Math.max(1, 1.6 * scale)
+    ctx.fillStyle = "rgba(150, 30, 4, 0.7)"
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx * 1.6, ry * 1.6, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = "rgba(20, 0, 0, 0.85)"
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
 }
 
 // Little jets of plasma flicking up off the surface.
 function paintSpicules(ctx: CanvasRenderingContext2D, time: number, fury: number): void {
-  const count = 14 + Math.round(fury * 8)
+  const count = 16 + Math.round(fury * 8)
   for (let i = 0; i < count; i++) {
     const period = 1.3 + (i % 4) * 0.35
     const age = (time + i * 0.47) % period
@@ -207,14 +321,14 @@ function paintSpicules(ctx: CanvasRenderingContext2D, time: number, fury: number
   }
 }
 
-/* Huge arches of fire rising from the horizon: each grows, flows with
-   bright knots of plasma running along it, then sinks away, one after
-   another. Drawn in two parts so the far side passes behind the surface. */
+/* Arches of fire rising from the horizon: each grows, flows with bright
+   knots of plasma running along it, then sinks away, one after another.
+   Drawn in two parts so the far side passes behind the surface. */
 function paintArches(ctx: CanvasRenderingContext2D, time: number, fury: number, back: boolean): void {
   const arches = 3 + Math.round(fury)
   for (let i = 0; i < arches; i++) {
     const life = 7 - fury * 1.5
-    const age = (time + i * (life / arches) * 1.0 + 1.3) % life
+    const age = (time + i * (life / arches) + 1.3) % life
     const cycle = Math.floor((time + i * (life / arches) + 1.3) / life)
     const rise = Math.sin(Math.min(1, age / life) * Math.PI)
     if (rise <= 0.02) continue
@@ -225,20 +339,80 @@ function paintArches(ctx: CanvasRenderingContext2D, time: number, fury: number, 
     const steps = 48
     for (let n = 0; n <= steps; n++) {
       const u = n / steps
-      // The far half is drawn behind the surface, the near half in front.
       if (back !== u < 0.5) continue
       const a = u * Math.PI
       const x = x0 + span * u
       const y = horizonAt(x) - Math.sin(a) * tall
-      const knot = Math.abs(((u - time * 0.35 - i * 0.2) % 0.25 + 0.25) % 0.25 - 0.12) < 0.02
-      ctx.globalAlpha = 0.85 * rise
-      ctx.fillStyle = "rgba(255, 90, 20, 0.35)"
-      ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3)
-      ctx.fillStyle = knot ? "#fff4c0" : n % 2 ? "#ffb030" : "#ff7020"
+      const knot = Math.abs(((((u - time * 0.35 - i * 0.2) % 0.25) + 0.25) % 0.25) - 0.12) < 0.02
+      ctx.globalAlpha = 0.9 * rise
+      ctx.fillStyle = "rgba(255, 60, 10, 0.4)"
+      ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 4, 4)
+      ctx.fillStyle = knot ? "#ffffff" : n % 2 ? "#ffc040" : "#ff6018"
       ctx.fillRect(Math.round(x), Math.round(y), 2, 2)
     }
     ctx.globalAlpha = 1
   }
+}
+
+/* The colossal prominence: every so often a vast, twisting loop of fire
+   heaves up from the horizon, climbing high into the sky behind the smoke,
+   hangs there writhing, then collapses, raining plasma back down. It is
+   far away, behind everything, and harmless. */
+function paintGiant(ctx: CanvasRenderingContext2D, time: number, fury: number): void {
+  const life = 14 - fury * 3
+  const age = (time + 4) % life
+  const cycle = Math.floor((time + 4) / life)
+  const k = age / life
+  // Climbs for the first third, holds, then falls away.
+  const rise = k < 0.35 ? Math.sin((k / 0.35) * (Math.PI / 2)) : k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25
+  if (rise <= 0.02) return
+  const side = cycle % 2 === 0 ? 1 : -1
+  const foot = W / 2 + side * (18 + ((cycle * 23) % 26))
+  const span = 56 + ((cycle * 17) % 30)
+  const tall = (70 + ((cycle * 13) % 20) + fury * 10) * Math.min(1, rise * 1.1)
+  const x0 = foot - span / 2
+  const steps = 140
+  // The arc leans to one side as it climbs.
+  const lean = side * 14
+  ctx.globalAlpha = Math.min(1, rise * 1.4)
+  for (let pass = 0; pass < 3; pass++) {
+    for (let n = 0; n <= steps; n++) {
+      const u = n / steps
+      const a = u * Math.PI
+      const lift = Math.sin(a)
+      const twist = Math.sin(u * 14 - time * 3) * 2.5 * lift
+      const x = x0 + span * u + lean * lift * lift + twist
+      const y = horizonAt(Math.max(0, Math.min(W - 1, x0 + span * u))) - lift * tall
+      // Thicker at the top of the loop, where the plasma bunches up.
+      const thick = 3 + lift * 3
+      if (pass === 0) {
+        ctx.fillStyle = "rgba(140, 16, 4, 0.55)"
+        ctx.fillRect(Math.round(x - thick), Math.round(y - thick), Math.round(thick * 2), Math.round(thick * 2))
+      } else if (pass === 1) {
+        ctx.fillStyle = n % 3 === 0 ? "#ff7020" : "#e8400c"
+        ctx.fillRect(Math.round(x - thick / 2), Math.round(y - thick / 2), Math.round(thick), Math.round(thick))
+      } else {
+        const flow = (((u * 6 - time * 0.9) % 1) + 1) % 1
+        if (flow < 0.18) {
+          ctx.fillStyle = flow < 0.06 ? "#ffffff" : "#ffd060"
+          ctx.fillRect(Math.round(x - 1), Math.round(y - 1), 2, 2)
+        }
+      }
+    }
+  }
+  // Plasma raining back down from the loop as it collapses.
+  if (k > 0.55) {
+    for (let i = 0; i < 18; i++) {
+      const u = 0.15 + ((i * 0.37) % 0.7)
+      const lift = Math.sin(u * Math.PI)
+      const sx = x0 + span * u + lean * lift * lift
+      const sy = horizonAt(Math.max(0, Math.min(W - 1, x0 + span * u))) - lift * tall
+      const fall = (((time * 0.8 + i * 0.13) % 1) * (horizonAt(sx) - sy)) | 0
+      ctx.fillStyle = i % 3 === 0 ? "#ffd060" : "#ff6018"
+      ctx.fillRect(Math.round(sx), Math.round(sy + fall), 1, 2)
+    }
+  }
+  ctx.globalAlpha = 1
 }
 
 // A still frame of the scene, used wherever a fixed picture of the world is
@@ -247,6 +421,6 @@ export function bakeSolarPlate(): HTMLCanvasElement | null {
   const c = canvas(W, H)
   const g = c?.getContext("2d")
   if (!c || !g) return null
-  paintSolarScene(g, 2.5, 0)
+  paintSolarScene(g, 7, 0)
   return c
 }
