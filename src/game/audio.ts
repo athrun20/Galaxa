@@ -1312,6 +1312,20 @@ export class Sfx {
     }
   }
 
+  // A solar storm rolling across the sky: a deep, rolling boom like distant
+  // thunder, with a hiss of wind riding over it.
+  solarStorm() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 2.6, 0.34, 260, 70, 1, "lowpass", 0.5)
+      this.noiseBand(t + 0.2, 2.2, 0.12, 1400, 500, 1.5, "bandpass", 0.9)
+      this.voice("sine", 70, 46, t, 2.2, 0.08, 0.4)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Diving down to the sun: a long falling roar of wind and fire.
   sunDive() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

@@ -286,6 +286,10 @@ export class Game {
   // The dive down to the sun after arriving from the magma world (seconds into
   // it, -1 when not happening).
   sunDiveT = -1
+  // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
+  // until it comes (Infinity once it has been).
+  stormT = -1
+  stormAt = Infinity
   sunDiveFrom = 78
   windDir = 1
   windNext = 8

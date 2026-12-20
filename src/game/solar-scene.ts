@@ -285,7 +285,7 @@ function paintShade(): HTMLCanvasElement | null {
    the phoenix dies) stills the fire and dims the surface. `time` is the
    scene's own clock, which the game runs faster when the sun is angry (so
    changing the anger never makes anything jump). */
-export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0, calm = 0): void {
+export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0, calm = 0, storm = -1, speed = true): void {
   const skyC = paintSky()
   const stripC = paintStrip()
   const veinC = paintVeinStrip()
@@ -293,10 +293,15 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   const smokeC = paintSmoke()
   ctx.imageSmoothingEnabled = false
   if (skyC) ctx.drawImage(skyC, 0, 0)
+  // A solar storm (storm 0 to 1 while it passes): a wave of light rolling
+  // across the sky behind the smoke, and every light in the sky flaring.
+  const surge = storm >= 0 && storm <= 1 ? Math.sin(storm * Math.PI) : 0
+  paintLoops(ctx, time, fury, calm, surge)
   paintGiant(ctx, time, fury, calm)
   // Light rays from the horizon, drawn before the smoke so they shine
   // through the gaps between the clouds.
-  paintRays(ctx, time, fury, calm)
+  paintRays(ctx, time, fury, calm, surge)
+  if (surge > 0) paintStormWave(ctx, storm, surge)
   // The smoke drifts slowly left, the far band slower than the near one.
   if (smokeC) {
     const drift = (time * 3) % SMOKE_W
@@ -361,6 +366,12 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   }
   if (calm < 1) paintSpicules(ctx, time, fury * (1 - calm))
   paintArches(ctx, time, fury, calm, false)
+  if (speed) paintRush(ctx, time, calm)
+  // The storm's peak: a warm flash over everything.
+  if (surge > 0.5) {
+    ctx.fillStyle = `rgba(255, 200, 120, ${(surge - 0.5) * 0.16})`
+    ctx.fillRect(0, 0, W, H)
+  }
   // When the sun is angry, the sky above fills with a red glare.
   if (fury > 0) {
     const glare = ctx.createLinearGradient(0, 16, 0, SOLAR_HORIZON)
@@ -373,7 +384,7 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
 
 /* Shafts of light rising from the blazing horizon and fanning out across the
    sky, each slowly brightening and fading and swaying a little. */
-function paintRays(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number): void {
+function paintRays(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number, surge = 0): void {
   const oy = SOLAR_HORIZON + 4
   ctx.save()
   ctx.globalCompositeOperation = "lighter"
@@ -390,7 +401,7 @@ function paintRays(ctx: CanvasRenderingContext2D, time: number, fury: number, ca
     const a = -Math.PI / 2 + lean
     const w = 0.045 + 0.03 * (0.5 + 0.5 * Math.sin(i * 2.3))
     const glow = 0.5 + 0.5 * Math.sin(time * 0.37 + i * 2.1)
-    ctx.globalAlpha = Math.min(1, glow * (0.7 + fury * 0.2)) * (1 - calm * 0.6)
+    ctx.globalAlpha = Math.min(1, glow * (0.7 + fury * 0.2) + surge * 1.2) * (1 - calm * 0.6)
     const reach = 190
     ctx.beginPath()
     ctx.moveTo(ox - 2, oy)
@@ -401,6 +412,129 @@ function paintRays(ctx: CanvasRenderingContext2D, time: number, fury: number, ca
     ctx.fill()
   }
   ctx.restore()
+}
+
+/* The sun's magnetic loops: vast, faint arcs of glowing gas stretched high
+   across the sky between points on the horizon, each made of a few thin
+   strands, slowly pulsing, with brighter knots of plasma flowing along them.
+   Behind everything else in the sky. */
+function paintLoops(ctx: CanvasRenderingContext2D, time: number, fury: number, calm: number, surge: number): void {
+  const loops: [number, number, number, number][] = [
+    // middle, half width, height, phase
+    [44, 46, 92, 0],
+    [118, 58, 78, 2.1],
+    [84, 74, 104, 4.2],
+  ]
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  ctx.lineWidth = 1
+  for (const [mx, half, tall, ph] of loops) {
+    const cx = mx + Math.sin(time * 0.05 + ph) * 8
+    const pulse = 0.6 + 0.4 * Math.sin(time * 0.45 + ph)
+    const bright = (0.06 + 0.05 * pulse + fury * 0.02 + surge * 0.2) * (1 - calm * 0.7)
+    for (let s = 0; s < 3; s++) {
+      const k = 0.86 + s * 0.08
+      const rx = half * k
+      const ry = tall * k * (1 + Math.sin(time * 0.3 + ph + s) * 0.03)
+      // Drawn in pieces, fading out toward the feet, so each loop seems to
+      // rise out of the glow at the horizon.
+      const pieces = 8
+      for (let p = 0; p < pieces; p++) {
+        const mid = Math.sin(((p + 0.5) / pieces) * Math.PI)
+        ctx.strokeStyle = `rgba(255, ${175 + s * 18}, ${120 + s * 24}, ${bright * (s === 1 ? 1.4 : 1) * mid * mid})`
+        ctx.beginPath()
+        for (let n = 0; n <= 5; n++) {
+          const a = ((p + n / 5) / pieces) * Math.PI
+          const x = cx - Math.cos(a) * rx
+          const y = SOLAR_HORIZON + 2 - Math.sin(a) * ry + Math.sin(a * 3 + time * 0.8 + s) * 1.2
+          if (n === 0) ctx.moveTo(x, y)
+          else ctx.lineTo(x, y)
+        }
+        ctx.stroke()
+      }
+      // Knots of plasma sliding along the strand.
+      const flow = (time * 0.07 + s * 0.29 + ph) % 1
+      const a = flow * Math.PI
+      ctx.fillStyle = `rgba(255, 230, 170, ${Math.min(1, bright * 3.5)})`
+      ctx.fillRect(Math.round(cx - Math.cos(a) * rx), Math.round(SOLAR_HORIZON + 2 - Math.sin(a) * ry), 1, 1)
+    }
+  }
+  ctx.restore()
+}
+
+/* The solar storm's wave: a broad band of light sweeping across the sky from
+   one side to the other, brightest low down, so the smoke stands out black
+   against it, lit from behind. */
+function paintStormWave(ctx: CanvasRenderingContext2D, storm: number, surge: number): void {
+  const x = -70 + storm * (W + 140)
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  const band = ctx.createLinearGradient(x - 60, 0, x + 60, 0)
+  band.addColorStop(0, "rgba(255, 140, 50, 0)")
+  band.addColorStop(0.5, `rgba(255, 210, 140, ${0.55 * surge})`)
+  band.addColorStop(1, "rgba(255, 140, 50, 0)")
+  ctx.fillStyle = band
+  ctx.fillRect(x - 60, 16, 120, SOLAR_HORIZON - 14)
+  // And a general glow over the whole sky.
+  const sky = ctx.createLinearGradient(0, 16, 0, SOLAR_HORIZON)
+  sky.addColorStop(0, `rgba(255, 120, 40, ${0.03 * surge})`)
+  sky.addColorStop(1, `rgba(255, 170, 80, ${0.14 * surge})`)
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 16, W, SOLAR_HORIZON - 16)
+  ctx.restore()
+}
+
+/* The rush of speed: burning embers and wisps of flame flung past close to
+   you, out at the far edges of the view, sweeping outward and down as you
+   fly over them, with long trails. Kept to the edges and soft, so nothing
+   there looks like a danger. */
+function paintRush(ctx: CanvasRenderingContext2D, time: number, calm: number): void {
+  const count = 8
+  for (let i = 0; i < count; i++) {
+    const period = 0.9 + (i % 3) * 0.25
+    const u = ((time + i * 0.37) % period) / period
+    const cycle = Math.floor((time + i * 0.37) / period)
+    const side = i % 2 === 0 ? -1 : 1
+    // Each starts a little in from the edge, low down, and flies out of view.
+    const start = 50 + ((cycle * 13 + i * 7) % 14)
+    const fly = u * u
+    const x = W / 2 + side * (start + fly * 60)
+    const y = 140 + ((i * 11 + cycle * 5) % 16) + fly * 60
+    const size = 1.5 + fly * 4
+    const px = W / 2 + side * (start + Math.max(0, u - 0.15) ** 2 * 60)
+    const py = 140 + ((i * 11 + cycle * 5) % 16) + Math.max(0, u - 0.15) ** 2 * 60
+    const a = (1 - calm) * Math.sin(u * Math.PI) * 0.9
+    if (a <= 0.02) continue
+    // A soft glow, a white-hot streak, then the ember itself.
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    ctx.fillStyle = `rgba(255, 120, 30, ${a * 0.35})`
+    ctx.beginPath()
+    ctx.arc(x, y, size * 1.8, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = `rgba(255, 230, 160, ${a * 0.7})`
+    ctx.lineWidth = Math.max(1, size * 0.6)
+    ctx.beginPath()
+    ctx.moveTo(px, py)
+    ctx.lineTo(x, y)
+    ctx.stroke()
+    ctx.restore()
+    ctx.fillStyle = `rgba(255, 250, 225, ${a})`
+    ctx.fillRect(Math.round(x - size / 2), Math.round(y - size / 2), Math.ceil(size), Math.ceil(size))
+  }
+  // Tongues of flame licking up at the bottom corners, as if the surface
+  // were just below, tallest right in the corner.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const x = side < 0 ? 1 + i * 3 : W - 4 - i * 3
+      const tall = Math.round(Math.max(0, (14 - i * 2.2) * (0.55 + 0.45 * Math.sin(time * 8 + i * 1.9 + side))) * (1 - calm))
+      for (let n = 0; n < tall; n++) {
+        const tip = n >= tall - 2
+        ctx.fillStyle = tip ? "rgba(255, 245, 200, 0.85)" : n > tall / 2 ? "rgba(255, 170, 50, 0.75)" : "rgba(230, 70, 15, 0.75)"
+        ctx.fillRect(x, H - 17 - n, tip ? 2 : 3, 1)
+      }
+    }
+  }
 }
 
 /* Dark sunspots: cool black-red blotches in the plasma, drifting toward you

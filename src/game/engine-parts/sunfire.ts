@@ -35,6 +35,11 @@ function lerpN(a: number, b: number, k: number): number {
 // and where the ship starts (it dives down to its row).
 export const SUN_DIVE = 2.1
 export const SUN_DIVE_FROM = 64
+// The solar storm: once in each regular stage, somewhere in this window after
+// it starts, a wave of light rolls across the sky (harmless), for this long.
+const STORM_FROM = 9
+const STORM_SPREAD = 9
+export const STORM = 2.6
 const SUN_FLASH = 0.5
 
 export type Flare = { x: number; t: number; vx: number; burn: number }
@@ -101,6 +106,30 @@ export const sunfireMethods = {
     this.flareNext = FLARE_FIRST
     this.windT = -1
     this.windNext = WIND_FIRST
+    this.stormT = -1
+    this.stormAt = STORM_FROM + Math.random() * STORM_SPREAD
+  },
+
+  // The storm: counts down once per regular stage, then rolls across.
+  tickStorm(this: Game, dt: number): void {
+    if (this.stormT >= 0) {
+      this.stormT += dt
+      if (this.stormT >= STORM) {
+        this.stormT = -1
+        this.stormAt = Infinity
+      }
+      return
+    }
+    if (!this.sunfireOn() || this.stormAt === Infinity) return
+    this.stormAt -= dt
+    if (this.stormAt > 0) return
+    this.stormT = 0
+    this.sfx.solarStorm()
+  },
+
+  // How far the storm has rolled (0 to 1), or -1 when there is none.
+  stormPhase(this: Game): number {
+    return this.stormT >= 0 ? this.stormT / STORM : -1
   },
 
   // Turns a few bees in each formation into cinders (the sun's regular stages).
@@ -348,6 +377,7 @@ export const sunfireMethods = {
     }
     const swarm = this.sunfireOn()
     this.tickWind(dt)
+    this.tickStorm(dt)
     // Diving enemies leave a trail of embers.
     if (swarm && !this.reduced) {
       for (const e of this.enemies) {
