@@ -50,9 +50,9 @@ export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
 
 // When one stage flows straight into the next: the pause before the new
-// swarm starts flying in, and how long the "STAGE n" flash stays up.
+// swarm starts flying in, and how long the stage number at the bottom blinks.
 const FLOW_BREATH = 0.7
-const STAGE_FLASH = 1.8
+const STAGE_FLASH = 1.2
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class Game {
@@ -248,8 +248,8 @@ export class Game {
   bqUnfold = 1
   bqWings: { x: number; y: number; vx: number; vy: number; a: number; spin: number; big: boolean }[] = []
   bqLastFall = 0
-  // The "STAGE n" flash at the top when one stage flows into the next: time
-  // left, and the clear bonus it shows.
+  // How long the stage number at the bottom keeps blinking after one stage
+  // flows into the next, and that stage's clear bonus.
   stageFlashT = 0
   stageFlashBonus = 0
   // When the player last fired (the Evil Clone copies it).
@@ -3755,9 +3755,9 @@ export class Game {
     return !this.isBossStage() && !this.isBossStage(next) && next !== FLYBY_STAGE && next <= 35 && this.player.alive
   }
 
-  /* Goes straight on to the next stage: the bonus and the new stage number
-     flash at the top while the next swarm starts flying in after a short
-     breath. You keep flying and shooting the whole time. */
+  /* Goes straight on to the next stage: the bonus is added, the stage
+     number at the bottom blinks, and the next swarm starts flying in after a
+     short breath. You keep flying and shooting the whole time. */
   flowOn(bonus: number) {
     this.clearBonus = bonus
     this.addScore(bonus)

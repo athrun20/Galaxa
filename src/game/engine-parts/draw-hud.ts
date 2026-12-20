@@ -27,7 +27,9 @@ export const drawHudMethods = {
     for (let i = 0; i < ships; i++) {
       ctx.drawImage(this.sprites.player, 4 + i * 10, 180, 8, 5)
     }
-    drawText(ctx, `STAGE ${String(this.stage).padStart(2, "0")}`, W - 2, 182, "#f4f4f4", "right")
+    // The stage number blinks for a moment when one stage flows into the next.
+    const blink = this.stageFlashT > 0 && Math.floor(this.stageFlashT * 8) % 2 === 0
+    drawText(ctx, `STAGE ${String(this.stage).padStart(2, "0")}`, W - 2, 182, blink ? "#3ee0ff" : "#f4f4f4", "right")
     if (this.combo >= 2 && this.comboT > 0) {
       drawText(ctx, `X${this.combo}`, W / 2, 4, "#ffb000", "center")
     }
