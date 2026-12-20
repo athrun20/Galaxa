@@ -1,4 +1,5 @@
 import type { Game } from "@/game/engine"
+import { prepareWorld1 } from "./world1"
 import { bakeSolarPlate } from "@/game/solar-scene"
 import { H, W } from "./shared"
 import { bakeWorldPlate } from "@/game/worlds"
@@ -275,6 +276,9 @@ export const assetsMethods = {
             }
           }
           this.plates.set(env, plate)
+          // The first world's moving scene is cut from its picture now, so
+          // stage 1 doesn't stutter building it.
+          if (env === "planets") window.setTimeout(() => prepareWorld1(plate), 0)
         } catch {
           if (env === "war") this.keepWarPlate()
         }
