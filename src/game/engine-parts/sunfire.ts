@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { H, W, clamp } from "./shared"
+import { type Bullet, type Enemy, H, type Spot, W, clamp } from "./shared"
 
 // The Solar Furnace's dangers (stages 31–34): enemies burning as they fly,
 // trailing embers when they dive, and solar flares. A flare is a column of
@@ -18,6 +18,22 @@ const FLARE_BASE = H - 16
 const FLARE_TALL = 112
 // When the first flare comes after a stage starts.
 const FLARE_FIRST = 3.5
+
+// Cinders: how many bees in each formation are cinders (more from stage 33),
+// and the embers a shot cinder bursts into: how fast they fall, and how
+// close above the ship a cinder must be for its embers to be held back (so
+// embers never burst out right on top of the ship).
+const CINDERS = 2
+const EMBER_FALL = 30
+const EMBER_SAFE = 26
+
+// The solar wind (from stage 32): the warning, the gust, how hard it pushes
+// the ship and the shots (pixels a second), and the time between gusts.
+const WIND_WARN = 1.1
+const WIND_GUST = 1.3
+const WIND_SHIP = 24
+const WIND_SHOTS = 34
+const WIND_FIRST = 7
 
 // How far up a flare's fire has shot (0 to 1), t seconds into it: fast up,
 // then it holds.
@@ -54,10 +70,134 @@ export const sunfireMethods = {
     return this.envId === "sun" && this.wave === "swarm" && !this.isBossStage()
   },
 
-  // Clears any flares (a stage ending or starting).
+  // Clears any flares and wind (a stage ending or starting).
   endSunfire(this: Game): void {
     this.flares = []
     this.flareNext = FLARE_FIRST
+    this.windT = -1
+    this.windNext = WIND_FIRST
+  },
+
+  // Turns a few bees in each formation into cinders (the sun's regular stages).
+  seedCinders(this: Game, spots: Spot[]): Spot[] {
+    if (this.stage < 31 || this.stage > 34) return spots
+    const bees = spots.filter((s) => s.kind === "bee")
+    const count = Math.min(bees.length, CINDERS + (this.stage >= 33 ? 1 : 0))
+    for (let i = 0; i < count; i++) {
+      const pick = bees.splice(Math.floor(Math.random() * bees.length), 1)[0]
+      if (pick) pick.kind = "cinder"
+    }
+    return spots
+  },
+
+  // A cinder shot down bursts into three embers that drift slowly down,
+  // unless it was already close above the ship.
+  burstCinder(this: Game, e: Enemy): void {
+    if (this.mode !== "playing" || e.y > this.player.y - EMBER_SAFE) return
+    for (const vx of [-16, 0, 16]) {
+      this.armFoe(e.x + vx * 0.2, e.y, vx, EMBER_FALL + Math.random() * 6, 1, "cinder")
+      const b = this.bullets.find((q) => q.alive && !q.friendly && q.style === "cinder" && q.arc === 0)
+      if (b) b.arc = 0.01 + Math.random() * 6
+    }
+    this.sfx.flame()
+    this.showTip("cinder", "Cinders burst into embers when shot. Hit them early, while they're high up!")
+  },
+
+  // Each frame for an ember: it sways and slows sideways as it sinks.
+  tickEmber(this: Game, b: Bullet, dt: number): void {
+    b.vx *= Math.exp(-dt * 1.2)
+    b.x += Math.sin(this.time * 3 + b.arc) * 6 * dt
+    if (!this.reduced && Math.random() < 0.25) this.mote(b.x, b.y - 2, Math.random() < 0.5 ? "#ffb020" : "#ff5a12")
+  },
+
+  drawEmber(this: Game, ctx: CanvasRenderingContext2D, b: Bullet): void {
+    const x = b.x | 0
+    const y = b.y | 0
+    const flick = Math.floor(this.time * 16 + b.arc * 3) % 3
+    ctx.fillStyle = "rgba(255, 80, 10, 0.35)"
+    ctx.fillRect(x - 2, y - 2, 5, 5)
+    ctx.fillStyle = "#ff5a12"
+    ctx.fillRect(x - 1, y - 1, 3, 3)
+    ctx.fillStyle = flick === 0 ? "#fff6d2" : "#ffd040"
+    ctx.fillRect(x, y, 1, 1)
+    // A little flame licking up from it.
+    ctx.fillStyle = "#ffb020"
+    ctx.fillRect(x + (flick - 1), y - 2 - (flick === 2 ? 1 : 0), 1, 1)
+  },
+
+  /* How far the solar wind pushes the ship this frame (pixels). The finger
+     steering the ship is pushed along with it, so on a phone the ship drifts
+     until you move your finger. */
+  windPush(this: Game, dt: number): number {
+    if (this.windT < WIND_WARN || this.mode !== "playing") return 0
+    const k = (this.windT - WIND_WARN) / WIND_GUST
+    if (k >= 1) return 0
+    // It builds up and dies away smoothly.
+    const push = this.windDir * WIND_SHIP * Math.sin(k * Math.PI) * dt
+    this.pointerAim += push
+    this.pointerShip += push
+    return push
+  },
+
+  tickWind(this: Game, dt: number): void {
+    if (this.stage < 32 || !this.sunfireOn()) {
+      this.windT = -1
+      return
+    }
+    if (this.windT < 0) {
+      // Never while a flare is going, so it can never push the ship into one.
+      if (this.flares.length || this.showerT >= 0 || this.ambushT >= 0 || !this.player.alive) return
+      this.windNext -= dt
+      if (this.windNext > 0) return
+      this.windT = 0
+      this.windDir = this.player.x < W / 2 ? 1 : -1
+      if (Math.random() < 0.35) this.windDir = -this.windDir
+      // And no flare starts until it has passed.
+      this.flareNext = Math.max(this.flareNext, WIND_WARN + WIND_GUST + 0.6)
+      this.sfx.windWarn()
+      this.showTip("wind", "Solar wind! When the streaks blow across, a gust pushes you and your shots sideways. Steer against it!")
+      return
+    }
+    const before = this.windT
+    this.windT += dt
+    if (before < WIND_WARN && this.windT >= WIND_WARN) this.sfx.windGust()
+    if (this.windT >= WIND_WARN && this.windT < WIND_WARN + WIND_GUST) {
+      const k = (this.windT - WIND_WARN) / WIND_GUST
+      const push = this.windDir * WIND_SHOTS * Math.sin(k * Math.PI) * dt
+      for (const b of this.bullets) if (b.alive) b.x += push
+    }
+    if (this.windT >= WIND_WARN + WIND_GUST) {
+      this.windT = -1
+      this.windNext = 9 + Math.random() * 4
+      this.flareNext = Math.max(this.flareNext, 1.5)
+    }
+  },
+
+  /* The wind's streaks: a few thin, fast streaks blowing across as warning,
+     then many during the gust, with embers swept along. */
+  drawWind(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.windT < 0 || this.reduced) return
+    const gust = this.windT >= WIND_WARN
+    const k = gust ? (this.windT - WIND_WARN) / WIND_GUST : this.windT / WIND_WARN
+    const strength = gust ? Math.sin(k * Math.PI) : 0.25 + 0.35 * k
+    const count = Math.round(gust ? 10 + strength * 24 : 4 + k * 6)
+    const t = this.windT
+    for (let i = 0; i < count; i++) {
+      const speed = 200 + (i % 5) * 40
+      const len = 8 + (i % 4) * 6 + strength * 10
+      const span = W + len + 20
+      let x = ((t * speed + i * 53) % span) - len - 10
+      if (this.windDir < 0) x = W - x - len
+      const y = 22 + ((i * 37 + Math.floor((t * speed + i * 53) / span) * 29) % (H - 50))
+      ctx.globalAlpha = (gust ? 0.45 + strength * 0.45 : 0.5) * (i % 3 === 0 ? 1 : 0.7)
+      ctx.fillStyle = i % 4 === 0 ? "#fff4d8" : i % 2 ? "#ffc070" : "#ff9a40"
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(len), 1)
+      if (gust && i % 3 === 0) {
+        ctx.fillStyle = "#ffd040"
+        ctx.fillRect(Math.round(this.windDir > 0 ? x + len + 2 : x - 3), Math.round(y), 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
   },
 
   // Starts a flare: the surface under column x starts to glow.
@@ -72,6 +212,7 @@ export const sunfireMethods = {
       return
     }
     const swarm = this.sunfireOn()
+    this.tickWind(dt)
     // Diving enemies leave a trail of embers.
     if (swarm && !this.reduced) {
       for (const e of this.enemies) {
@@ -81,7 +222,7 @@ export const sunfireMethods = {
     }
     // On the regular stages, one flare at a time, and not while a meteor
     // shower or an ambush is going on, so there is one thing to dodge at a time.
-    if (swarm && this.flares.length === 0 && this.showerT < 0 && this.ambushT < 0 && this.player.alive) {
+    if (swarm && this.flares.length === 0 && this.windT < 0 && this.showerT < 0 && this.ambushT < 0 && this.player.alive) {
       this.flareNext -= dt
       if (this.flareNext <= 0) {
         // Often right under the ship, so it has to move.

@@ -1306,6 +1306,30 @@ export class Sfx {
     }
   }
 
+  // The solar wind's warning: a rising, hollow whistle of wind.
+  windWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.2, 0.12, 500, 1600, 6, "bandpass", 0.9)
+      this.voice("sine", 380, 640, t + 0.2, 0.9, 0.025, 0.6)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The gust itself: a deep rush of hot wind.
+  windGust() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.3, 0.26, 900, 260, 1.2, "bandpass", 0.25)
+      this.noiseBand(t, 1.1, 0.14, 2400, 900, 2, "bandpass", 0.3)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A solar flare's warning: a rumble welling up from below and a rising whine.
   flareWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

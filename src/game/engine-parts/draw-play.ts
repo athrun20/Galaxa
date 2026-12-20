@@ -18,6 +18,7 @@ export const drawPlayMethods = {
     this.drawRift(ctx)
     this.drawCoreFire(ctx)
     this.drawFlares(ctx)
+    this.drawWind(ctx)
     this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
@@ -453,6 +454,8 @@ export const drawPlayMethods = {
         ctx.fillRect(b.x | 0, (b.y - 1) | 0, 1, 2)
       } else if (b.style === "mine") {
         this.drawMine(ctx, b)
+      } else if (b.style === "cinder") {
+        this.drawEmber(ctx, b)
       } else if (b.style === "egg") {
         this.drawEgg(ctx, b)
       } else if (b.style === "acid") {
@@ -947,6 +950,7 @@ export const drawPlayMethods = {
     if (e.kind === "pod") return this.sprites.pod
     if (e.kind === "bee") return this.sprites.bee
     if (e.kind === "miner") return this.sprites.miner
+    if (e.kind === "cinder") return this.sprites.cinder
     return e.tint === "blue" ? this.sprites.blue : this.sprites.red
   },
 
