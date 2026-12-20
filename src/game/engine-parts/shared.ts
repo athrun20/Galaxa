@@ -72,7 +72,7 @@ export type Hud = {
   scores: { name: string; score: number }[]
 }
 
-export type Kind = "bee" | "butterfly" | "boss" | "mega" | "dancer" | "pod" | "miner"
+export type Kind = "bee" | "butterfly" | "boss" | "mega" | "dancer" | "pod" | "miner" | "cinder"
 export type EnterStyle =
   | "column"
   | "pincer"
@@ -134,7 +134,7 @@ export type Enemy = {
   markY: number
 }
 
-export type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone" | "quill" | "ring" | "shard" | "glacier" | "surge" | "egg" | "mine"
+export type Weapon = "pulse" | "spread" | "lance" | "rapid" | "ice" | "magma" | "overload" | "orb" | "meteor" | "plasma" | "hunter" | "acid" | "stinger" | "drone" | "quill" | "ring" | "shard" | "glacier" | "surge" | "egg" | "mine" | "cinder"
 export type GemKind = "spread" | "lance" | "rapid" | "shield" | "bomb" | "tractor"
 export type Bullet = {
   x: number

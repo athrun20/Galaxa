@@ -24,6 +24,7 @@ export const wavesMethods = {
     const shaped = plan.style !== "column" && plan.style !== "pincer" && plan.style !== "drop" && plan.style !== "rise" && plan.style !== "pass"
     if (!plan.pass && !shaped) plan.spots = this.seedPods(plan.spots)
     if (!plan.pass) plan.spots = this.seedMiners(plan.spots)
+    if (!plan.pass) plan.spots = this.seedCinders(plan.spots)
     this.enterStyle = plan.style
     const list: Enemy[] = []
     plan.spots.forEach((spot, index) => {
@@ -51,7 +52,9 @@ export const wavesMethods = {
           tint:
             spot.kind === "boss"
               ? "cyan"
-              : spot.kind === "pod" || spot.kind === "bee"
+              : spot.kind === "cinder"
+                ? "red"
+                : spot.kind === "pod" || spot.kind === "bee"
                 ? "gold"
                 : spot.side
                   ? spot.side > 0

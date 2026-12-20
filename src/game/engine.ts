@@ -18,7 +18,7 @@ import { type PhoenixSunMethods, phoenixSunMethods } from "./engine-parts/phoeni
 import { type Bed, Sfx } from "@/game/audio"
 import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
-import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
+import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, CINDER, CINDER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
@@ -280,6 +280,11 @@ export class Game {
   // Solar flares (sunfire.ts): each one's column and time into it, and the
   // time until the next one comes on its own.
   flares: { x: number; t: number }[] = []
+  // The solar wind (sunfire.ts): time into the current gust (-1 for none),
+  // which way it blows, and the time until the next.
+  windT = -1
+  windDir = 1
+  windNext = 8
   flareNext = 3.5
   showerT = -1
   showerDir = 1
@@ -543,6 +548,7 @@ export class Game {
     rapid: HTMLCanvasElement
     bee: HTMLCanvasElement
     miner: HTMLCanvasElement
+    cinder: HTMLCanvasElement
     red: HTMLCanvasElement
     blue: HTMLCanvasElement
     boss: HTMLCanvasElement
@@ -596,6 +602,7 @@ export class Game {
       rapid: bake(RAPID_SHIP),
       bee: bake(BEE),
       miner: bake(MINER, MINER_PAL),
+      cinder: bake(CINDER, CINDER_PAL),
       red: bake(BUTTER),
       blue: bake(BUTTER, { ...PAL, R: PAL.B ?? "#4a74ff" }),
       boss: bake(BOSS),
@@ -1630,6 +1637,7 @@ export class Game {
       this.player.x = Math.abs(err) < 0.4 ? this.pointerAim : next
     }
     const half = this.player.dual ? 18 : this.weapon === "pulse" || this.weapon === "lance" ? 8 : 10
+    this.player.x += this.windPush(dt)
     this.player.x = clamp(this.player.x, half, W - half)
     this.vx = (this.player.x - prev) / dt
     if (this.fireCd > 0) this.fireCd -= dt
@@ -2098,6 +2106,7 @@ export class Game {
         this.tickMine(b)
         if (!b.alive) continue
       }
+      if (!b.friendly && b.style === "cinder") this.tickEmber(b, dt)
       if (!b.friendly && b.style === "egg") {
         this.tickEgg(b, dt)
         if (!b.alive) continue
@@ -2721,6 +2730,7 @@ export class Game {
       this.addScore(gained)
       if (e.kind !== "mega") this.kills += 1
       this.popup(e.x, e.y - 2, String(gained))
+      if (e.kind === "cinder") this.burstCinder(e)
       if (e.kind === "butterfly" && !this.firstGemDropped) {
         // The first winged enemy shot down in a run always drops a spread gun,
         // so new players see a power-up early. (If a gem is already falling, the next one does.)
@@ -2857,6 +2867,7 @@ export class Game {
     if (e.kind === "dancer") return 100
     if (e.kind === "butterfly") return 80
     if (e.kind === "miner") return 100
+    if (e.kind === "cinder") return 80
     return 50
   }
 
@@ -3992,7 +4003,7 @@ export class Game {
     e.diveSide = e.x < this.player.x ? 1 : -1
     const shrink = Math.min(0.55, Math.max(0, this.stage - 1) * 0.05)
     const calm = this.calm()
-    if (e.kind === "bee") e.diveDur = Math.max(1.7, 2.7 - shrink) * calm
+    if (e.kind === "bee" || e.kind === "cinder") e.diveDur = Math.max(1.7, 2.7 - shrink) * calm
     else if (e.kind === "butterfly" || e.kind === "miner") e.diveDur = Math.max(2.5, 3.5 - shrink * 0.5) * calm
     else if (e.kind === "pod") e.diveDur = Math.max(2, 2.9 - shrink) * calm
     else e.diveDur = Math.max(2.4, 3.6 - shrink) * calm

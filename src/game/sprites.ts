@@ -49,6 +49,19 @@ export const MINER = [
 ]
 export const MINER_PAL: Record<string, string> = { G: "#6ec828", D: "#1e3a10", L: "#f4f4f4", M: "#ff4040" }
 
+// The cinder (the Solar Furnace): a lump of charcoal split by glowing cracks,
+// with bright eyes and a crown of flame. Shot, it bursts into embers.
+export const CINDER = [
+  "..F..F..",
+  ".FKOOKF.",
+  "FKKKKKKF",
+  "KOYKKYOK",
+  "KKKOOKKK",
+  ".KOKKOK.",
+  "..K..K..",
+]
+export const CINDER_PAL: Record<string, string> = { K: "#3a1410", O: "#ff7020", Y: "#fff0a0", F: "#ffb020" }
+
 export const POD = [
   ".Y.WW.Y.",
   "YY.WW.YY",
