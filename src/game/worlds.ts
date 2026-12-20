@@ -1,4 +1,5 @@
 import type { EnvId } from "@/game/sectors"
+import { paintBlackHole } from "./blackhole"
 
 const W = 160
 const H = 192
@@ -26,16 +27,6 @@ function blit(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: numbe
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r] ?? ""
     for (let c = 0; c < row.length; c++) if (row[c] === "#") ctx.fillRect(x + c, y + r, 1, 1)
-  }
-}
-
-function stars(ctx: CanvasRenderingContext2D, n: number, color: string, skipLane: boolean) {
-  ctx.fillStyle = color
-  for (let i = 0; i < n; i++) {
-    const x = (i * 47 + 13) % W
-    const y = (i * 29 + 7) % H
-    if (skipLane && x > 54 && x < 112 && y > 28 && y < 168) continue
-    ctx.fillRect(x, y, 1, 1)
   }
 }
 
@@ -241,90 +232,6 @@ function paintDescent(ctx: CanvasRenderingContext2D, tier: number, time: number,
 export const HOLE_X = 80
 export const HOLE_Y = 102
 
-function holeSky(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = "#07041a"
-  ctx.fillRect(0, 0, W, H)
-  ctx.fillStyle = "#140c28"
-  for (let i = 0; i < 28; i++) {
-    const x = (i * 19) % 36
-    const y = 18 + ((i * 11) % 50)
-    ctx.fillRect(x, y, 1, 1)
-    ctx.fillRect(W - 8 - x, 120 + (i % 7) * 3, 1, 1)
-  }
-  ctx.fillStyle = "#1a1848"
-  for (let i = 0; i < 16; i++) ctx.fillRect(4 + (i * 3) % 28, 150 + (i % 4), 1, 1)
-  stars(ctx, 42, "#f4f4f4", false)
-  stars(ctx, 16, "#9ecbff", false)
-  stars(ctx, 12, "#c080ff", false)
-}
-
-function ringBase(u: number, ang: number, spin: number, x: number, y: number) {
-  const dither = ((x + y) & 1) === 0
-  const p = u + Math.sin(ang * 2 - spin) * 0.025
-  if (p < 0.16) return "#fff6d0"
-  if (p < 0.24) return dither ? "#fff6d0" : "#ffb040"
-  if (p < 0.38) return "#ffb040"
-  if (p < 0.46) return dither ? "#ffb040" : "#ff4018"
-  if (p < 0.6) return "#ff4018"
-  if (p < 0.68) return dither ? "#ff4018" : "#9a1828"
-  if (p < 0.82) return "#9a1828"
-  if (p < 0.92) return dither ? "#5a2080" : "#1a2060"
-  return Math.cos(ang) < -0.25 && dither ? "#1a2060" : "#12183a"
-}
-
-function ringInk(u: number, ang: number, spin: number, x: number, y: number, dist: number) {
-  return ringBase(dist <= 18 ? Math.min(u, 0.1) : u, ang, spin, x, y)
-}
-
-function holeRing(ctx: CanvasRenderingContext2D, time: number, rush: number, far: boolean) {
-  const spin = time * (0.36 + Math.max(0, rush - 1) * 0.2)
-  const breath = 1 + 0.01 * Math.sin(spin * 0.5)
-  const rx = 56 * breath
-  const ry = 38 * breath
-  const y0 = Math.max(18, HOLE_Y - 42)
-  const y1 = Math.min(H - 18, HOLE_Y + 44)
-  for (let y = y0; y <= y1; y++) {
-    for (let x = HOLE_X - 64; x <= HOLE_X + 64; x++) {
-      if (x < 2 || x > W - 3) continue
-      const dx = x - HOLE_X
-      const dy = y - HOLE_Y
-      const dist2 = dx * dx + dy * dy
-      if (dist2 <= 225) continue
-      const dist = Math.sqrt(dist2)
-      const ang = Math.atan2(dy, dx)
-      if (far ? Math.sin(ang) >= 0 : Math.sin(ang) < 0) continue
-      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue
-      const outer = Math.hypot(Math.cos(ang) * rx, Math.sin(ang) * ry)
-      const u = Math.max(0, Math.min(1, (dist - 15) / Math.max(8, outer - 15)))
-      ctx.fillStyle = ringInk(u, ang, spin, x, y, dist)
-      ctx.fillRect(x, y, 1, 1)
-    }
-  }
-}
-
-function holeDisk(ctx: CanvasRenderingContext2D, time: number, rush: number) {
-  holeRing(ctx, time, rush, true)
-  holeBody(ctx)
-  holeRing(ctx, time, rush, false)
-}
-
-function holeLensing(ctx: CanvasRenderingContext2D, time: number) {
-  for (let i = 0; i < 7; i++) {
-    const side = i < 4 ? -1 : 1
-    const ang = (side < 0 ? Math.PI + 0.35 : -0.55) + (i % 4) * 0.22 + Math.sin(time * 0.4 + i) * 0.08
-    const rad = 58 + (i % 3) * 5
-    const bend = Math.sin(ang * 2 + time * 0.5) * 4
-    for (let k = 0; k < 4; k++) {
-      const a = ang + side * k * 0.07
-      const x = Math.round(HOLE_X + Math.cos(a) * (rad + bend))
-      const y = Math.round(HOLE_Y + Math.sin(a) * (rad * 0.34) - 6)
-      if (y < 20 || y > H - 18 || x < 3 || x > W - 4) continue
-      if (y < 84 && x > 34 && x < 126) continue
-      ctx.fillStyle = k === 0 ? "#fff6d0" : i % 2 === 0 ? "#f4f4f4" : "#9ecbff"
-      ctx.fillRect(x, y, 1, 1)
-    }
-  }
-}
 function holeBody(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = "#000000"
   for (let y = -15; y <= 15; y++) {
@@ -410,11 +317,10 @@ function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
   }
 }
 
+// The black hole scene (see blackhole.ts), with rocks spiralling in.
 export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1) {
   const pace = Math.max(1, rush)
-  holeSky(ctx)
-  holeDisk(ctx, time, pace)
-  holeLensing(ctx, time)
+  paintBlackHole(ctx, time, pace)
   holeInfall(ctx, time, pace)
 }
 
