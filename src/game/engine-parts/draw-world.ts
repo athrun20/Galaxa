@@ -99,6 +99,12 @@ export const drawWorldMethods = {
     const plate = this.plates.get(this.envId)
     if (!plate) return false
     ctx.imageSmoothingEnabled = false
+    // The first world is a journey: Earth and the Moon move stage by stage.
+    if (this.journeyOn() && this.drawJourney(ctx, plate)) {
+      if (this.mode !== "warp" && !this.reduced) this.drawPlateLife(ctx, 0, H)
+      ctx.globalAlpha = 1
+      return true
+    }
     ctx.drawImage(plate, 0, 0)
     if (this.mode !== "warp") {
       const fresh = this.envId === "war" || this.envId === "grave"
@@ -332,11 +338,14 @@ export const drawWorldMethods = {
       ctx.fillStyle = "#f4f4f4"
       ctx.fillRect(10 + i * 12, dy + 12 + ((i * 17) % Math.max(1, dh - 24)), 1, 1)
     }
-    const drift = Math.floor(this.time * 2) % 5
-    ctx.globalAlpha = 0.22
-    ctx.fillStyle = "#f4f4f4"
-    ctx.fillRect(128 + drift, dy + 24, 4, 1)
-    ctx.fillRect(136, dy + 48 + drift, 5, 1)
+    // Faint streaks over Earth's face, while it is still where the picture has it.
+    if (this.journey < 0.05) {
+      const drift = Math.floor(this.time * 2) % 5
+      ctx.globalAlpha = 0.22
+      ctx.fillStyle = "#f4f4f4"
+      ctx.fillRect(128 + drift, dy + 24, 4, 1)
+      ctx.fillRect(136, dy + 48 + drift, 5, 1)
+    }
     ctx.globalAlpha = 1
   },
 

@@ -1312,6 +1312,19 @@ export class Sfx {
     }
   }
 
+  // Something huge passing far away: a low, slow drone that swells and fades.
+  distantRoar() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 6, 0.22, 180, 120, 1.2, "lowpass", 2.5)
+      this.voice("sawtooth", 55, 49, t + 0.5, 5, 0.035, 2)
+      this.voice("sine", 82, 78, t + 1, 4.5, 0.03, 1.8)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A solar storm rolling across the sky: a deep, rolling boom like distant
   // thunder, with a hiss of wind riding over it.
   solarStorm() {
