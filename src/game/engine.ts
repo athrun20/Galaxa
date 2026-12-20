@@ -43,6 +43,7 @@ import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/broo
 import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engine-parts/clone"
 import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
 import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
+import { type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
@@ -274,6 +275,11 @@ export class Game {
   // what share of the formation must be left for each to start.
   ufo: Ufo | null = null
   meteors: Meteor[] = []
+  // Solar flares (sunfire.ts): time into the current flare (-1 for none),
+  // its column, and the time until the next one.
+  flareT = -1
+  flareX = 0
+  flareNext = 3.5
   showerT = -1
   showerDir = 1
   showerNext = 0
@@ -1540,6 +1546,7 @@ export class Game {
       this.maybeRelief()
     }
     this.tickEvents(dt)
+    this.tickSunfire(dt)
     this.tickFormation(dt)
     this.stageFlashT = Math.max(0, this.stageFlashT - dt)
     if (this.bossFall > 0) {
@@ -4845,6 +4852,7 @@ export interface Game
     BroodMethods,
     CloneMethods,
     EventMethods,
+    SunfireMethods,
     FormationMethods,
     LeviathanMethods,
     TitanMethods,
@@ -4862,4 +4870,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

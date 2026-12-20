@@ -34,6 +34,8 @@ export const drawPlayMethods = {
     this.drawDragonTell(ctx)
     this.drawRift(ctx)
     this.drawCoreFire(ctx)
+    this.drawFlareColumn(ctx)
+    this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
       const broodDrop = e.kind === "mega" && e.pattern === 3 && this.broodBirth

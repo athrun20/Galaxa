@@ -1,0 +1,188 @@
+import type { Game } from "@/game/engine"
+import { H, W, clamp } from "./shared"
+
+// The Solar Furnace's dangers (stages 31–34): enemies burning as they fly,
+// trailing embers when they dive, and solar flares. A flare is a column of
+// fire bursting up from the surface: first the surface under it glows and
+// the column's edges blink, then the fire shoots up. Move out of the column.
+// These are methods of Game; engine.ts attaches them to Game.prototype.
+
+// How long the warning lasts, how long the fire burns, and the column's
+// half width (the ship is hit if its middle is within this plus 2).
+const FLARE_WARN = 1.4
+const FLARE_BURN = 0.8
+const FLARE_HALF = 7
+// The fire's bottom (just above the bottom HUD) and how high it reaches:
+// well below the formation, so it only catches ships that dive into it.
+const FLARE_BASE = H - 16
+const FLARE_TALL = 112
+// When the first flare comes after a stage starts.
+const FLARE_FIRST = 3.5
+
+export const sunfireMethods = {
+  // Whether flares and burning enemies are on: the sun's regular stages.
+  sunfireOn(this: Game): boolean {
+    return this.envId === "sun" && this.wave === "swarm" && !this.isBossStage()
+  },
+
+  // Clears any flare (a stage ending or starting).
+  endSunfire(this: Game): void {
+    this.flareT = -1
+    this.flareNext = FLARE_FIRST
+  },
+
+  tickSunfire(this: Game, dt: number): void {
+    if (this.mode !== "playing" || !this.sunfireOn()) {
+      this.flareT = -1
+      return
+    }
+    // Diving enemies leave a trail of embers.
+    if (!this.reduced) {
+      for (const e of this.enemies) {
+        if (!e.alive || e.kind === "mega" || e.state !== "dive") continue
+        if (Math.random() < 0.55) this.mote(e.x + (Math.random() - 0.5) * 6, e.y - 3, Math.random() < 0.35 ? "#fff0a0" : Math.random() < 0.5 ? "#ffb020" : "#ff5a12")
+      }
+    }
+    if (this.flareT < 0) {
+      // Not while a meteor shower or an ambush is going on, so there is
+      // only one thing to dodge at a time.
+      if (this.showerT >= 0 || this.ambushT >= 0 || !this.player.alive) return
+      this.flareNext -= dt
+      if (this.flareNext > 0) return
+      this.flareT = 0
+      // Often right under the ship, so it has to move.
+      const near = Math.random() < 0.6
+      const x = near ? this.player.x + (Math.random() - 0.5) * 16 : 14 + Math.random() * (W - 28)
+      this.flareX = clamp(x, FLARE_HALF + 2, W - FLARE_HALF - 2)
+      this.sfx.flareWarn()
+      this.showTip("flare", "Solar flare! When the surface glows and a column blinks, fire bursts up there. Move out of the way!")
+      return
+    }
+    const before = this.flareT
+    this.flareT += dt
+    if (before < FLARE_WARN && this.flareT >= FLARE_WARN) {
+      this.sfx.flareBurst()
+      if (!this.reduced) this.trauma = Math.max(this.trauma, 0.35)
+      this.burst(this.flareX, FLARE_BASE - 4, "#ffd040", 10)
+    }
+    if (this.flareT >= FLARE_WARN && this.flareT < FLARE_WARN + FLARE_BURN) {
+      const top = FLARE_BASE - FLARE_TALL * this.flareRise()
+      if (this.player.alive && Math.abs(this.player.x - this.flareX) < FLARE_HALF + 2 && this.player.y > top) this.hazardHit()
+      // It burns up any enemy that flies into it too, for points.
+      for (const e of this.enemies) {
+        if (!e.alive || e.kind === "mega" || e.state === "wait") continue
+        if (Math.abs(e.x - this.flareX) < FLARE_HALF + 3 && e.y > top && e.y < FLARE_BASE) this.killEnemy(e, true)
+      }
+      if (!this.reduced && Math.random() < 0.8) this.mote(this.flareX + (Math.random() - 0.5) * 12, top + Math.random() * 10, Math.random() < 0.5 ? "#fff0a0" : "#ff8a20")
+    }
+    if (this.flareT >= FLARE_WARN + FLARE_BURN) {
+      this.flareT = -1
+      // Flares come a little more often on each stage of the world.
+      const step = clamp(this.stage - 31, 0, 3)
+      this.flareNext = 5.5 - step * 0.6 + Math.random() * 3
+    }
+  },
+
+  // How far up the fire has shot (0 to 1): fast up, then it holds.
+  flareRise(this: Game): number {
+    const k = (this.flareT - FLARE_WARN) / 0.16
+    return clamp(k, 0, 1)
+  },
+
+  // Flames licking up from each enemy, drawn behind them, so they look on fire.
+  drawBurningEnemies(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.sunfireOn()) return
+    const t = this.time
+    for (const e of this.enemies) {
+      if (!e.alive || e.kind === "mega" || e.state === "wait") continue
+      if (e.y < -10 || e.y > H + 10) continue
+      const x = Math.round(e.x)
+      const y = Math.round(e.y)
+      ctx.globalAlpha = 0.28
+      ctx.fillStyle = "#ff6018"
+      ctx.fillRect(x - 6, y - 5, 12, 10)
+      ctx.globalAlpha = 1
+      // Diving: the flames stream back longer.
+      const stream = e.state === "dive" ? 3 : 0
+      for (let i = -1; i <= 1; i++) {
+        const flick = Math.floor(t * 14 + e.id * 3 + i * 5) % 3
+        const tall = 2 + flick + stream - Math.abs(i)
+        const fx = x + i * 3
+        for (let n = 0; n < tall; n++) {
+          ctx.fillStyle = n === 0 ? "#ffd040" : n < tall - 1 ? "#ff8a20" : "#ff4010"
+          ctx.fillRect(fx, y - 5 - n, 1, 1)
+        }
+      }
+    }
+  },
+
+  // The flare: its warning, then the column of fire.
+  drawFlareColumn(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.flareT < 0 || !this.sunfireOn()) return
+    const t = this.time
+    const x = Math.round(this.flareX)
+    if (this.flareT < FLARE_WARN) {
+      const k = this.flareT / FLARE_WARN
+      const blink = Math.floor(t * (8 + k * 10)) % 2 === 0
+      // The surface boils white-hot under the column.
+      const gy = FLARE_BASE - 6
+      const glow = ctx.createRadialGradient(x, gy, 1, x, gy, 12 + k * 8)
+      glow.addColorStop(0, `rgba(255, 255, 230, ${0.6 + k * 0.4})`)
+      glow.addColorStop(0.45, `rgba(255, 220, 100, ${0.4 + k * 0.4})`)
+      glow.addColorStop(1, "rgba(255, 120, 20, 0)")
+      ctx.fillStyle = glow
+      ctx.fillRect(x - 22, gy - 22, 44, 28)
+      // A faint wash inside the column marks where the fire will be.
+      ctx.fillStyle = `rgba(255, 240, 160, ${(blink ? 0.1 : 0.05) + k * 0.1})`
+      ctx.fillRect(x - FLARE_HALF, FLARE_BASE - FLARE_TALL, FLARE_HALF * 2 + 1, FLARE_TALL)
+      // The column's edges blink, dark lines so they show over the bright sea.
+      if (blink) {
+        const top = FLARE_BASE - FLARE_TALL
+        for (let y = FLARE_BASE; y > top; y -= 4) {
+          ctx.fillStyle = "#3a0402"
+          ctx.fillRect(x - FLARE_HALF - 1, y - 2, 1, 2)
+          ctx.fillRect(x + FLARE_HALF + 1, y - 2, 1, 2)
+          ctx.fillStyle = "#ffe060"
+          ctx.fillRect(x - FLARE_HALF, y - 2, 1, 2)
+          ctx.fillRect(x + FLARE_HALF, y - 2, 1, 2)
+        }
+      }
+      // Sparks spitting up from the spot.
+      for (let i = 0; i < 6; i++) {
+        const a = (t * 2 + i * 0.37) % 1
+        const sx = x + Math.round(Math.sin(i * 2.1 + t * 3) * 5)
+        const sy = Math.round(FLARE_BASE - a * (8 + k * 22))
+        ctx.fillStyle = i % 2 ? "#fff0a0" : "#ffb020"
+        ctx.fillRect(sx, sy, 1, 1)
+      }
+      return
+    }
+    const burn = this.flareT - FLARE_WARN
+    const fade = clamp((FLARE_BURN - burn) / 0.2, 0, 1)
+    const top = Math.round(FLARE_BASE - FLARE_TALL * this.flareRise())
+    ctx.globalAlpha = fade
+    for (let y = top; y < FLARE_BASE + 4; y++) {
+      const wob = Math.round(Math.sin(y * 0.35 + t * 18) * 1.5)
+      // It narrows a little toward the top.
+      const near = clamp((y - top) / 20, 0.4, 1)
+      const half = Math.round(FLARE_HALF * near)
+      ctx.fillStyle = "#c81e08"
+      ctx.fillRect(x - half - 1 + wob, y, half * 2 + 3, 1)
+      ctx.fillStyle = "#ff8a20"
+      ctx.fillRect(x - half + 1 + wob, y, half * 2 - 1, 1)
+      ctx.fillStyle = "#ffe060"
+      ctx.fillRect(x - Math.round(half / 2) + wob, y, Math.round(half / 2) * 2 + 1, 1)
+      ctx.fillStyle = "#fffbe8"
+      ctx.fillRect(x - 1 + wob, y, 3, 1)
+    }
+    // A flickering crown of fire at the top.
+    for (let i = -3; i <= 3; i++) {
+      const tall = 2 + (Math.floor(t * 20 + i * 7) % 4)
+      ctx.fillStyle = i === 0 ? "#fff0a0" : "#ff8a20"
+      ctx.fillRect(x + i * 2, top - tall, 1, tall)
+    }
+    ctx.globalAlpha = 1
+  },
+}
+
+export type SunfireMethods = typeof sunfireMethods
