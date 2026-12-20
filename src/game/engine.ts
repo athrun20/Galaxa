@@ -45,6 +45,7 @@ import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engin
 import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
 import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
 import { horizonAt } from "@/game/solar-scene"
+import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -286,6 +287,15 @@ export class Game {
   // The dive down to the sun after arriving from the magma world (seconds into
   // it, -1 when not happening).
   sunDiveT = -1
+  // The first world's journey (world1.ts): how far it has come (0 = stage 1,
+  // 4 = stage 5), when it last moved, which stage its clock belongs to, when
+  // that stage began, and whether the VOIDWING's distant pass has sounded.
+  journey = 0
+  journeyAt = 0
+  journeyStage = 0
+  stageStartAt = 0
+  vwPassHeard = false
+  vwPassAt = -1
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
   // until it comes (Infinity once it has been).
   stormT = -1
@@ -4913,6 +4923,7 @@ export interface Game
     CloneMethods,
     EventMethods,
     SunfireMethods,
+    World1Methods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -4931,4 +4942,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
