@@ -286,6 +286,7 @@ export class Game {
   // The dive down to the sun after arriving from the magma world (seconds into
   // it, -1 when not happening).
   sunDiveT = -1
+  sunDiveFrom = 78
   windDir = 1
   windNext = 8
   flareNext = 3.5
@@ -3648,7 +3649,9 @@ export class Game {
       const ease = k * k * (3 - 2 * k)
       this.starPush = lerp(8, 1, ease)
       this.player.x = W / 2
-      this.player.y = lerp(78, 166, ease)
+      // Bound for the sun, the ship stays high: it dives down to the surface
+      // once it arrives (see tickSunDive).
+      this.player.y = this.sunBound() ? 78 : lerp(78, 166, ease)
       this.trauma = 0.08 * (1 - ease)
     }
     const cues = this.descent ? [0.02, 0.55, 1.15, 2.1, 3.4, 4.7] : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
@@ -3714,7 +3717,7 @@ export class Game {
     this.starPush = 1
     this.trauma = 0
     this.player.x = W / 2
-    this.player.y = 166
+    if (!this.sunBound()) this.player.y = 166
     this.vx = 0
     this.descent = false
     this.swallowed = false
@@ -3755,7 +3758,9 @@ export class Game {
     if (this.bendFrom === "magma" && this.envId === "sun" && !this.reduced) {
       this.sunDiveT = 0
       this.bannerT = SUN_DIVE
-      this.player.y = SUN_DIVE_FROM
+      // It dives from wherever the warp left it.
+      this.sunDiveFrom = this.player.y < 160 ? this.player.y : SUN_DIVE_FROM
+      this.player.y = this.sunDiveFrom
       this.sfx.sunDive()
     }
   }
