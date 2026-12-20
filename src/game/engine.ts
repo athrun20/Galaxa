@@ -45,7 +45,7 @@ import { CLONE_FALL, CLONE_LIFE, type CloneMethods, cloneMethods } from "./engin
 import { type FormationMethods, type FormMotion, formationMethods } from "./engine-parts/formations"
 import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "./engine-parts/leviathan"
 import { horizonAt } from "@/game/solar-scene"
-import { type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
+import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
 export { W, H } from "./engine-parts/shared"
@@ -279,10 +279,13 @@ export class Game {
   meteors: Meteor[] = []
   // Solar flares (sunfire.ts): each one's column and time into it, and the
   // time until the next one comes on its own.
-  flares: { x: number; t: number }[] = []
+  flares: Flare[] = []
   // The solar wind (sunfire.ts): time into the current gust (-1 for none),
   // which way it blows, and the time until the next.
   windT = -1
+  // The dive down to the sun after arriving from the magma world (seconds into
+  // it, -1 when not happening).
+  sunDiveT = -1
   windDir = 1
   windNext = 8
   flareNext = 3.5
@@ -1345,6 +1348,7 @@ export class Game {
   }
 
   tick(dt: number) {
+    this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     if (this.mode === "playing") {
       this.stats.playSeconds += dt
       if (this.stage > this.stats.bestStage) this.stats.bestStage = this.stage
@@ -1498,6 +1502,7 @@ export class Game {
     this.steerPlayer(dt, this.mode === "playing")
 
     if (this.mode === "ready") {
+      if (this.sunDiveT >= 0) this.tickSunDive(dt)
       const mega = this.wave === "boss" ? this.enemies.find((e) => e.alive && e.kind === "mega") : undefined
       if (mega) this.updateMega(mega, dt)
       this.bannerT -= dt
@@ -3745,6 +3750,14 @@ export class Game {
     this.loadEnvironmentForStage(this.stage)
     this.hyperdriveCompleted = false
     this.openStage()
+    // Arriving at the sun from the magma world: the ship dives down through
+    // the corona to fly low over the surface (a longer start to the stage).
+    if (this.bendFrom === "magma" && this.envId === "sun" && !this.reduced) {
+      this.sunDiveT = 0
+      this.bannerT = SUN_DIVE
+      this.player.y = SUN_DIVE_FROM
+      this.sfx.sunDive()
+    }
   }
 
   initNextStage() {
@@ -3756,6 +3769,7 @@ export class Game {
   }
 
   openStage() {
+    this.sunDiveT = -1
     this.resetBossState()
     for (const b of this.bullets) b.alive = false
     this.rescue = null

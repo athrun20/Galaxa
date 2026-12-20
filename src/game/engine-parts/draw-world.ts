@@ -56,7 +56,16 @@ export const drawWorldMethods = {
       this.solarFuryNow += (want - this.solarFuryNow) * Math.min(1, dt * 3)
       const fury = this.solarFuryNow
       this.solarClock += dt * (1 + fury * 0.45) * (1 - calm * 0.6)
+      // Arriving from the magma world, the scene rises into place as the ship dives.
+      const drop = this.sunDiveDrop()
+      if (drop > 0) {
+        ctx.save()
+        ctx.fillStyle = "#050104"
+        ctx.fillRect(0, 0, W, Math.ceil(drop) + 1)
+        ctx.translate(0, Math.round(drop))
+      }
       paintSolarScene(ctx, this.reduced ? 2.5 : this.solarClock, fury, calm)
+      if (drop > 0) ctx.restore()
       if (this.mode !== "warp" && !this.reduced) this.drawSolarLife(ctx, 0, H)
       ctx.globalAlpha = 1
       return true

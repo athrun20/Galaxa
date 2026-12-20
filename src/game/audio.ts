@@ -199,6 +199,12 @@ export class Sfx {
   private noiseBuf: AudioBuffer | null = null
   // A second of steady noise, for long rumbles (made the first time it's needed).
   private rumbleBuf: AudioBuffer | null = null
+  // The sun's roar (see roar()): its volume and filter while it plays, how to
+  // stop it, and how many frames it has been silent.
+  private roarGain: GainNode | null = null
+  private roarFilter: BiquadFilterNode | null = null
+  private roarStop: (() => void) | null = null
+  private roarQuiet = 0
   private nextNote = 0
   private step = 0
   private theme: Theme = "off"
@@ -1306,6 +1312,19 @@ export class Sfx {
     }
   }
 
+  // Diving down to the sun: a long falling roar of wind and fire.
+  sunDive() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 2.0, 0.3, 2800, 240, 0.9, "bandpass", 0.05)
+      this.noiseBand(t + 0.3, 1.6, 0.18, 220, 90, 1, "lowpass", 0.4)
+      this.voice("sawtooth", 620, 110, t, 1.8, 0.05, 0.02)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The solar wind's warning: a rising, hollow whistle of wind.
   windWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
@@ -2294,6 +2313,69 @@ export class Sfx {
     if (!this.sfx) return
     const t = this.now()
     ;[0, 0.28, 0.56, 0.84].forEach((at) => this.blip(740, t + at, 0.06, "square", 0.035, this.sfx!, 520))
+  }
+
+  /* The sun's roar: a steady deep rumble that slowly breathes, set every
+     frame. `level` is its loudness (0 fades it out, and once silent it
+     stops); `heat` (0 to 1) opens it up, brighter and more ragged. */
+  roar(level: number, heat: number) {
+    if (!this.ctx || !this.sfx) return
+    const want = this.sfxOn ? level : 0
+    if (want <= 0.001 && !this.roarGain) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    try {
+      if (!this.roarGain) {
+        const buf = this.rumbleNoise()
+        if (!buf) return
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        src.loop = true
+        const low = ctx.createBiquadFilter()
+        low.type = "lowpass"
+        low.frequency.value = 220
+        low.Q.value = 0.9
+        // A slow swell, like breathing fire.
+        const lfo = ctx.createOscillator()
+        lfo.frequency.value = 0.18
+        const depth = ctx.createGain()
+        depth.gain.value = 45
+        lfo.connect(depth)
+        depth.connect(low.frequency)
+        const g = ctx.createGain()
+        g.gain.value = 0
+        src.connect(low)
+        low.connect(g)
+        g.connect(this.sfx)
+        src.start()
+        lfo.start()
+        this.roarGain = g
+        this.roarFilter = low
+        this.roarStop = () => {
+          src.stop()
+          lfo.stop()
+          src.disconnect()
+          lfo.disconnect()
+          depth.disconnect()
+          low.disconnect()
+          g.disconnect()
+        }
+        this.roarQuiet = 0
+      }
+      this.roarGain.gain.setTargetAtTime(want, t, 0.35)
+      // (Kept above about 200 Hz so phone speakers can play it.)
+      if (this.roarFilter) this.roarFilter.frequency.setTargetAtTime(220 + heat * 300, t, 0.4)
+      // Silent for a few seconds: stop it.
+      this.roarQuiet = want <= 0.001 ? this.roarQuiet + 1 : 0
+      if (this.roarQuiet > 240) {
+        this.roarStop?.()
+        this.roarGain = null
+        this.roarFilter = null
+        this.roarStop = null
+      }
+    } catch {
+      /* sound must never break the game */
+    }
   }
 
   private rumbleNoise(): AudioBuffer | null {
