@@ -1,0 +1,274 @@
+import type { Game } from "@/game/engine"
+import { H, W, clamp } from "./shared"
+
+// The black hole's dangers (stages 6–9; the Void's stage has its own pull).
+// Gravity surges (from stage 7): the ring round the dark pulses as a warning,
+// then for a moment the hole pulls, drawing the ship and every shot toward
+// it; steer against it. Slingshot rocks: a rock glints at the edge of the disk
+// and a dotted line shows where it will go, then it is flung out at the
+// ship; dodge it, or shoot it twice for points. Only one at a time, and not
+// during meteor showers or ambushes.
+// These are methods of Game; engine.ts attaches them to Game.prototype.
+
+// Where the hole is.
+const HX = 80
+const HY = 102
+// A surge: its warning, the pull, how hard it pulls the ship and bends the
+// shots, and the time between surges.
+const SURGE_WARN = 1.2
+const SURGE_PULL = 1.6
+const SURGE_SHIP = 26
+const SURGE_SHOTS = 55
+const SURGE_FIRST = 9
+// A slingshot rock: its warning, its speed, how hard it is, what it's worth,
+// and the time between rocks.
+const SLING_WARN = 0.9
+const SLING_SPEED = 78
+const SLING_HP = 2
+const SLING_POINTS = 150
+const SLING_FIRST = 5
+
+export type Sling = { x: number; y: number; vx: number; vy: number; t: number; hp: number; spin: number; hurt: number }
+
+export const gravityMethods = {
+  // Whether the black hole's dangers are on: its regular stages.
+  gravityOn(this: Game): boolean {
+    return this.envId === "rocks" && this.wave === "swarm" && !this.isBossStage() && this.mode === "playing"
+  },
+
+  // Clears them (a stage ending or starting).
+  endGravity(this: Game): void {
+    this.surgeT = -1
+    this.surgeNext = SURGE_FIRST
+    this.slings = []
+    this.slingNext = SLING_FIRST
+  },
+
+  tickGravity(this: Game, dt: number): void {
+    if (!this.gravityOn()) {
+      this.surgeT = -1
+      this.slings = []
+      return
+    }
+    const quiet = this.showerT < 0 && this.ambushT < 0 && this.player.alive
+    // Surges.
+    if (this.surgeT < 0) {
+      if (this.stage >= 7 && quiet && this.slings.length === 0) {
+        this.surgeNext -= dt
+        if (this.surgeNext <= 0) {
+          this.surgeT = 0
+          this.sfx.surgeWarn()
+          this.showTip("surge", "Gravity surge! When the ring pulses, the black hole pulls you and every shot toward it. Steer against it!")
+          // No rock comes until it has passed.
+          this.slingNext = Math.max(this.slingNext, SURGE_WARN + SURGE_PULL + 1)
+        }
+      }
+    } else {
+      const before = this.surgeT
+      this.surgeT += dt
+      if (before < SURGE_WARN && this.surgeT >= SURGE_WARN) this.sfx.surgePull()
+      if (this.surgeT >= SURGE_WARN && this.surgeT < SURGE_WARN + SURGE_PULL) {
+        const k = Math.sin(((this.surgeT - SURGE_WARN) / SURGE_PULL) * Math.PI)
+        // Shots bend toward the hole.
+        for (const b of this.bullets) {
+          if (!b.alive) continue
+          const dx = HX - b.x
+          const dy = HY - b.y
+          const d = Math.max(12, Math.hypot(dx, dy))
+          b.x += (dx / d) * SURGE_SHOTS * k * dt
+          b.y += (dy / d) * SURGE_SHOTS * 0.4 * k * dt
+        }
+        if (!this.reduced && Math.random() < 0.6) {
+          const a = Math.random() * Math.PI * 2
+          this.mote(HX + Math.cos(a) * 60, HY + Math.sin(a) * 40, Math.random() < 0.5 ? "#c8a8ff" : "#ffb070")
+        }
+      }
+      if (this.surgeT >= SURGE_WARN + SURGE_PULL) {
+        this.surgeT = -1
+        this.surgeNext = 10 + Math.random() * 4 - clamp(this.stage - 7, 0, 2)
+      }
+    }
+    // Slingshot rocks.
+    if (this.slings.length === 0 && this.surgeT < 0 && quiet) {
+      this.slingNext -= dt
+      if (this.slingNext <= 0) {
+        // From one end of the disk, aimed near the ship.
+        const side = Math.random() < 0.5 ? -1 : 1
+        const sx = HX + side * 62
+        const sy = HY + (Math.random() - 0.5) * 6
+        const tx = this.player.x + (Math.random() - 0.5) * 24
+        const ty = this.player.y + 10
+        const d = Math.hypot(tx - sx, ty - sy)
+        this.slings.push({ x: sx, y: sy, vx: ((tx - sx) / d) * SLING_SPEED, vy: ((ty - sy) / d) * SLING_SPEED, t: 0, hp: SLING_HP, spin: Math.random() * 6, hurt: 0 })
+        this.sfx.slingWarn()
+        this.showTip("sling", "A rock is being flung out of the disk! The dotted line shows its path. Dodge it or shoot it twice.")
+        // Come a little more often on each stage.
+        this.slingNext = 7 + Math.random() * 3 - clamp(this.stage - 6, 0, 3) * 0.7
+      }
+    }
+    for (const s of this.slings) {
+      const before = s.t
+      s.t += dt
+      s.hurt = Math.max(0, s.hurt - dt)
+      if (s.t < SLING_WARN) continue
+      if (before < SLING_WARN) this.sfx.slingThrow()
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.spin += dt * 5
+      if (!this.reduced && Math.random() < 0.7) this.mote(s.x - s.vx * 0.04, s.y - s.vy * 0.04, Math.random() < 0.5 ? "#ffb070" : "#8a6a50")
+      // Shot by the player.
+      for (const b of this.bullets) {
+        if (!b.alive || !b.friendly) continue
+        if (Math.abs(b.x - s.x) < 6 && Math.abs(b.y - s.y) < 7) {
+          b.alive = false
+          s.hp -= 1
+          s.hurt = 0.1
+          this.sfx.iceHit()
+          if (s.hp <= 0) {
+            this.burst(s.x, s.y, "#ffb070", 10)
+            this.burst(s.x, s.y, "#8a6a50", 8)
+            this.sfx.explode(false)
+            this.addScore(SLING_POINTS)
+            this.popup(s.x, s.y - 6, `${SLING_POINTS}`)
+          }
+          break
+        }
+      }
+      if (s.hp <= 0) continue
+      // Hitting the ship.
+      if (this.player.alive && Math.abs(s.x - this.player.x) < 7 && Math.abs(s.y - this.player.y) < 6) {
+        s.hp = 0
+        this.burst(s.x, s.y, "#ffb070", 8)
+        this.hazardHit()
+      }
+    }
+    this.slings = this.slings.filter((s) => s.hp > 0 && s.y < H + 10 && s.x > -10 && s.x < W + 10)
+  },
+
+  /* How far a surge pulls the ship this frame. Like the solar wind, the finger
+     steering the ship is pulled along too, so it drifts until you move. */
+  gravityPush(this: Game, dt: number): number {
+    if (this.surgeT < SURGE_WARN || this.mode !== "playing") return 0
+    const k = (this.surgeT - SURGE_WARN) / SURGE_PULL
+    if (k >= 1) return 0
+    const dx = HX - this.player.x
+    if (Math.abs(dx) < 2) return 0
+    const push = Math.sign(dx) * SURGE_SHIP * Math.sin(k * Math.PI) * Math.min(1, Math.abs(dx) / 30) * dt
+    this.pointerAim += push
+    this.pointerShip += push
+    return push
+  },
+
+  // How hard the ring round the dark is pulsing (0 to 1), for the scene.
+  surgeGlow(this: Game): number {
+    if (this.surgeT < 0) return 0
+    if (this.surgeT < SURGE_WARN) {
+      const k = this.surgeT / SURGE_WARN
+      return (0.5 + 0.5 * Math.sin(this.surgeT * (10 + k * 14))) * (0.4 + 0.6 * k)
+    }
+    const k = (this.surgeT - SURGE_WARN) / SURGE_PULL
+    return k < 1 ? Math.sin(k * Math.PI) : 0
+  },
+
+  /* The surge on screen: rings of violet light closing in on the hole while
+     it warns, then streaks of light rushing in toward it while it pulls. */
+  drawGravitySurge(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.surgeT < 0 || this.reduced) return
+    ctx.save()
+    if (this.surgeT < SURGE_WARN) {
+      const k = this.surgeT / SURGE_WARN
+      for (let i = 0; i < 2; i++) {
+        const u = (this.surgeT * 1.4 + i * 0.5) % 1
+        const r = 70 * (1 - u) + 18
+        ctx.strokeStyle = `rgba(200, 170, 255, ${(0.25 + 0.4 * k) * u})`
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.ellipse(HX, HY, r, r * 0.7, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    } else {
+      const k = (this.surgeT - SURGE_WARN) / SURGE_PULL
+      const s = Math.sin(Math.min(1, k) * Math.PI)
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2 + i * 0.37
+        const u = (this.surgeT * 1.8 + i * 0.29) % 1
+        const r0 = 90 * (1 - u) + 20
+        const r1 = r0 + 6 + 10 * s
+        ctx.strokeStyle = `rgba(${i % 3 === 0 ? "255, 200, 140" : "200, 170, 255"}, ${0.55 * s * u})`
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(HX + Math.cos(a) * r1, HY + Math.sin(a) * r1 * 0.75)
+        ctx.lineTo(HX + Math.cos(a) * r0, HY + Math.sin(a) * r0 * 0.75)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  },
+
+  /* The rocks: while one is about to be flung, a glint where it sits and a
+     dotted line along its path; then the rock itself, big and glowing hot
+     from the disk (so it can't be mistaken for the harmless rocks drifting
+     into the hole), its path still marked ahead of it, flashing white when hit. */
+  drawSlings(this: Game, ctx: CanvasRenderingContext2D): void {
+    for (const s of this.slings) {
+      const len = Math.hypot(s.vx, s.vy)
+      const ux = s.vx / len
+      const uy = s.vy / len
+      const warn = s.t < SLING_WARN
+      const k = warn ? s.t / SLING_WARN : 1
+      // Its path, dots marching outward.
+      for (let d = 8; d < 220; d += 5) {
+        const x = s.x + ux * d
+        const y = s.y + uy * d
+        if (y > H - 16 || x < 0 || x > W) break
+        const march = ((d / 5 - this.time * 10) % 3 + 3) % 3
+        if (march > 1.2) continue
+        const fade = warn ? 0.5 + 0.5 * k : Math.max(0, 0.7 - d / 160)
+        ctx.fillStyle = `rgba(255, 150, 70, ${fade})`
+        ctx.fillRect(Math.round(x), Math.round(y), 2, 1)
+      }
+      if (warn) {
+        // The glint.
+        const g = 2 + Math.round(k * 4)
+        ctx.fillStyle = Math.floor(this.time * 12) % 2 ? "#ffffff" : "#ff9040"
+        ctx.fillRect(Math.round(s.x) - g, Math.round(s.y), g * 2 + 1, 1)
+        ctx.fillRect(Math.round(s.x), Math.round(s.y) - g, 1, g * 2 + 1)
+        continue
+      }
+      const x = Math.round(s.x)
+      const y = Math.round(s.y)
+      // A hot glow round it.
+      ctx.save()
+      ctx.globalCompositeOperation = "lighter"
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 9)
+      glow.addColorStop(0, "rgba(255, 140, 50, 0.6)")
+      glow.addColorStop(1, "rgba(255, 60, 0, 0)")
+      ctx.fillStyle = glow
+      ctx.fillRect(x - 9, y - 9, 18, 18)
+      ctx.restore()
+      const rows =
+        Math.floor(s.spin) % 2 === 0
+          ? ["..##..", ".####.", "######", "######", ".####.", "..##.."]
+          : [".###..", "#####.", "######", ".#####", ".####.", "..##.."]
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          if (rows[r][c] !== "#") continue
+          ctx.fillStyle = "#1a0604"
+          ctx.fillRect(x - 3 + c - 1, y - 3 + r, 1, 1)
+          ctx.fillRect(x - 3 + c + 1, y - 3 + r, 1, 1)
+          ctx.fillRect(x - 3 + c, y - 3 + r + 1, 1, 1)
+        }
+      }
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          if (rows[r][c] !== "#") continue
+          const core = (r === 2 || r === 3) && c > 1 && c < 4
+          ctx.fillStyle = s.hurt > 0 ? "#ffffff" : core ? "#fff0b0" : (r + c) % 2 === 0 ? "#ff8a30" : "#d04a18"
+          ctx.fillRect(x - 3 + c, y - 3 + r, 1, 1)
+        }
+      }
+    }
+  },
+}
+
+export type GravityMethods = typeof gravityMethods

@@ -1312,6 +1312,54 @@ export class Sfx {
     }
   }
 
+  // A gravity surge's warning: a deep throb rising, like something drawing breath.
+  surgeWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 50, 90, t, 1.2, 0.08, 0.5)
+      this.voice("triangle", 100, 180, t + 0.1, 1.1, 0.03, 0.6)
+      this.noiseBand(t, 1.2, 0.1, 300, 900, 4, "bandpass", 0.9)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The pull itself: a long, falling, sucking whoosh.
+  surgePull() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.6, 0.24, 1800, 160, 1.4, "bandpass", 0.2)
+      this.voice("sine", 140, 45, t, 1.6, 0.07, 0.1)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A rock about to be flung: a bright, rising ping.
+  slingWarn() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("square", 880, 1320, t, 0.25, 0.03, 0.01)
+      this.voice("square", 880, 1320, t + 0.35, 0.25, 0.03, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The rock flung out: a whipping swoosh.
+  slingThrow() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.45, 0.22, 600, 3000, 2, "bandpass", 0.02)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Something huge passing far away: a low, slow drone that swells and fades.
   distantRoar() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

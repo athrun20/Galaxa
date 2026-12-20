@@ -202,7 +202,7 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 /* Paints the disk (and the dark and its bent images) into its own layer for
    this moment, and lays it over the sky. `spin` speeds the gas up (the dive
    into the hole). */
-function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number): void {
+function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, glow = 0): void {
   const list = mapDisk()
   const tex = makeSwirl()
   const pal = packed()
@@ -226,7 +226,7 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number): v
     let level: number
     if (s.kind === 3) {
       // The ring of trapped light: thin, steady and nearly white.
-      px[s.at] = pal[Math.min(top, Math.round(top * 0.86 * s.base * shimmer + 0.4))]
+      px[s.at] = pal[Math.min(top, Math.round(top * 0.86 * s.base * shimmer * (1 + glow * 0.4) + 0.4))]
       continue
     } else {
       // The gas turns: faster nearer the hole.
@@ -355,12 +355,24 @@ function paintJets(ctx: CanvasRenderingContext2D, time: number): void {
 
 /* The whole black hole scene for this moment. `rush` (1 normal, more as the
    ship dives in) speeds the gas and the stars. */
-export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1): void {
+export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0): void {
   const s = paintSky()
   if (s) ctx.drawImage(s, 0, 0)
   paintStars(ctx, time, 2.2 * rush)
   paintJets(ctx, time)
-  paintDisk(ctx, time, rush)
+  // A gravity surge: violet light swelling round the dark (under the disk,
+  // so the dark stays black).
+  if (glow > 0.02) {
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    const g = ctx.createRadialGradient(CX, CY, DARK, CX, CY, DARK + 22)
+    g.addColorStop(0, `rgba(190, 150, 255, ${0.55 * glow})`)
+    g.addColorStop(1, "rgba(120, 80, 255, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(CX - DARK - 22, CY - DARK - 22, (DARK + 22) * 2, (DARK + 22) * 2)
+    ctx.restore()
+  }
+  paintDisk(ctx, time, rush, glow)
 }
 
 // Gets the costly parts ready ahead of time (called while the game loads).

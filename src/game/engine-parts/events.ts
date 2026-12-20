@@ -131,6 +131,7 @@ export const eventMethods = {
     this.pod = null
     this.evTotal = 0
     this.endSunfire()
+    this.endGravity()
   },
 
   // Starts any event whose moment has come, and runs the ones going on.
