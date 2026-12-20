@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
 import { type Bullet, type Enemy, H, type Spot, W, clamp } from "./shared"
+import { sectorFor } from "@/game/sectors"
 
 // The Solar Furnace's dangers (stages 31–34): enemies burning as they fly,
 // trailing embers when they dive, and solar flares. A flare is a column of
@@ -171,7 +172,7 @@ export const sunfireMethods = {
     this.sunDiveT += dt
     const k = clamp(this.sunDiveT / SUN_DIVE, 0, 1)
     const ease = 1 - (1 - k) ** 3
-    this.player.y = SUN_DIVE_FROM + (166 - SUN_DIVE_FROM) * ease
+    this.player.y = this.sunDiveFrom + (166 - this.sunDiveFrom) * ease
     if (!this.reduced && k < 0.8 && Math.random() < 0.9) this.mote(this.player.x + (Math.random() - 0.5) * 6, this.player.y - 6, Math.random() < 0.5 ? "#fff0a0" : "#ff8a20")
     if (k >= 1) {
       this.sunDiveT = -1
@@ -186,10 +187,11 @@ export const sunfireMethods = {
     return 62 * (1 - k) ** 1.6
   },
 
-  // The ship is hidden in the corona's flash at the very start of the dive
-  // (it was at the bottom of the screen as the warp ended).
-  sunDiveHides(this: Game): boolean {
-    return this.sunDiveT >= 0 && this.sunDiveT < SUN_FLASH * 0.5
+  // Whether the warp now under way ends at the sun, coming from the magma
+  // world (the ship then stays high, ready to dive).
+  sunBound(this: Game): boolean {
+    if (this.reduced || this.bendFrom !== "magma" || this.pendingStage == null) return false
+    return sectorFor(this.pendingStage).env === "sun"
   },
 
   /* Over the scene during the dive: a blinding flash of the corona at first,
