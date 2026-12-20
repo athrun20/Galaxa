@@ -419,6 +419,8 @@ export const world1Methods = {
       ctx.imageSmoothingEnabled = mr < 30
       ctx.drawImage(m, mx - mr, my - mr, mr * 2, mr * 2)
     }
+    this.moonAt = { x: mx, y: my, r: mr }
+    this.drawCraters(ctx, mx, my, mr)
     this.drawVoidwingPass(ctx, mx, my, mr)
     // Earth.
     const size = earth.width * (er / EARTH[0][2])
@@ -684,6 +686,47 @@ export const world1Methods = {
       }
     }
     ctx.globalAlpha = 1
+  },
+
+  /* Where the VOIDWING's halves hit the Moon: a white-hot flash, rings of
+     dust spreading over its face, and two craters glowing orange, cooling
+     over several seconds. Kept to the Moon's disc. */
+  drawCraters(this: Game, ctx: CanvasRenderingContext2D, mx: number, my: number, mr: number): void {
+    const age = this.time - this.vwCraterAt
+    if (this.stage !== 5 || age < 0 || age > 7) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(mx, my, mr, 0, Math.PI * 2)
+    ctx.clip()
+    for (const side of [-1, 1]) {
+      const cx = mx + side * mr * 0.32
+      const cy = my + (side < 0 ? 0.18 : -0.22) * mr
+      // Dust rings spreading over the surface.
+      for (let i = 0; i < 2; i++) {
+        const k = (age - i * 0.25) / 2.2
+        if (k <= 0 || k >= 1) continue
+        ctx.strokeStyle = `rgba(220, 220, 230, ${0.6 * (1 - k)})`
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.ellipse(cx, cy, 2 + k * mr * 0.5, 1 + k * mr * 0.35, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      // The crater: dark, with a glowing heart cooling from white to red.
+      const heat = clamp(1 - age / 6, 0, 1)
+      ctx.fillStyle = "rgba(20, 20, 28, 0.7)"
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, 3.5, 2.5, 0, 0, Math.PI * 2)
+      ctx.fill()
+      if (heat > 0) {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 7)
+        g.addColorStop(0, `rgba(255, ${Math.round(140 + 110 * heat)}, ${Math.round(60 + 140 * heat * heat)}, ${heat})`)
+        g.addColorStop(0.4, `rgba(255, 90, 20, ${0.6 * heat})`)
+        g.addColorStop(1, "rgba(255, 60, 0, 0)")
+        ctx.fillStyle = g
+        ctx.fillRect(cx - 7, cy - 7, 14, 14)
+      }
+    }
+    ctx.restore()
   },
 
   /* Stage 4: far away, the VOIDWING glides slowly across the face of the

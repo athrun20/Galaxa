@@ -19,7 +19,8 @@ const DROP_FROM = 1.3
 const DROP_TO = 2.45
 const HORN = 2.5
 // Its death, in seconds: explosions run along its wounds, it snaps in half,
-// and the halves fall away towards Earth and burn up.
+// and the halves fall away to the Moon and crash into it (BURN_UP is when
+// they hit).
 export const VOIDWING_FALL = 3.4
 const SNAP = 1.0
 const BURN_UP = 2.9
@@ -240,21 +241,34 @@ export const voidwingMethods = {
   },
 
   // Where each half of the broken ship is, `fall` seconds into its death:
-  // drifting apart, turning, dropping towards Earth and shrinking away.
+  // drifting apart and turning, then pulled down onto the Moon, shrinking
+  // away into the distance until it hits the surface.
   voidwingHalf(this: Game, fall: number, side: number): { x: number; y: number; a: number; s: number } {
     const u = Math.max(0, fall - SNAP)
+    const k = clamp(u / (BURN_UP - SNAP), 0, 1)
+    const hit = this.voidwingCrater(side)
+    const pull = k ** 1.7
+    const freeX = this.bossX + side * (u * 16 + u * u * 4)
+    const freeY = this.bossY + u * 6 + u * u * 6
     return {
-      x: this.bossX + side * (u * 16 + u * u * 4),
-      y: this.bossY + u * u * 20 + u * 6,
+      x: lerp(freeX, hit.x, pull),
+      y: lerp(freeY, hit.y, pull),
       a: side * (u * 0.55 + u * u * 0.12),
-      s: 1 - clamp(u / (VOIDWING_FALL - SNAP), 0, 1) * 0.55,
+      s: 1 - k * 0.88,
     }
+  },
+
+  // Where each half crashes into the Moon (on its face, as it is now).
+  voidwingCrater(this: Game, side: number): { x: number; y: number } {
+    const m = this.moonAt
+    return { x: m.x + side * m.r * 0.32, y: m.y + (side < 0 ? 0.18 : -0.22) * m.r }
   },
 
   /* Its death, step by step: a chain of explosions along its wounds while it
      shudders, a huge blast as it snaps in half, then the two halves fall away
-     towards Earth trailing fire and smoke, glowing as they hit the atmosphere,
-     and burn up in two last flashes. */
+     to the Moon trailing fire and smoke, shrinking into the distance, and
+     crash into its surface in two bright flashes (the craters glow on while
+     the fireworks play; see world1.ts). */
   tickVoidwingFall(this: Game): void {
     const fall = VOIDWING_FALL - this.bossFall
     const cue = (step: number, at: number) => fall >= at && this.ruinStep < step
@@ -288,11 +302,13 @@ export const voidwingMethods = {
     if (cue(11, BURN_UP)) {
       this.ruinStep = 11
       for (const side of [-1, 1]) {
-        const h = this.voidwingHalf(fall, side)
-        this.burst(h.x, h.y, "#ffd24a", 10)
+        const h = this.voidwingCrater(side)
+        this.burst(h.x, h.y, "#fff6d2", 10)
+        this.burst(h.x, h.y, "#9a9aa8", 8)
       }
-      this.sfx.explode(false)
-      this.bump(0.4)
+      this.vwCraterAt = this.time
+      this.sfx.explode(true)
+      this.bump(0.6)
     }
   },
 
@@ -335,10 +351,10 @@ export const voidwingMethods = {
       ctx.fillStyle = Math.floor(t * 16) % 2 ? "#ffb024" : "#ff5a12"
       ctx.fillRect(side < 0 ? x - 2 : x, y - 16, 2, 30)
       ctx.restore()
-      // Re-entry: a growing glow on its underside as it falls towards Earth.
+      // Burning as it falls: fire along its torn side, fading as it shrinks away.
       if (gone < 1) {
-        this.phoenixGlow(ctx, h.x + side * 6 * h.s, h.y + 10 * h.s, 10 + burn * 18, (0.25 + 0.6 * burn) * (1 - gone), true)
-        this.phoenixGlow(ctx, h.x + side * 4 * h.s, h.y - 2, 6 * h.s, 0.6 * (1 - gone))
+        this.phoenixGlow(ctx, h.x - side * 4 * h.s, h.y, (8 + burn * 6) * Math.max(0.4, h.s), (0.55 - 0.25 * burn) * (1 - gone), true)
+        this.phoenixGlow(ctx, h.x, h.y, 5 * h.s, 0.5 * (1 - gone))
       }
     }
     // The blast as it snaps.
@@ -351,12 +367,12 @@ export const voidwingMethods = {
       ctx.arc(x, y, 6 + snap * 180, 0, Math.PI * 2)
       ctx.stroke()
     }
-    // The last flashes as both halves burn up.
-    if (fall > BURN_UP && fall < BURN_UP + 0.35) {
-      const k = (fall - BURN_UP) / 0.35
+    // The flashes as both halves hit the Moon.
+    if (fall > BURN_UP && fall < BURN_UP + 0.45) {
+      const k = (fall - BURN_UP) / 0.45
       for (const side of [-1, 1]) {
-        const h = this.voidwingHalf(BURN_UP, side)
-        this.phoenixGlow(ctx, h.x, h.y, 8 + k * 30, 1 - k, true)
+        const h = this.voidwingCrater(side)
+        this.phoenixGlow(ctx, h.x, h.y, 6 + k * 26, 1 - k, true)
       }
     }
   },
