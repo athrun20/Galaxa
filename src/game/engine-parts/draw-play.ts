@@ -19,6 +19,7 @@ export const drawPlayMethods = {
     this.drawCoreFire(ctx)
     this.drawFlares(ctx)
     this.drawWind(ctx)
+    this.drawSunDive(ctx)
     this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
@@ -545,7 +546,7 @@ export const drawPlayMethods = {
         const ee = k * k
         this.drawShip(ctx, lerp(this.captureFromX, boss.x, ee), lerp(this.captureFromY, boss.y + 6, ee), false, "pulse")
       }
-    } else if (this.mode !== "victory" && this.player.alive && (this.mode === "ready" || this.mode === "warp" || this.mode === "arrive" || this.player.invuln <= 0 || Math.floor(this.time * 16) % 2 === 0)) {
+    } else if (this.mode !== "victory" && this.player.alive && !this.sunDiveHides() && (this.mode === "ready" || this.mode === "warp" || this.mode === "arrive" || this.player.invuln <= 0 || Math.floor(this.time * 16) % 2 === 0)) {
       let sx = this.player.x
       let sy = this.player.y
       if (this.mode === "warp" && !this.landing && !this.descent && this.warpT > 1.75 && this.warpT < 3.45) {
