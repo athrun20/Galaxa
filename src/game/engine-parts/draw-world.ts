@@ -11,6 +11,21 @@ import { paintEntryLife, paintHoleLife, paintHorizonCap, paintMagmaLife, paintSu
 const HYPER_X = W / 2
 const HYPER_Y = 74
 
+// The scratch canvas the sun scene is painted on before the shimmer bends it.
+let heat: HTMLCanvasElement | null = null
+function heatCanvas(): HTMLCanvasElement | null {
+  if (heat) return heat
+  if (typeof document === "undefined") return null
+  heat = document.createElement("canvas")
+  heat.width = W
+  heat.height = H
+  return heat
+}
+
+// The warm light thrown up by the sun onto sprites (see litOf, heatOf).
+const lit = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+const rim = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+
 export const drawWorldMethods = {
   muteWarLane(this: Game, g: CanvasRenderingContext2D): void {
     const img = g.getImageData(0, 0, W, H)
@@ -56,16 +71,27 @@ export const drawWorldMethods = {
       this.solarFuryNow += (want - this.solarFuryNow) * Math.min(1, dt * 3)
       const fury = this.solarFuryNow
       this.solarClock += dt * (1 + fury * 0.45) * (1 - calm * 0.6)
-      // Arriving from the magma world, the scene rises into place as the ship dives.
-      const drop = this.sunDiveDrop()
-      if (drop > 0) {
-        ctx.save()
-        ctx.fillStyle = "#050104"
-        ctx.fillRect(0, 0, W, Math.ceil(drop) + 1)
-        ctx.translate(0, Math.round(drop))
+      // The scene is painted off screen first, so the heat shimmer can bend it.
+      const sc = heatCanvas()
+      const g = sc?.getContext("2d")
+      if (!sc || !g) {
+        paintSolarScene(ctx, this.reduced ? 2.5 : this.solarClock, fury, calm)
+      } else {
+        g.clearRect(0, 0, W, H)
+        // Arriving from the magma world, the scene rises into place as the ship dives.
+        const drop = this.sunDiveDrop()
+        g.save()
+        if (drop > 0) {
+          g.fillStyle = "#050104"
+          g.fillRect(0, 0, W, Math.ceil(drop) + 1)
+          g.translate(0, Math.round(drop))
+        }
+        paintSolarScene(g, this.reduced ? 2.5 : this.solarClock, fury, calm)
+        g.restore()
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(sc, 0, 0)
+        if (!this.reduced && this.mode !== "warp") this.drawHeatShimmer(ctx, sc, calm)
       }
-      paintSolarScene(ctx, this.reduced ? 2.5 : this.solarClock, fury, calm)
-      if (drop > 0) ctx.restore()
       if (this.mode !== "warp" && !this.reduced) this.drawSolarLife(ctx, 0, H)
       ctx.globalAlpha = 1
       return true
@@ -146,8 +172,79 @@ export const drawWorldMethods = {
     ctx.drawImage(ink, x + 1, y, w, h)
     ctx.drawImage(ink, x, y - 1, w, h)
     ctx.drawImage(ink, x, y + 1, w, h)
-    ctx.drawImage(spr, x, y, w, h)
+    if (this.sunLit()) {
+      // Over the sun: its fire lights the underside, a glowing edge below and
+      // a warm wash over the lower part, stronger the lower it flies.
+      const near = clamp((y - 30) / 120, 0.35, 1)
+      ctx.globalAlpha = near
+      ctx.drawImage(this.heatOf(spr), x, y + 1, w, h)
+      ctx.globalAlpha = 1
+      ctx.drawImage(spr, x, y, w, h)
+      ctx.globalAlpha = near
+      ctx.drawImage(this.litOf(spr), x, y, w, h)
+    } else ctx.drawImage(spr, x, y, w, h)
     ctx.restore()
+  },
+
+  // Whether sprites are lit by the sun from below (the Solar Furnace, in play).
+  sunLit(this: Game): boolean {
+    return this.envId === "sun" && this.mode !== "title" && this.mode !== "ending" && this.mode !== "victory" && this.mode !== "warp"
+  },
+
+  // A sprite's silhouette in the orange of firelight (its glowing lower edge).
+  heatOf(this: Game, spr: HTMLCanvasElement): HTMLCanvasElement {
+    const hit = rim.get(spr)
+    if (hit) return hit
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, spr.width)
+    canvas.height = Math.max(1, spr.height)
+    const g = canvas.getContext("2d")
+    if (!g) return spr
+    g.drawImage(spr, 0, 0)
+    g.globalCompositeOperation = "source-in"
+    g.fillStyle = "#ff9a3a"
+    g.fillRect(0, 0, canvas.width, canvas.height)
+    rim.set(spr, canvas)
+    return canvas
+  },
+
+  // A sprite's lower part washed with warm light (drawn over the sprite).
+  litOf(this: Game, spr: HTMLCanvasElement): HTMLCanvasElement {
+    const hit = lit.get(spr)
+    if (hit) return hit
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, spr.width)
+    canvas.height = Math.max(1, spr.height)
+    const g = canvas.getContext("2d")
+    if (!g) return spr
+    g.drawImage(spr, 0, 0)
+    g.globalCompositeOperation = "source-in"
+    const grad = g.createLinearGradient(0, 0, 0, canvas.height)
+    grad.addColorStop(0, "rgba(255, 150, 60, 0)")
+    grad.addColorStop(0.45, "rgba(255, 150, 60, 0)")
+    grad.addColorStop(1, "rgba(255, 140, 50, 0.5)")
+    g.fillStyle = grad
+    g.fillRect(0, 0, canvas.width, canvas.height)
+    lit.set(spr, canvas)
+    return canvas
+  },
+
+  /* The heat shimmer: the air over the sun wavers, rows of the scene sliding
+     a pixel or two side to side, strongest along the horizon, gentle over the
+     surface and fading out high in the sky. Only the scene wavers, never the
+     ships or shots. */
+  drawHeatShimmer(this: Game, ctx: CanvasRenderingContext2D, sc: HTMLCanvasElement, calm: number): void {
+    const t = this.time
+    const top = 56
+    const bottom = H - 16
+    const strength = 1 - calm * 0.5
+    for (let y = top; y < bottom; y++) {
+      const d = y - 122
+      // Peak at the horizon, gentler over the surface, fading up into the sky.
+      const amp = (d > 0 ? 0.7 + 0.6 * Math.exp(-((d / 12) ** 2)) : 1.2 * Math.exp(-((d / 18) ** 2))) * strength
+      const off = Math.round(Math.sin(y * 0.55 + t * 6.5) * amp + Math.sin(y * 0.19 - t * 3.3) * amp * 0.6)
+      if (off !== 0) ctx.drawImage(sc, 0, y, W, 1, off, y, W, 1)
+    }
   },
 
   shot(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
