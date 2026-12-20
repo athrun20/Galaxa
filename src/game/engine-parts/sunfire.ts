@@ -19,6 +19,29 @@ const FLARE_TALL = 112
 // When the first flare comes after a stage starts.
 const FLARE_FIRST = 3.5
 
+/* The heat around a burning enemy: a soft round glow that fades to nothing
+   at its edge (a square one looked like a hit box). Painted once. */
+const GLOW_R = 9
+let glowCanvas: HTMLCanvasElement | null = null
+
+function burnGlow(): HTMLCanvasElement | null {
+  if (glowCanvas) return glowCanvas
+  if (typeof document === "undefined") return null
+  const c = document.createElement("canvas")
+  c.width = GLOW_R * 2
+  c.height = GLOW_R * 2
+  const g = c.getContext("2d")
+  if (!g) return null
+  const grad = g.createRadialGradient(GLOW_R, GLOW_R, 0, GLOW_R, GLOW_R, GLOW_R)
+  grad.addColorStop(0, "rgba(255, 110, 30, 0.38)")
+  grad.addColorStop(0.55, "rgba(255, 70, 16, 0.16)")
+  grad.addColorStop(1, "rgba(255, 40, 0, 0)")
+  g.fillStyle = grad
+  g.fillRect(0, 0, GLOW_R * 2, GLOW_R * 2)
+  glowCanvas = c
+  return c
+}
+
 export const sunfireMethods = {
   // Whether flares and burning enemies are on: the sun's regular stages.
   sunfireOn(this: Game): boolean {
@@ -93,15 +116,13 @@ export const sunfireMethods = {
   drawBurningEnemies(this: Game, ctx: CanvasRenderingContext2D): void {
     if (!this.sunfireOn()) return
     const t = this.time
+    const glow = burnGlow()
     for (const e of this.enemies) {
       if (!e.alive || e.kind === "mega" || e.state === "wait") continue
       if (e.y < -10 || e.y > H + 10) continue
       const x = Math.round(e.x)
       const y = Math.round(e.y)
-      ctx.globalAlpha = 0.28
-      ctx.fillStyle = "#ff6018"
-      ctx.fillRect(x - 6, y - 5, 12, 10)
-      ctx.globalAlpha = 1
+      if (glow) ctx.drawImage(glow, x - GLOW_R, y - GLOW_R - 1)
       // Diving: the flames stream back longer.
       const stream = e.state === "dive" ? 3 : 0
       for (let i = -1; i <= 1; i++) {
