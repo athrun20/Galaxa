@@ -2118,6 +2118,17 @@ export class Sfx {
     ;[262, 330, 392, 523].forEach((f, i) => this.blip(f, t + i * 0.11, 0.14, "square", 0.05, bus))
   }
 
+  // A milestone: a bright rising arpeggio with a sparkle on top and a
+  // ringing chord to finish.
+  milestone() {
+    const bus = this.sfx
+    if (!bus || !this.sfxOn) return
+    const t = this.now()
+    ;[523, 659, 784, 1046, 1318].forEach((f, i) => this.blip(f, t + i * 0.075, 0.14, "square", 0.05, bus))
+    ;[1568, 2093, 2637].forEach((f, i) => this.blip(f, t + 0.42 + i * 0.05, 0.1, "triangle", 0.035, bus))
+    ;[523, 659, 784, 1046].forEach((f) => this.blip(f, t + 0.6, 0.7, "triangle", 0.03, bus))
+  }
+
   mission() {
     const bus = this.sfx
     if (!bus) return
