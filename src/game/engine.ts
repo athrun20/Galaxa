@@ -320,6 +320,8 @@ export class Game {
   // and from which side; and enemies' wrecks being pulled into the hole.
   holeGrow = 1
   holeShiftX = 0
+  // The black hole flaring as the Void roars (1 and more: full, fading).
+  holeFlare = 0
   // How long the stage has waited, its enemies all gone, for rocks to pass.
   clearHold = 0
   holeShiftY = 0

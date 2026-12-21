@@ -597,9 +597,11 @@ export function holeY(): number {
   return CY + shiftY
 }
 
-// Where the outer part of the disk is on one side (-1 left, 1 right), on screen.
+// Where the outer part of the disk is on one side (-1 left, 1 right), on
+// screen. (Once the hole has grown, its disk runs off the screen's sides:
+// then the point is kept just inside the edge.)
 export function diskEnd(side: number): { x: number; y: number } {
-  return lean(side * 62 * scale, 0)
+  return lean(side * Math.min(62 * scale, 66), 0)
 }
 
 /* A star torn apart by the hole (k from 0 to 1 over its life): it falls in

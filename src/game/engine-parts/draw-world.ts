@@ -46,6 +46,29 @@ const HOLE_EXIT_HOLE = { x: 80, y: 102 }
 // violet and blue, then white near its end.
 const TUNNEL = ["#5e1656", "#b42c30", "#f27c18", "#ffcc66", "#7a4cff", "#3ee0ff", "#c8f4ff"]
 
+/* An outline of an ellipse in whole pixels (two thick if `thick` is 2);
+   with `sparse`, every other pixel only (a faint ring, in pixel art). */
+function pixelRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, sparse: boolean, thick: number): void {
+  const steps = Math.max(12, Math.ceil(Math.PI * (rx + ry) * 1.1))
+  let lx = Number.NaN
+  let ly = Number.NaN
+  let n = 0
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2
+    const x = Math.round(cx + Math.cos(a) * rx)
+    const y = Math.round(cy + Math.sin(a) * ry)
+    if (x === lx && y === ly) continue
+    lx = x
+    ly = y
+    n++
+    if (sparse && n % 2 === 1) continue
+    if (x < -2 || x > W + 1 || y < -2 || y > H + 1) continue
+    ctx.fillRect(x, y, 1, 1)
+    // The second pixel of a thick ring, on its inner side.
+    if (thick > 1) ctx.fillRect(x - Math.sign(Math.round(Math.cos(a) * 2)), y - Math.sign(Math.round(Math.sin(a) * 2)), 1, 1)
+  }
+}
+
 export const drawWorldMethods = {
   muteWarLane(this: Game, g: CanvasRenderingContext2D): void {
     const img = g.getImageData(0, 0, W, H)
@@ -76,7 +99,9 @@ export const drawWorldMethods = {
         if (this.warpT >= SWALLOW.tunnel) this.drawHoleTunnel(ctx)
         return true
       }
-      const rush = this.mode === "warp" && this.descent ? 1 + Math.min(2.4, this.warpT * 0.85) : 1
+      // The disk spins faster as the ship falls in, and while the Void makes
+      // its last move (the hole pulling harder than ever).
+      const rush = this.mode === "warp" && this.descent ? 1 + Math.min(2.4, this.warpT * 0.85) : this.vdConsume >= 0 ? 2.2 : 1
       this.growHole()
       paintHoleLife(ctx, this.time, rush, this.surgeGlow(), this.tearPhase(), this.tearSide)
       return true
@@ -402,13 +427,8 @@ export const drawWorldMethods = {
     // The edge: a ring of light rushing out from the hole, once.
     if (t >= SWALLOW.horizon && t < SWALLOW.horizon + 0.45) {
       const k = (t - SWALLOW.horizon) / 0.45
-      ctx.globalAlpha = 1 - k
-      ctx.strokeStyle = "#fff6d0"
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.ellipse(HOLE_EXIT_HOLE.x, HOLE_EXIT_HOLE.y, 40 + k * 110, (40 + k * 110) * 0.7, 0, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.globalAlpha = 1
+      ctx.fillStyle = "#fff6d0"
+      pixelRing(ctx, HOLE_EXIT_HOLE.x, HOLE_EXIT_HOLE.y, 40 + k * 110, (40 + k * 110) * 0.7, k > 0.55, 2)
     }
     // The dark closing in over everything, then lifting off the tunnel.
     let veil = 0
@@ -449,12 +469,11 @@ export const drawWorldMethods = {
       const cy = TUNNEL_Y + Math.cos(t * 1.4 + z * 3) * 4 * (1 - z)
       // Later in the fall the colours run cooler.
       const step = Math.floor(z * 4 + t * 1.6 + (i % 2)) % TUNNEL.length
-      ctx.globalAlpha = Math.min(1, z * 2.4) * (0.95 - z * 0.45)
-      ctx.strokeStyle = TUNNEL[step] ?? "#ffffff"
-      ctx.lineWidth = z > 0.6 ? 2 : 1
-      ctx.beginPath()
-      ctx.ellipse(cx, cy, r, r * 0.78, 0, 0, Math.PI * 2)
-      ctx.stroke()
+      // Drawn in hard pixels like everything else: faint rings (far away,
+      // or just appearing) are drawn every other pixel instead of see-through.
+      const fade = Math.min(1, z * 2.4)
+      ctx.fillStyle = TUNNEL[step] ?? "#ffffff"
+      pixelRing(ctx, cx, cy, r, r * 0.78, fade < 0.55, z > 0.6 ? 2 : 1)
     }
     // Streaks of light flying past.
     for (let i = 0; i < 22; i++) {
@@ -462,20 +481,22 @@ export const drawWorldMethods = {
       const z = (((i * 0.137 + t * 1.3) % 1) + 1) % 1
       const d0 = 4 + 120 * z * z
       const d1 = d0 + 4 + 30 * z
-      ctx.globalAlpha = Math.min(1, z * 2)
       ctx.fillStyle = i % 3 === 0 ? "#3ee0ff" : i % 3 === 1 ? "#ffcc66" : "#f4f4f4"
-      for (let d = d0; d < d1; d += 1) ctx.fillRect(Math.round(W / 2 + Math.cos(a) * d), Math.round(TUNNEL_Y + Math.sin(a) * d * 0.78), 1, 1)
+      const gap = z < 0.4 ? 2 : 1
+      for (let d = d0; d < d1; d += gap) ctx.fillRect(Math.round(W / 2 + Math.cos(a) * d), Math.round(TUNNEL_Y + Math.sin(a) * d * 0.78), 1, 1)
     }
-    ctx.globalAlpha = 1
-    // The way out, brightening at the far end.
-    const glow = clamp((this.warpT - (SWALLOW.burst - 0.8)) / 0.8, 0, 1)
-    if (glow > 0) {
-      const g = ctx.createRadialGradient(W / 2, TUNNEL_Y, 0, W / 2, TUNNEL_Y, 10 + glow * 24)
-      g.addColorStop(0, "rgba(255, 255, 255, 1)")
-      g.addColorStop(0.4, `rgba(200, 240, 255, ${0.8 * glow})`)
-      g.addColorStop(1, "rgba(120, 200, 255, 0)")
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, W, H)
+    // The way out, brightening at the far end: a pixel star of light in
+    // stepped rings, white in the middle.
+    const glow = clamp((this.warpT - (SWALLOW.burst - 1.1)) / 1.1, 0, 1)
+    const out = ["#3ee0ff", "#9ef0ff", "#e8fbff", "#ffffff"]
+    for (let i = 0; i < out.length; i++) {
+      const r = Math.round((2 + glow * 16) * (1 - i * 0.24))
+      if (r < 1) continue
+      ctx.fillStyle = out[i] ?? "#ffffff"
+      for (let y = -r; y <= r; y++) {
+        const w = Math.round(Math.sqrt(r * r - y * y) * 1.15)
+        ctx.fillRect(W / 2 - w, TUNNEL_Y + y, w * 2 + 1, 1)
+      }
     }
   },
 
@@ -487,12 +508,8 @@ export const drawWorldMethods = {
     for (let i = 0; i < 3; i++) {
       const k = (t - i * 0.14) / 0.9
       if (k <= 0 || k >= 1) continue
-      ctx.globalAlpha = (1 - k) * 0.9
-      ctx.strokeStyle = i === 1 ? "#3ee0ff" : "#fff6d0"
-      ctx.lineWidth = i === 0 ? 2 : 1
-      ctx.beginPath()
-      ctx.ellipse(EXIT_X, EXIT_Y, 4 + k * 120, (4 + k * 120) * 0.8, 0, 0, Math.PI * 2)
-      ctx.stroke()
+      ctx.fillStyle = i === 1 ? "#3ee0ff" : "#fff6d0"
+      pixelRing(ctx, EXIT_X, EXIT_Y, 4 + k * 120, (4 + k * 120) * 0.8, k > 0.5, i === 0 ? 2 : 1)
     }
     // The white of the burst, fading off the new world.
     const white = clamp(1 - t / 0.55, 0, 1)

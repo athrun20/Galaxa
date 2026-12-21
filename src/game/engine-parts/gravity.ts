@@ -2,7 +2,8 @@ import type { Game } from "@/game/engine"
 import { diskEnd, heartbeat, holeDark, holeScale, holeX, holeY, setHoleMotion, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
-// The black hole's dangers (stages 6–9; the Void's stage has its own pull).
+// The black hole's dangers (stages 6–9, and in the Void's fight: surges from
+// its second phase, rocks too in its third).
 // Gravity surges (from stage 7): the ring round the dark pulses as a warning,
 // then for a moment the hole pulls, drawing the ship and every shot toward
 // it; steer against it. Slingshot rocks: a rock glints at the edge of the disk
@@ -45,7 +46,17 @@ export type Sling = { x: number; y: number; vx: number; vy: number; t: number; h
 export const gravityMethods = {
   // Whether the black hole's dangers are on: its regular stages.
   gravityOn(this: Game): boolean {
-    return this.envId === "rocks" && this.wave === "swarm" && !this.isBossStage() && this.mode === "playing"
+    if (this.envId !== "rocks" || this.mode !== "playing") return false
+    return (this.wave === "swarm" && !this.isBossStage()) || this.voidHoleOn()
+  },
+
+  /* Whether the black hole is fighting alongside the Void: from its second
+     phase, while it is up and fighting (not waking, roaring, making its last
+     move, or dying). */
+  voidHoleOn(this: Game): boolean {
+    if (this.stage !== 10 || this.wave !== "boss" || this.voidBirth || this.vdWake >= 0 || this.vdRage >= 0 || this.vdConsume >= 0) return false
+    const e = this.enemies.find((q) => q.alive && this.isVoid(q))
+    return !!e && this.bossPhase(e) >= 2
   },
 
   /* Grows the hole toward its size for this stage, smoothly (snapping when a
@@ -74,7 +85,11 @@ export const gravityMethods = {
     let tx = 0
     let ty = 0
     const live = this.mode === "playing" || this.mode === "ready" || this.mode === "down" || this.mode === "bonus"
-    if (this.wave === "swarm" && !this.isBossStage() && live) {
+    this.holeFlare = Math.max(0, this.holeFlare - dt * 1.1)
+    // (Lively in the Void's fight too, once it is up, but still while it
+    // rises out of the hole and when it is dragged back in.)
+    const fighting = this.stage === 10 && this.wave === "boss" && !this.voidBirth && this.vdWake < 0 && this.bossFall <= 0 && this.enemies.some((e) => e.alive && this.isVoid(e))
+    if (((this.wave === "swarm" && !this.isBossStage()) || fighting) && live) {
       // The slow sway.
       tx = 3 * Math.sin(this.time * 0.48)
       ty = 2 * Math.sin(this.time * 0.7 + 1)
@@ -86,6 +101,15 @@ export const gravityMethods = {
         const d = Math.hypot(dx, dy) || 1
         tx += (dx / d) * 7 * k
         ty += (dy / d) * 7 * k
+      }
+      // Answering the Void's roar: a jolt toward the ship.
+      if (this.holeFlare > 0) {
+        const dx = this.player.x - 80
+        const dy = this.player.y - 102
+        const d = Math.hypot(dx, dy) || 1
+        const f = Math.sin(Math.min(1, this.holeFlare) * Math.PI)
+        tx += (dx / d) * 6 * f
+        ty += (dy / d) * 6 * f
       }
     }
     const ease = 1 - Math.exp(-dt * 6)
@@ -209,20 +233,26 @@ export const gravityMethods = {
     if (this.envId === "rocks" && this.mode === "playing") this.tickTear(dt)
     if (!this.gravityOn()) {
       this.surgeT = -1
-      // Only rocks left over from the last stage, flying on.
+      // Rocks already flung fly on, harmless (one not yet thrown is dropped).
+      this.slings = this.slings.filter((s) => s.loose || s.t >= SLING_WARN)
+      for (const s of this.slings) s.loose = true
       for (const s of this.slings) {
         s.x += s.vx * dt
         s.y += s.vy * dt
         s.spin += dt * 5
       }
-      this.slings = this.slings.filter((s) => s.loose && s.y < H + 10 && s.x > -10 && s.x < W + 10)
+      this.slings = this.slings.filter((s) => s.y < H + 10 && s.x > -10 && s.x < W + 10)
       return
     }
     // (Nothing new starts once the enemies are all gone.)
     const quiet = this.showerT < 0 && this.ambushT < 0 && this.player.alive && this.enemies.some((e) => e.alive)
+    // In the Void's fight: not while it pulls the ship with its own well, nor
+    // while it throws its rocks.
+    const fight = this.wave === "boss"
+    const busy = fight && (this.bossAct === "well" || this.bossAct === "meteor")
     // Surges.
     if (this.surgeT < 0) {
-      if (this.stage >= 7 && quiet && this.slings.length === 0) {
+      if (this.stage >= 7 && quiet && this.slings.length === 0 && !busy) {
         this.surgeNext -= dt
         if (this.surgeNext <= 0) {
           this.surgeT = 0
@@ -254,11 +284,12 @@ export const gravityMethods = {
       }
       if (this.surgeT >= SURGE_WARN + SURGE_PULL) {
         this.surgeT = -1
-        this.surgeNext = 10 + Math.random() * 4 - clamp(this.stage - 7, 0, 2)
+        this.surgeNext = fight ? 9 + Math.random() * 3 : 10 + Math.random() * 4 - clamp(this.stage - 7, 0, 2)
       }
     }
-    // Slingshot rocks.
-    if (this.slings.length === 0 && this.surgeT < 0 && quiet) {
+    // Slingshot rocks (in the Void's fight, only in its third phase).
+    const voidRocks = !fight || this.enemies.some((e) => e.alive && this.isVoid(e) && this.bossPhase(e) >= 3)
+    if (this.slings.length === 0 && this.surgeT < 0 && quiet && voidRocks && !busy) {
       this.slingNext -= dt
       if (this.slingNext <= 0) {
         // From one end of the disk, aimed near the ship.
@@ -273,7 +304,7 @@ export const gravityMethods = {
         this.sfx.slingWarn()
         this.showTip("sling", "A rock is being flung out of the disk! The dotted line shows its path. Dodge it or shoot it twice.")
         // Come a little more often on each stage.
-        this.slingNext = 7 + Math.random() * 3 - clamp(this.stage - 6, 0, 3) * 0.7
+        this.slingNext = fight ? 8 + Math.random() * 3 : 7 + Math.random() * 3 - clamp(this.stage - 6, 0, 3) * 0.7
       }
     }
     for (const s of this.slings) {
@@ -332,7 +363,8 @@ export const gravityMethods = {
 
   // How hard the ring round the dark is pulsing (0 to 1), for the scene.
   surgeGlow(this: Game): number {
-    if (this.surgeT < 0) return 0
+    // The hole flaring as the Void roars (see holeFlare).
+    if (this.surgeT < 0) return clamp(this.holeFlare, 0, 1)
     if (this.surgeT < SURGE_WARN) {
       const k = this.surgeT / SURGE_WARN
       return (0.5 + 0.5 * Math.sin(this.surgeT * (10 + k * 14))) * (0.4 + 0.6 * k)
