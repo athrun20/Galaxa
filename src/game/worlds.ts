@@ -259,74 +259,10 @@ export function paintHorizonCap(ctx: CanvasRenderingContext2D) {
   }
 }
 
-const FALLING = [
-  ["..#.", ".##+", "#++#", ".#+."],
-  [".#+", "#@#", ".#."],
-  ["##+", "+#.", ".#."],
-  [".#.", "#+#", "+#."],
-  ["#+", ".#"],
-]
-
-function stampFall(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: number, rot: number, scale: number) {
-  const c = Math.cos(rot)
-  const s = Math.sin(rot)
-  const h = rows.length
-  const w = rows[0]?.length ?? 0
-  const ink: Record<string, string> = { "#": "#6a5030", "+": "#e8d0a0", "@": "#fff6d0" }
-  for (let row = 0; row < h; row++) {
-    const line = rows[row] ?? ""
-    for (let col = 0; col < w; col++) {
-      const color = ink[line[col] ?? ""]
-      if (!color) continue
-      const ox = (col - w / 2) * scale
-      const oy = (row - h / 2) * scale
-      const px = Math.round(x + ox * c - oy * s)
-      const py = Math.round(y + ox * s + oy * c)
-      if (px < 2 || py < 18 || px > W - 3 || py > H - 16) continue
-      const size = scale >= 1.15 ? 2 : 1
-      ctx.fillStyle = "#10080c"
-      ctx.fillRect(px + 1, py + 1, size, size)
-      ctx.fillStyle = color
-      ctx.fillRect(px, py, size, size)
-    }
-  }
-}
-
-function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
-  const pace = Math.max(1, rush)
-  const k = holeScale()
-  const dark = 16 * k
-  for (let i = 0; i < 6; i++) {
-    const period = (5.4 + (i % 3) * 0.4) / pace
-    const u = ((time * 0.65 + i * 0.83) % period) / period
-    const side = i % 2 === 0 ? -1 : 1
-    const ang = (side < 0 ? Math.PI : 0) - side * u * 1.15
-    const rad = ((1 - u) * (68 - (i % 3) * 4) + 5) * k
-    const x = HOLE_X + Math.cos(ang) * rad
-    const y = HOLE_Y + Math.sin(ang) * rad * 0.55 + side * 6
-    if ((x - HOLE_X) ** 2 + (y - HOLE_Y) ** 2 < dark * dark) continue
-    if (y < 76 && x > 36 && x < 124) continue
-    if (y > 156 && x > 58 && x < 102) continue
-    for (let k = 5; k >= 1; k--) {
-      const back = ang + side * k * 0.12
-      const br = rad + k * 4
-      const tx = Math.round(HOLE_X + Math.cos(back) * br)
-      const ty = Math.round(HOLE_Y + Math.sin(back) * br * 0.55 + side * 6)
-      if ((tx - HOLE_X) ** 2 + (ty - HOLE_Y) ** 2 < dark * dark) continue
-      ctx.fillStyle = k < 2 ? "#fff6d0" : "#ffb040"
-      ctx.fillRect(tx, ty, 1, 1)
-    }
-    const rows = FALLING[i % FALLING.length] ?? FALLING[0]
-    if (!rows) continue
-    stampFall(ctx, rows, x, y, ang + u, u < 0.45 ? 1.45 : 1)
-  }
-}
-
-// The black hole scene (see blackhole.ts), with rocks spiralling in.
+// The black hole scene (see blackhole.ts).
 export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1) {
   const pace = Math.max(1, rush)
   paintBlackHole(ctx, time, pace, glow, tear, tearSide)
-  holeInfall(ctx, time, pace)
 }
 
 export function paintEntryLife(ctx: CanvasRenderingContext2D, stage: number, time: number) {
