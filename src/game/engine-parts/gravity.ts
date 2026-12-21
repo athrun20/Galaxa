@@ -60,9 +60,9 @@ export const gravityMethods = {
   },
 
   /* The hole is alive: the dark swells a pixel or two on each heartbeat; on
-     its regular stages the whole hole sways slowly (as the ship circles it),
-     and in a gravity surge it lurches toward the ship and settles back. Still
-     for the Void's fight, the dive into it, and with reduced motion. */
+     its regular stages it sways slowly within its disk, and in a gravity
+     surge it lurches toward the ship and settles back. (The disk stays put.)
+     Still for the Void's fight, the dive into it, and with reduced motion. */
   moveHole(this: Game, dt: number): void {
     if (this.reduced) {
       this.holeShiftX = 0
