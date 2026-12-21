@@ -2,7 +2,7 @@ import type { Game } from "@/game/engine"
 import { type Bullet, type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
 import { TITAN_FALL, TITAN_ROAR } from "./titan"
 import { drawText } from "@/game/font"
-import { paintBossCloud } from "@/game/worlds"
+import { HOLE_X, HOLE_Y, paintBossCloud } from "@/game/worlds"
 
 // The eight ways a pixel out, for outlines.
 const OUTLINE = [
@@ -15,6 +15,9 @@ const OUTLINE = [
   [-1, 1],
   [1, 1],
 ]
+
+// A scratch picture of the ship turning red as it falls into the black hole.
+let redLayer: HTMLCanvasElement | null = null
 
 // Two scratch layers for outlining enemy shots (see the black hole world).
 let shotLayer: { layer: HTMLCanvasElement; g: CanvasRenderingContext2D; dark: HTMLCanvasElement; d: CanvasRenderingContext2D } | null = null
@@ -768,26 +771,57 @@ export const drawPlayMethods = {
     ctx.fillRect(Math.round(x) - 1, tip - 1, 2, 1)
   },
 
+  // The ship's picture turning red (its light stretched as it falls in).
+  redShip(this: Game, spr: HTMLCanvasElement, red: number): HTMLCanvasElement {
+    if (red <= 0.02 || typeof document === "undefined") return spr
+    if (!redLayer) redLayer = document.createElement("canvas")
+    redLayer.width = spr.width
+    redLayer.height = spr.height
+    const g = redLayer.getContext("2d")
+    if (!g) return spr
+    g.drawImage(spr, 0, 0)
+    g.globalCompositeOperation = "source-atop"
+    g.fillStyle = `rgba(255, 40, 20, ${Math.min(0.85, red)})`
+    g.fillRect(0, 0, spr.width, spr.height)
+    g.globalCompositeOperation = "source-over"
+    return redLayer
+  },
+
   drawSinkShip(this: Game, ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    // Its glowing trail: a line of light along the way it has spiralled.
     const trail = this.swallowTrail
-    for (let i = 0; i < trail.length; i++) {
-      const p = trail[i]
-      if (!p) continue
-      ctx.globalAlpha = (i + 1) / (trail.length + 1)
-      ctx.fillStyle = i % 2 === 0 ? "#fff6d0" : "#ffb040"
-      ctx.fillRect((p.x - 1) | 0, p.y | 0, i > trail.length - 4 ? 3 : 2, 1)
-      if (i > trail.length - 3) ctx.fillRect(p.x | 0, (p.y + 1) | 0, 1, 2)
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1]
+      const b = trail[i]
+      if (!a || !b) continue
+      ctx.globalAlpha = (i / trail.length) * 0.9
+      ctx.fillStyle = i > trail.length - 4 ? "#f4f4f4" : i % 2 === 0 ? "#3ee0ff" : "#7ee8ff"
+      const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)))
+      for (let s = 0; s < steps; s++) {
+        const f = s / steps
+        ctx.fillRect(Math.round(a.x + (b.x - a.x) * f), Math.round(a.y + (b.y - a.y) * f), 1, 1)
+      }
     }
     ctx.globalAlpha = 1
     if (this.swallowed || this.shipScale < 0.12) return
-    const spr = this.sprites.player
+    const spr = this.redShip(this.sprites.player, this.shipRed)
     const w = Math.max(1, Math.round(spr.width * this.shipScale))
     const h = Math.max(1, Math.round(spr.height * this.shipScale))
     ctx.save()
     ctx.translate(Math.round(x), Math.round(y))
     ctx.rotate(this.shipSpin)
+    // Stretched toward the hole, longer and thinner, nose first.
+    if (this.shipStretch > 1.01) {
+      ctx.rotate(Math.atan2(HOLE_Y - y, HOLE_X - x) + Math.PI / 2)
+      ctx.scale(1 / Math.sqrt(this.shipStretch), this.shipStretch)
+    }
     ctx.imageSmoothingEnabled = false
+    if (this.shipScale < 1) ctx.globalAlpha = 0.35 + 0.65 * this.shipScale
+    // A dark outline round it, so it shows over the bright disk.
+    const ink = this.inkOf(this.sprites.player)
+    for (const [ox, oy] of OUTLINE.slice(0, 4)) ctx.drawImage(ink, -Math.round(w / 2) + ox, -Math.round(h / 2) + oy, w, h)
     ctx.drawImage(spr, -Math.round(w / 2), -Math.round(h / 2), w, h)
+    ctx.globalAlpha = 1
     ctx.fillStyle = "#f4f4f4"
     ctx.fillRect(-1, -Math.round(h / 2) - 2, 2, 1)
     if (this.shipScale > 0.55) {

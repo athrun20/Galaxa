@@ -59,6 +59,8 @@ export const drawHudMethods = {
   drawBanner(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.flyby) this.drawFlybyText(ctx)
     if (this.mode === "ready") {
+      // (Not while the white of the burst out of the black hole is fading.)
+      if (this.holeExitT >= 0 && this.holeExitT < 0.5) return
       if (this.revive) {
         drawText(ctx, "READY", W / 2, 28, "#ffb000", "center", 2)
       } else {
@@ -219,10 +221,10 @@ export const drawHudMethods = {
       if (t < 0.85) {
         this.ink(ctx, "BOSS DESTROYED", W / 2, 40, "#f4f4f4")
         this.ink(ctx, bonus, W / 2, 52, "#ffb000")
-      } else if (t < 3.5) {
-        this.ink(ctx, "WARNING", W / 2, 36, blink ? "#ff4040" : "#6a2020")
-        this.ink(ctx, "LOST CONTROL", W / 2, 48, "#f4f4f4")
-        this.ink(ctx, "SUCKED IN", W / 2, 60, "#ffb000")
+      } else if (t < 2.4) {
+        this.ink(ctx, "WARNING", W / 2, 24, blink ? "#ff4040" : "#6a2020")
+        this.ink(ctx, "LOST CONTROL", W / 2, 36, "#f4f4f4")
+        this.ink(ctx, "SUCKED IN", W / 2, 48, "#ffb000")
       }
       return
     }
