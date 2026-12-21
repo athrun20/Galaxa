@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { heartbeat, holeScale, setHoleScale } from "@/game/blackhole"
+import { diskEnd, heartbeat, holeScale, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9; the Void's stage has its own pull).
@@ -220,8 +220,9 @@ export const gravityMethods = {
       if (this.slingNext <= 0) {
         // From one end of the disk, aimed near the ship.
         const side = Math.random() < 0.5 ? -1 : 1
-        const sx = HX + side * 62 * holeScale()
-        const sy = HY + (Math.random() - 0.5) * 6
+        const end = diskEnd(side)
+        const sx = end.x
+        const sy = end.y + (Math.random() - 0.5) * 6
         const tx = this.player.x + (Math.random() - 0.5) * 24
         const ty = this.player.y + 10
         const d = Math.hypot(tx - sx, ty - sy)

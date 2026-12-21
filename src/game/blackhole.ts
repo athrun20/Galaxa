@@ -23,21 +23,31 @@ const DARK = 15
 const RING = 17.2
 // The disk: how flat it looks (how nearly edge on), and its inner and outer
 // edges, in pixels.
-const TILT = 0.14
+const TILT = 0.24
 const R_IN = 21
 const R_OUT = 70
 // The bent image of the disk's far side: the arch over the top, and the thin
 // one under the bottom.
 const ARCH_IN = 17.6
-const ARCH_SPAN = 8
+const ARCH_SPAN = 12
 const UNDER_IN = 16.8
-const UNDER_SPAN = 4
+const UNDER_SPAN = 8
 // Bending of starlight: the radius of the ring where a star right behind the
 // hole would appear.
 const EINSTEIN = 26
 
 // The colours of hot gas, coolest to hottest.
-const HEAT = ["#2a060c", "#4e0c12", "#7a1614", "#a8280e", "#d0480c", "#ee7416", "#ffa232", "#ffcc66", "#ffedb8", "#ffffff"]
+// The colours of hot gas, coolest to hottest: the faint outer gas glows
+// purple, then red, orange, gold and white-hot.
+const HEAT = ["#1e0a2e", "#3a1048", "#5e1656", "#8a1e4a", "#b42c30", "#da521a", "#f27c18", "#ffa232", "#ffcc66", "#ffedb8", "#ffffff"]
+// The whole disk leans, rising to the right (radians).
+const LEAN = -0.26
+const LC = Math.cos(LEAN)
+const LS = Math.sin(LEAN)
+// A point in the disk's own frame (x along the disk, y across it), on screen.
+function lean(x: number, y: number): { x: number; y: number } {
+  return { x: CX + x * LC - y * LS, y: CY + x * LS + y * LC }
+}
 
 // Each pixel the disk covers: what it shows (1 near disk, 2 dark, 3 light
 // ring, 4 arch, 5 far disk, 6 under image), the radius on the disk (as a row
@@ -101,11 +111,12 @@ function makeSwirl(): Float32Array {
   const out = new Float32Array(SW_ROWS * SW_COLS)
   const rnd = seeded(41)
   const layers: { rows: number; cols: number; vals: number[] }[] = []
+  // Long, thin filaments: fine across the disk, stretched far round it.
   for (const [rows, cols] of [
-    [4, 6],
-    [8, 12],
-    [16, 24],
-    [32, 40],
+    [6, 3],
+    [12, 5],
+    [24, 8],
+    [48, 12],
   ]) {
     const vals: number[] = []
     for (let i = 0; i < (rows + 1) * cols; i++) vals.push(rnd())
@@ -155,13 +166,15 @@ function mapDisk(): Spot[] {
   const ARCH_SPAN_K = ARCH_SPAN * k
   const UNDER_IN_K = UNDER_IN * k
   const UNDER_SPAN_K = UNDER_SPAN * k
-  const y0 = Math.max(16, Math.floor(CY - 34 * k))
-  const y1 = Math.min(H - 16, Math.ceil(CY + 26 * k))
-  for (let y = y0; y <= y1; y++) {
+  for (let y = 16; y < H - 16; y++) {
     for (let x = 0; x < W; x++) {
-      const dx = x + 0.5 - CX
-      const dy = y + 0.5 - CY
-      const r = Math.hypot(dx, dy)
+      const sx = x + 0.5 - CX
+      const sy = y + 0.5 - CY
+      const r = Math.hypot(sx, sy)
+      if (r > R_OUT_K + 1) continue
+      // Turned into the disk's own (leaning) frame.
+      const dx = sx * LC + sy * LS
+      const dy = -sx * LS + sy * LC
       // Where this pixel would sit on the flat disk.
       const v = dy / TILT
       const rho = Math.hypot(dx, v)
@@ -195,7 +208,7 @@ function mapDisk(): Spot[] {
         const low = Math.pow(Math.max(0, Math.sin(a)), 0.8)
         if (r >= UNDER_IN_K && r <= UNDER_IN_K + UNDER_SPAN_K * low && low > 0.25) {
           const p = R_IN_K + ((r - UNDER_IN_K) / UNDER_SPAN_K) * (R_OUT_K - R_IN_K) * 0.3
-          s = { at: y * W + x, kind: 6, row: rowOf(p), ang: -a, base: 0.38 * heat(p) * beam(a), spin: spinAt(p), dark: false }
+          s = { at: y * W + x, kind: 6, row: rowOf(p), ang: -a, base: 0.62 * heat(p) * beam(a), spin: spinAt(p), dark: false }
         }
       }
       if (s) out.push(s)
@@ -273,27 +286,129 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
   ctx.drawImage(layer, 0, 0)
 }
 
-// The far sky: very dark, with a faint violet haze of dust. Painted once.
+/* The far sky, painted once: deep dark space with clouds of violet, magenta
+   and blue nebula gathered toward the corners (dark dust winding through
+   them), a small spiral galaxy far off in the top left, and a few bright
+   blue-white stars with glints. */
 function paintSky(): HTMLCanvasElement | null {
   if (sky) return sky
   const c = canvas(W, H)
   const g = c?.getContext("2d")
   if (!c || !g) return null
-  g.fillStyle = "#040210"
+  g.fillStyle = "#05030c"
   g.fillRect(0, 0, W, H)
   const rnd = seeded(77)
-  for (let i = 0; i < 40; i++) {
-    const x = rnd() * W
-    const y = 16 + rnd() * (H - 32)
-    const r = 8 + rnd() * 24
-    const haze = g.createRadialGradient(x, y, 0, x, y, r)
-    haze.addColorStop(0, `rgba(${60 + Math.round(rnd() * 40)}, 30, ${110 + Math.round(rnd() * 60)}, 0.05)`)
-    haze.addColorStop(1, "rgba(40, 20, 90, 0)")
-    g.fillStyle = haze
-    g.fillRect(x - r, y - r, r * 2, r * 2)
+  // The nebula: smooth noise, strongest in the corners, coloured from blue
+  // through violet to magenta, with darker dust where the noise dips.
+  const noise = cloudNoise(29)
+  const img = g.getImageData(0, 0, W, H)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      // Corners: bottom right strongest, then top right and left.
+      const br = Math.exp(-(((x - 150) / 60) ** 2 + ((y - 170) / 50) ** 2))
+      const tr = 0.8 * Math.exp(-(((x - 160) / 50) ** 2 + ((y - 30) / 45) ** 2))
+      const lf = 0.55 * Math.exp(-(((x - 0) / 40) ** 2 + ((y - 120) / 60) ** 2))
+      const where = Math.min(1, br + tr + lf)
+      const n = noise(x, y)
+      const cloud = Math.max(0, n - 0.42) * 2.4 * where
+      const dust = Math.max(0, 0.38 - n) * 1.6 * where
+      const hue = noise(x + 300, y + 200)
+      const i = (y * W + x) * 4
+      const r = 90 + 120 * hue
+      const gg = 30 + 40 * (1 - hue)
+      const b = 170 + 60 * (1 - hue)
+      img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.55)
+      img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.55)
+      img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.55)
+      // Fine star dust in the bright clouds.
+      if (cloud > 0.25 && rnd() < 0.05) {
+        img.data[i] = 220
+        img.data[i + 1] = 200
+        img.data[i + 2] = 255
+      }
+    }
+  }
+  g.putImageData(img, 0, 0)
+  // The spiral galaxy, far off.
+  const gx = 26
+  const gy = 40
+  g.save()
+  g.translate(gx, gy)
+  g.rotate(-0.55)
+  const core = g.createRadialGradient(0, 0, 0, 0, 0, 6)
+  core.addColorStop(0, "rgba(255, 236, 210, 0.9)")
+  core.addColorStop(1, "rgba(200, 160, 255, 0)")
+  g.fillStyle = core
+  g.fillRect(-6, -6, 12, 12)
+  for (let arm = 0; arm < 2; arm++) {
+    for (let i = 0; i < 70; i++) {
+      const t = i / 70
+      const a = arm * Math.PI + t * 4.2
+      const rr = 2 + t * 14
+      const x = Math.cos(a) * rr + (rnd() - 0.5) * 1.5
+      const y = (Math.sin(a) * rr + (rnd() - 0.5) * 1.5) * 0.42
+      g.fillStyle = `rgba(${Math.round(230 - t * 80)}, ${Math.round(200 - t * 90)}, 255, ${0.75 - t * 0.5})`
+      g.fillRect(Math.round(x), Math.round(y), 1, 1)
+    }
+  }
+  g.restore()
+  // Bright blue-white stars with glints.
+  for (const [x, y] of [
+    [58, 26],
+    [128, 58],
+    [16, 150],
+    [100, 168],
+    [146, 132],
+    [40, 84],
+  ]) {
+    const glow = g.createRadialGradient(x + 0.5, y + 0.5, 0, x + 0.5, y + 0.5, 4)
+    glow.addColorStop(0, "rgba(170, 200, 255, 0.8)")
+    glow.addColorStop(1, "rgba(120, 140, 255, 0)")
+    g.fillStyle = glow
+    g.fillRect(x - 4, y - 4, 9, 9)
+    g.fillStyle = "#ffffff"
+    g.fillRect(x, y, 1, 1)
+    g.fillStyle = "rgba(190, 215, 255, 0.7)"
+    g.fillRect(x - 2, y, 5, 1)
+    g.fillRect(x, y - 2, 1, 5)
   }
   sky = c
   return c
+}
+
+// Smooth noise over the screen (0 to 1), for the nebula.
+function cloudNoise(seed: number): (x: number, y: number) => number {
+  const rnd = seeded(seed)
+  const layers: { cell: number; vals: Map<string, number> }[] = [32, 16, 8, 4].map((cell) => ({ cell, vals: new Map() }))
+  const at = (layer: { cell: number; vals: Map<string, number> }, i: number, j: number) => {
+    const key = `${i},${j}`
+    let v = layer.vals.get(key)
+    if (v === undefined) {
+      v = rnd()
+      layer.vals.set(key, v)
+    }
+    return v
+  }
+  const smooth = (t: number) => t * t * (3 - 2 * t)
+  return (x: number, y: number) => {
+    let sum = 0
+    let wsum = 0
+    let amp = 1
+    for (const layer of layers) {
+      const fx = x / layer.cell
+      const fy = y / layer.cell
+      const i = Math.floor(fx)
+      const j = Math.floor(fy)
+      const tx = smooth(fx - i)
+      const ty = smooth(fy - j)
+      const a = at(layer, i, j) + (at(layer, i + 1, j) - at(layer, i, j)) * tx
+      const b = at(layer, i, j + 1) + (at(layer, i + 1, j + 1) - at(layer, i, j + 1)) * tx
+      sum += (a + (b - a) * ty) * amp
+      wsum += amp
+      amp *= 0.55
+    }
+    return sum / wsum
+  }
 }
 
 // The stars behind the hole: where they are in the far sky, how bright, their colour.
@@ -401,6 +516,7 @@ function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
   ctx.save()
   ctx.globalCompositeOperation = "lighter"
   ctx.translate(CX, CY)
+  ctx.rotate(LEAN)
   ctx.scale(1, 0.62)
   const reach = 110 * s
   const g = ctx.createRadialGradient(0, 0, DARK * s, 0, 0, reach)
@@ -433,7 +549,7 @@ function paintStreams(ctx: CanvasRenderingContext2D, time: number): void {
       const r = far + (near - far) * Math.pow(u, 0.8)
       const a = a0 + wind * u
       const flat = 0.85 + (TILT * 2.2 - 0.85) * u
-      return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * flat }
+      return lean(Math.cos(a) * r, Math.sin(a) * r * flat)
     }
     // The broad, faint river.
     ctx.lineCap = "round"
@@ -477,8 +593,7 @@ function paintClumps(ctx: CanvasRenderingContext2D, time: number): void {
     const rho = R_IN * s * (1.05 + (i % 3) * 0.25)
     const speed = 1.6 * Math.pow(R_IN * s / rho, 1.5)
     const a = time * speed + i * 1.9
-    const x = CX + Math.cos(a) * rho
-    const y = CY + Math.sin(a) * rho * TILT
+    const { x, y } = lean(Math.cos(a) * rho, Math.sin(a) * rho * TILT)
     // Hidden behind the dark on the far side.
     if (Math.sin(a) < 0 && Math.hypot(x - CX, y - CY) < dark + 1) continue
     const bright = 0.55 + 0.45 * -Math.cos(a)
@@ -519,6 +634,11 @@ export function holeScale(): number {
   return scale
 }
 
+// Where the outer part of the disk is on one side (-1 left, 1 right), on screen.
+export function diskEnd(side: number): { x: number; y: number } {
+  return lean(side * 62 * scale, 0)
+}
+
 /* A star torn apart by the hole (k from 0 to 1 over its life): it falls in
    from one side, stretching as it comes; past a point the hole's pull tears
    it into a long ribbon of glowing gas that winds round the hole and pours
@@ -532,7 +652,7 @@ function paintTear(ctx: CanvasRenderingContext2D, k: number, side: number): void
   // Where the star is torn apart (outside the bent arch of the disk).
   const peri = 46 * s
   const pa = start + wind * 0.9
-  const spot = (r: number, a: number, flat: number) => ({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * flat })
+  const spot = (r: number, a: number, flat: number) => lean(Math.cos(a) * r, Math.sin(a) * r * flat)
   ctx.save()
   // The star falling in, stretching as it nears.
   if (k < 0.5) {
