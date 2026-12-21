@@ -29,7 +29,7 @@ const R_OUT = 70
 // The bent image of the disk's far side: the arch over the top, and the thin
 // one under the bottom.
 const ARCH_IN = 17.6
-const ARCH_SPAN = 12
+const ARCH_SPAN = 7
 const UNDER_IN = 16.8
 const UNDER_SPAN = 8
 // Bending of starlight: the radius of the ring where a star right behind the
@@ -268,8 +268,10 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
       const col = Math.floor((((turned / twoPi) % 1) + 1) % 1 * SW_COLS) & (SW_COLS - 1)
       const n = tex[s.row * SW_COLS + col]
       // Strong swirls, and fine rings of brighter and darker gas.
-      const rings = 0.8 + 0.2 * Math.sin(s.row * 1.3)
-      level = s.base * (0.5 + 1.35 * n * n) * rings * (1 + boost * 0.6)
+      // The bent images over and under the dark are smooth bands of light;
+      // the disk itself has strong swirls and faint rings of gas.
+      if (s.kind === 4 || s.kind === 6) level = s.base * (0.8 + 0.45 * n) * (1 + boost * 0.6)
+      else level = s.base * (0.5 + 1.35 * n * n) * (0.9 + 0.1 * Math.sin(s.row * 1.3)) * (1 + boost * 0.6)
     }
     const d = BAYER[(s.at % W & 3) + ((Math.floor(s.at / W) & 3) << 2)]
     const q = Math.round(level * top * 0.95 + d)
