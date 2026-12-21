@@ -565,18 +565,21 @@ export const drawPlayMethods = {
         ctx.fillStyle = "#fff6d0"
         ctx.fillRect(b.x | 0, (b.y + 1) | 0, 1, 2)
       } else {
-        this.shot(ctx, (b.x - 1) | 0, (b.y - 3) | 0, 3, 6, "#ff4040")
+        // The plain enemy shot: a small red bolt with a hot tip.
+        this.shot(ctx, (b.x - 1) | 0, (b.y - 2) | 0, 2, 4, "#ff4040")
         ctx.fillStyle = "#fff0a0"
-        ctx.fillRect(b.x | 0, (b.y - 3) | 0, 1, 2)
+        ctx.fillRect((b.x - 1) | 0, (b.y - 2) | 0, 1, 1)
       }
     }
-    // Over the black hole's bright disk, enemy shots get a dark outline all
-    // round so they always stand out (drawn on their own layer first, then
-    // its dark silhouette laid down a pixel out on every side).
+    // Over the black hole's bright disk, enemy shots that have no dark edge of
+    // their own (orbs, rocks and the like) get one, so they always stand out
+    // (drawn on their own layer first, then its dark silhouette laid down a
+    // pixel out on every side). Plain bolts already have a dark edge.
     const outlined = this.envId === "rocks" ? this.shotLayers() : null
+    const edged = (b: Bullet) => b.style === "pulse" || b.style === "spread" || b.style === "rapid" || b.style === "lance"
     for (const b of this.bullets) {
       if (!b.alive) continue
-      if (outlined && !b.friendly) continue
+      if (outlined && !b.friendly && !edged(b)) continue
       drawOne(ctx, b)
     }
     if (outlined) {
@@ -584,7 +587,7 @@ export const drawPlayMethods = {
       g.clearRect(0, 0, W, H)
       let any = false
       for (const b of this.bullets) {
-        if (!b.alive || b.friendly) continue
+        if (!b.alive || b.friendly || edged(b)) continue
         drawOne(g, b)
         any = true
       }
