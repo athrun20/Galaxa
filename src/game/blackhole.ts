@@ -60,12 +60,19 @@ type Spot = { at: number; kind: number; idx: number; ang: number; spin: number; 
 // How big the hole is drawn (1 at stage 6, growing as the ship comes closer;
 // see setHoleScale). The pixel map is rebuilt when it changes.
 let scale = 1
-let spots: Spot[] | null = null
-let spotsAt = -1
+// The pixel maps for this size, one for each swell of the dark (its
+// heartbeat), made as they are needed.
+const maps = new Map<number, Spot[]>()
+let mapsAt = -1
+// How many pixels the dark swells on a heartbeat, and how far the whole hole
+// is shifted (its slow drift and its lurch in a surge), in whole pixels.
+let swell = 0
+let shiftX = 0
+let shiftY = 0
+let layerKey = ""
 let layer: HTMLCanvasElement | null = null
 let layerImg: ImageData | null = null
 let layerPx: Uint32Array | null = null
-let layerAt = -1
 let sky: HTMLCanvasElement | null = null
 let palette: Uint32Array | null = null
 let black = 0
@@ -125,10 +132,15 @@ function sideRow(c: number): number {
    thinner underneath), and the far side of the disk. Each gets a clean band
    of colour, in pixel-art steps (no blending). */
 function mapDisk(): Spot[] {
-  if (spots && spotsAt === scale) return spots
+  if (mapsAt !== scale) {
+    maps.clear()
+    mapsAt = scale
+  }
+  const have = maps.get(swell)
+  if (have) return have
   const out: Spot[] = []
   const k = scale
-  const dark = DARK * k
+  const dark = DARK * k + swell
   const edge = dark + 1.3 * k
   const rin = R_IN * k
   const rout = R_OUT * k
@@ -184,8 +196,7 @@ function mapDisk(): Spot[] {
       if (s) out.push(s)
     }
   }
-  spots = out
-  spotsAt = scale
+  maps.set(swell, out)
   return out
 }
 
@@ -206,10 +217,12 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
   }
   if (!layer || !layerImg || !layerPx) return
   const px = layerPx
-  // A new size: the old picture is cleared before the new one is laid down.
-  if (layerAt !== scale) {
+  // A new size (or swell): the old picture is cleared before the new one is
+  // laid down.
+  const key = `${scale}|${swell}`
+  if (layerKey !== key) {
     px.fill(0)
-    layerAt = scale
+    layerKey = key
   }
   const twoPi = Math.PI * 2
   const top = HEAT.length - 1
@@ -421,7 +434,7 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
     }
     // The faint second image, on the other side, just outside the dark.
     const out2 = (root - b) / 2
-    if (out2 > DARK * scale + 1.5 && b < ein * 2.2) {
+    if (out2 > holeDark() + 1.5 && b < ein * 2.2) {
       ctx.globalAlpha = s.b * 0.35
       ctx.fillStyle = s.c
       ctx.fillRect(Math.round(CX - ux * out2), Math.round(CY - uy * out2), 1, 1)
@@ -435,6 +448,9 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
 export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1): void {
   const s = paintSky()
   if (s) ctx.drawImage(s, 0, 0)
+  // Everything of the hole itself moves with it (the far sky stays put).
+  ctx.save()
+  ctx.translate(shiftX, shiftY)
   paintStars(ctx, time, 2.2 * rush)
   const beat = heartbeat(time)
   paintHalo(ctx, beat)
@@ -444,7 +460,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   if (glow > 0.02) {
     ctx.save()
     ctx.globalCompositeOperation = "lighter"
-    const d = DARK * scale
+    const d = holeDark()
     const g = ctx.createRadialGradient(CX, CY, d, CX, CY, d + 22)
     g.addColorStop(0, `rgba(190, 150, 255, ${0.55 * glow})`)
     g.addColorStop(1, "rgba(120, 80, 255, 0)")
@@ -457,6 +473,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   const boost = tear >= 0 ? tearBoost(tear) : 0
   paintDisk(ctx, time, rush, glow, boost + beat * 0.35)
   if (tear >= 0) paintTear(ctx, tear, tearSide)
+  ctx.restore()
   paintDread(ctx, beat)
 }
 
@@ -478,7 +495,7 @@ function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
   ctx.rotate(LEAN)
   ctx.scale(1, 0.62)
   const reach = 110 * s
-  const g = ctx.createRadialGradient(0, 0, DARK * s, 0, 0, reach)
+  const g = ctx.createRadialGradient(0, 0, holeDark(), 0, 0, reach)
   g.addColorStop(0, `rgba(255, 150, 70, ${0.18 + 0.1 * beat})`)
   g.addColorStop(0.35, `rgba(220, 70, 40, ${0.07 + 0.05 * beat})`)
   g.addColorStop(1, "rgba(120, 20, 60, 0)")
@@ -490,7 +507,7 @@ function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
 /* A soft warm glow just outside the ring of light round the dark, so the
    ring seems to shine. (The dark and the disk are drawn over its middle.) */
 function paintRingGlow(ctx: CanvasRenderingContext2D, beat: number): void {
-  const d = DARK * scale
+  const d = holeDark()
   const reach = d + 16 * scale
   ctx.save()
   ctx.globalCompositeOperation = "lighter"
@@ -531,14 +548,31 @@ export function holeScale(): number {
   return scale
 }
 
-// The radius of the dark, as it is drawn now.
+// The radius of the dark, as it is drawn now (with its heartbeat swell).
 export function holeDark(): number {
-  return DARK * scale
+  return DARK * scale + swell
+}
+
+/* Sets how the hole moves this moment: how many pixels the dark swells, and
+   how far the whole hole is shifted from its place. */
+export function setHoleMotion(dx: number, dy: number, grow: number): void {
+  shiftX = Math.round(dx)
+  shiftY = Math.round(dy)
+  swell = Math.max(0, Math.round(grow))
+}
+
+// Where the middle of the hole is on screen now.
+export function holeX(): number {
+  return CX + shiftX
+}
+export function holeY(): number {
+  return CY + shiftY
 }
 
 // Where the outer part of the disk is on one side (-1 left, 1 right), on screen.
 export function diskEnd(side: number): { x: number; y: number } {
-  return lean(side * 62 * scale, 0)
+  const p = lean(side * 62 * scale, 0)
+  return { x: p.x + shiftX, y: p.y + shiftY }
 }
 
 /* A star torn apart by the hole (k from 0 to 1 over its life): it falls in
@@ -548,7 +582,7 @@ export function diskEnd(side: number): { x: number; y: number } {
    much it brightens the disk as the gas pours in. */
 function paintTear(ctx: CanvasRenderingContext2D, k: number, side: number): void {
   const s = scale
-  const dark = DARK * s
+  const dark = holeDark()
   const start = side < 0 ? -2.5 : -0.64
   const wind = side < 0 ? 1 : -1
   // Where the star is torn apart (outside the bent arch of the disk).

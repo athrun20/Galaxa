@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { diskEnd, heartbeat, holeDark, holeScale, setHoleScale } from "@/game/blackhole"
+import { diskEnd, heartbeat, holeDark, holeScale, holeX, holeY, setHoleMotion, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9; the Void's stage has its own pull).
@@ -11,9 +11,6 @@ import { type Enemy, H, W, clamp } from "./shared"
 // during meteor showers or ambushes.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 
-// Where the hole is.
-const HX = 80
-const HY = 102
 // A surge: its warning, the pull, how hard it pulls the ship and bends the
 // shots, and the time between surges.
 const SURGE_WARN = 1.2
@@ -59,6 +56,42 @@ export const gravityMethods = {
     if (Math.abs(want - this.holeGrow) > 0.2 || this.reduced) this.holeGrow = want
     else this.holeGrow += clamp(want - this.holeGrow, -dt * 0.04, dt * 0.04)
     setHoleScale(this.holeGrow)
+    this.moveHole(dt)
+  },
+
+  /* The hole is alive: the dark swells a pixel or two on each heartbeat; on
+     its regular stages the whole hole sways slowly (as the ship circles it),
+     and in a gravity surge it lurches toward the ship and settles back. Still
+     for the Void's fight, the dive into it, and with reduced motion. */
+  moveHole(this: Game, dt: number): void {
+    if (this.reduced) {
+      this.holeShiftX = 0
+      this.holeShiftY = 0
+      setHoleMotion(0, 0, 0)
+      return
+    }
+    let tx = 0
+    let ty = 0
+    const live = this.mode === "playing" || this.mode === "ready" || this.mode === "down" || this.mode === "bonus"
+    if (this.wave === "swarm" && !this.isBossStage() && live) {
+      // The slow sway.
+      tx = 3 * Math.sin(this.time * 0.48)
+      ty = 2 * Math.sin(this.time * 0.7 + 1)
+      // The lurch toward the ship in a surge's pull.
+      if (this.surgeT >= SURGE_WARN && this.surgeT < SURGE_WARN + SURGE_PULL) {
+        const k = Math.sin(((this.surgeT - SURGE_WARN) / SURGE_PULL) * Math.PI)
+        const dx = this.player.x - 80
+        const dy = this.player.y - 102
+        const d = Math.hypot(dx, dy) || 1
+        tx += (dx / d) * 7 * k
+        ty += (dy / d) * 7 * k
+      }
+    }
+    const ease = 1 - Math.exp(-dt * 6)
+    this.holeShiftX += (tx - this.holeShiftX) * ease
+    this.holeShiftY += (ty - this.holeShiftY) * ease
+    const swell = this.mode === "warp" ? 0 : heartbeat(this.time) * 2.4
+    setHoleMotion(this.holeShiftX, this.holeShiftY, swell)
   },
 
   // The torn star: counts down once per regular stage, then plays out.
@@ -98,7 +131,7 @@ export const gravityMethods = {
   shredEnemy(this: Game, e: Enemy, color: string): boolean {
     if (this.envId !== "rocks" || e.kind === "mega" || this.reduced) return false
     const near = SHRED_NEAR * holeScale()
-    if (Math.hypot(e.x - HX, e.y - HY) > near) return false
+    if (Math.hypot(e.x - holeX(), e.y - holeY()) > near) return false
     this.shreds.push({ x: e.x, y: e.y, c: color, t: 0 })
     if (this.shreds.length > 10) this.shreds.shift()
     return true
@@ -118,8 +151,8 @@ export const gravityMethods = {
     ctx.globalCompositeOperation = "lighter"
     ctx.lineCap = "round"
     for (const s of this.shreds) {
-      const dx = s.x - HX
-      const dy = s.y - HY
+      const dx = s.x - holeX()
+      const dy = s.y - holeY()
       const r0 = Math.hypot(dx, dy)
       const a0 = Math.atan2(dy, dx)
       let prev: { x: number; y: number } | null = null
@@ -135,7 +168,7 @@ export const gravityMethods = {
           continue
         }
         const a = a0 + p * 2.2
-        const pt = { x: HX + Math.cos(a) * r, y: HY + Math.sin(a) * r * (1 - 0.55 * p) }
+        const pt = { x: holeX() + Math.cos(a) * r, y: holeY() + Math.sin(a) * r * (1 - 0.55 * p) }
         if (prev) {
           const fade = 1 - p
           ctx.strokeStyle = hexA(s.c, 0.55 * fade)
@@ -198,15 +231,15 @@ export const gravityMethods = {
         // Shots bend toward the hole.
         for (const b of this.bullets) {
           if (!b.alive) continue
-          const dx = HX - b.x
-          const dy = HY - b.y
+          const dx = holeX() - b.x
+          const dy = holeY() - b.y
           const d = Math.max(12, Math.hypot(dx, dy))
           b.x += (dx / d) * SURGE_SHOTS * k * dt
           b.y += (dy / d) * SURGE_SHOTS * 0.4 * k * dt
         }
         if (!this.reduced && Math.random() < 0.6) {
           const a = Math.random() * Math.PI * 2
-          this.mote(HX + Math.cos(a) * 60, HY + Math.sin(a) * 40, Math.random() < 0.5 ? "#c8a8ff" : "#ffb070")
+          this.mote(holeX() + Math.cos(a) * 60, holeY() + Math.sin(a) * 40, Math.random() < 0.5 ? "#c8a8ff" : "#ffb070")
         }
       }
       if (this.surgeT >= SURGE_WARN + SURGE_PULL) {
@@ -278,7 +311,7 @@ export const gravityMethods = {
     if (this.surgeT < SURGE_WARN || this.mode !== "playing") return 0
     const k = (this.surgeT - SURGE_WARN) / SURGE_PULL
     if (k >= 1) return 0
-    const dx = HX - this.player.x
+    const dx = holeX() - this.player.x
     if (Math.abs(dx) < 2) return 0
     const push = Math.sign(dx) * SURGE_SHIP * Math.sin(k * Math.PI) * Math.min(1, Math.abs(dx) / 30) * dt
     this.pointerAim += push
@@ -310,7 +343,7 @@ export const gravityMethods = {
         ctx.strokeStyle = `rgba(200, 170, 255, ${(0.25 + 0.4 * k) * u})`
         ctx.lineWidth = 1
         ctx.beginPath()
-        ctx.ellipse(HX, HY, r, r * 0.7, 0, 0, Math.PI * 2)
+        ctx.ellipse(holeX(), holeY(), r, r * 0.7, 0, 0, Math.PI * 2)
         ctx.stroke()
       }
     } else {
@@ -324,8 +357,8 @@ export const gravityMethods = {
         ctx.strokeStyle = `rgba(${i % 3 === 0 ? "255, 200, 140" : "200, 170, 255"}, ${0.55 * s * u})`
         ctx.lineWidth = 1
         ctx.beginPath()
-        ctx.moveTo(HX + Math.cos(a) * r1, HY + Math.sin(a) * r1 * 0.75)
-        ctx.lineTo(HX + Math.cos(a) * r0, HY + Math.sin(a) * r0 * 0.75)
+        ctx.moveTo(holeX() + Math.cos(a) * r1, holeY() + Math.sin(a) * r1 * 0.75)
+        ctx.lineTo(holeX() + Math.cos(a) * r0, holeY() + Math.sin(a) * r0 * 0.75)
         ctx.stroke()
       }
     }

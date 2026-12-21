@@ -314,6 +314,8 @@ export class Game {
   // last moved; the torn star (seconds into it, -1 for none), when it comes
   // and from which side; and enemies' wrecks being pulled into the hole.
   holeGrow = 1
+  holeShiftX = 0
+  holeShiftY = 0
   holeGrowAt = 0
   tearT = -1
   tearAt = Infinity
