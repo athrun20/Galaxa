@@ -32,6 +32,14 @@ const SHRED_NEAR = 55
 
 export type Shred = { x: number; y: number; c: string; t: number }
 
+// A speck of dust or tiny debris drifting into the hole: where it is round
+// the hole (angle, distance), and its colour while still far out.
+export type Dust = { a: number; r: number; c: string; hot: number }
+// At most this many at once, one every so often (seconds).
+const DUST_MAX = 10
+const DUST_EVERY = 0.45
+const DUST_COLOURS = ["#9a8ab8", "#b09080", "#8a9ac0", "#b08aa8"]
+
 // A slingshot rock: its warning, its speed, how hard it is, what it's worth,
 // and the time between rocks.
 const SLING_WARN = 0.9
@@ -165,6 +173,52 @@ export const gravityMethods = {
   tickShreds(this: Game, dt: number): void {
     for (const s of this.shreds) s.t += dt
     this.shreds = this.shreds.filter((s) => s.t < 1.2)
+    this.tickDust(dt)
+  },
+
+  /* The hole is always feeding: specks of dust and tiny debris drift in from
+     the edges now and then, slow and dim far out, spiralling faster and
+     glowing hotter as they near the dark, where they vanish. (Not with
+     reduced motion, and not while the ship falls in.) */
+  tickDust(this: Game, dt: number): void {
+    const on = this.envId === "rocks" && !this.reduced && (this.mode === "playing" || this.mode === "ready" || this.mode === "bonus" || this.mode === "down")
+    if (!on) {
+      this.dust = []
+      return
+    }
+    this.dustNext -= dt
+    if (this.dustNext <= 0 && this.dust.length < DUST_MAX) {
+      this.dustNext = DUST_EVERY * (0.6 + Math.random() * 0.8)
+      this.dust.push({ a: Math.random() * Math.PI * 2, r: 68 + Math.random() * 26, c: DUST_COLOURS[Math.floor(Math.random() * DUST_COLOURS.length)] ?? "#5a4a6e", hot: 0 })
+    }
+    const dark = holeDark()
+    for (const d of this.dust) {
+      // Faster the nearer it gets, round and in (the way the disk turns).
+      d.a -= (0.3 + 20 / d.r) * dt
+      d.r -= (8 + 4000 / (d.r * d.r)) * dt
+      d.hot = clamp(1 - (d.r - dark) / 40, 0, 1)
+    }
+    this.dust = this.dust.filter((d) => d.r > dark + 0.5)
+  },
+
+  drawDust(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (!this.dust.length) return
+    for (const d of this.dust) {
+      const x = holeX() + Math.cos(d.a) * d.r
+      const y = holeY() + Math.sin(d.a) * d.r * 0.78
+      if (y < 16 || y > H - 16) continue
+      // A speck with a streak behind it along its path: dim far out, longer
+      // and glowing hotter near the dark.
+      const tail = d.hot > 0.5 ? 4 : d.hot > 0.2 ? 3 : 2
+      for (let i = tail; i >= 1; i--) {
+        const back = d.a + i * (0.025 + d.hot * 0.03)
+        const r = d.r + i * 0.8
+        ctx.fillStyle = i === 1 && d.hot > 0.3 ? "#ffb060" : d.hot > 0.4 ? "#a04a3a" : "#4a3a5e"
+        ctx.fillRect(Math.round(holeX() + Math.cos(back) * r), Math.round(holeY() + Math.sin(back) * r * 0.78), 1, 1)
+      }
+      ctx.fillStyle = d.hot > 0.75 ? "#ffffff" : d.hot > 0.45 ? "#ffe0a0" : d.hot > 0.2 ? "#ffb070" : d.c
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+    }
   },
 
   /* The streaks: each a line of bits of the wreck, the front racing ahead,
@@ -268,7 +322,10 @@ export const gravityMethods = {
       if (before < SURGE_WARN && this.surgeT >= SURGE_WARN) this.sfx.surgePull()
       if (this.surgeT >= SURGE_WARN && this.surgeT < SURGE_WARN + SURGE_PULL) {
         const k = Math.sin(((this.surgeT - SURGE_WARN) / SURGE_PULL) * Math.PI)
-        // Shots bend toward the hole.
+        // Shots bend toward the hole; any pulled right into the dark are
+        // swallowed, with a spark. (Not the player's in the Void's fight: the
+        // Void sits over the hole, so they must still reach it.)
+        const swallow = holeDark() - 2
         for (const b of this.bullets) {
           if (!b.alive) continue
           const dx = holeX() - b.x
@@ -276,6 +333,10 @@ export const gravityMethods = {
           const d = Math.max(12, Math.hypot(dx, dy))
           b.x += (dx / d) * SURGE_SHOTS * k * dt
           b.y += (dy / d) * SURGE_SHOTS * 0.4 * k * dt
+          if (k > 0.3 && Math.hypot(dx, dy) < swallow && !(b.friendly && this.wave === "boss")) {
+            b.alive = false
+            if (!this.reduced) this.mote(b.x, b.y, b.friendly ? "#7ee8ff" : "#c8a8ff")
+          }
         }
         if (!this.reduced && Math.random() < 0.6) {
           const a = Math.random() * Math.PI * 2

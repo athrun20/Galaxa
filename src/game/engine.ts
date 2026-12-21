@@ -49,7 +49,7 @@ import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "
 import { horizonAt } from "@/game/solar-scene"
 import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
-import { type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
+import { type Dust, type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -330,6 +330,9 @@ export class Game {
   tearAt = Infinity
   tearSide = 1
   shreds: Shred[] = []
+  // Dust drifting into the black hole, and when the next speck comes.
+  dust: Dust[] = []
+  dustNext = 0
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
   // until it comes (Infinity once it has been).
   stormT = -1
@@ -1538,6 +1541,7 @@ export class Game {
     }
     if (this.mode === "bonus") {
       this.driftLooseRocks(dt)
+      this.tickDust(dt)
       this.bannerT -= dt
       if (this.bannerT <= 0) this.beginReady()
       this.emit()
@@ -1564,6 +1568,7 @@ export class Game {
 
     if (this.mode === "ready") {
       this.driftLooseRocks(dt)
+      this.tickDust(dt)
       if (this.sunDiveT >= 0) this.tickSunDive(dt)
       if (this.holeExitT >= 0) this.tickHoleExit(dt)
       const mega = this.wave === "boss" ? this.enemies.find((e) => e.alive && e.kind === "mega") : undefined
