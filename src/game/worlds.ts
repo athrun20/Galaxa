@@ -1,5 +1,5 @@
 import type { EnvId } from "@/game/sectors"
-import { holeScale, paintBlackHole } from "./blackhole"
+import { holeDark, holeScale, paintBlackHole } from "./blackhole"
 
 const W = 160
 const H = 192
@@ -234,7 +234,7 @@ export const HOLE_Y = 102
 
 function holeBody(ctx: CanvasRenderingContext2D) {
   // The dark, at the size the hole is drawn now.
-  const r = Math.round(15 * holeScale())
+  const r = Math.round(holeDark())
   ctx.fillStyle = "#000000"
   for (let y = -r; y <= r; y++) {
     const span = Math.round(r * Math.sqrt(Math.max(0, 1 - (y * y) / (r * r))))
@@ -248,7 +248,7 @@ export function coverHoleMouth(ctx: CanvasRenderingContext2D) {
 
 export function paintHorizonCap(ctx: CanvasRenderingContext2D) {
   holeBody(ctx)
-  const rim = 17 * holeScale()
+  const rim = holeDark() + 2 * holeScale()
   for (let x = -Math.round(rim * 0.6); x <= Math.round(rim * 0.6); x++) {
     const lip = Math.round(Math.sqrt(Math.max(0, rim * rim - x * x)))
     if (lip < 8) continue

@@ -18,7 +18,7 @@ const H = 192
 // Where the hole is and the size of its dark (kept where the Void expects).
 const CX = 80
 const CY = 102
-const DARK = 15
+const DARK = 20
 // The ring of trapped light just outside the dark.
 // The disk: how flat it looks (how nearly edge on), and its inner and outer
 // edges, in pixels.
@@ -29,7 +29,7 @@ const R_OUT = 70
 // one under the bottom.
 // Bending of starlight: the radius of the ring where a star right behind the
 // hole would appear.
-const EINSTEIN = 26
+const EINSTEIN = 32
 
 // The colours of hot gas, coolest to hottest.
 // The colours of hot gas, coolest to hottest: the faint outer gas glows
@@ -148,7 +148,7 @@ function mapDisk(): Spot[] {
         const a = Math.atan2(dy, dx)
         const top = Math.max(0, -Math.sin(a))
         // (Thin underneath, where the near side of the disk covers it.)
-        const thick = k * (2 + 7.5 * Math.pow(top, 1.3))
+        const thick = k * (1.5 + 3.5 * Math.pow(top, 1.3))
         const g = (r - edge) / thick
         if (g < 1) {
           let idx = g < 0.18 ? 10 : g < 0.38 ? 9 : g < 0.58 ? 8 : g < 0.78 ? 7 : 6
@@ -485,6 +485,11 @@ export function setHoleScale(s: number): void {
 
 export function holeScale(): number {
   return scale
+}
+
+// The radius of the dark, as it is drawn now.
+export function holeDark(): number {
+  return DARK * scale
 }
 
 // Where the outer part of the disk is on one side (-1 left, 1 right), on screen.
