@@ -6,8 +6,8 @@
 // hugs the edge of the dark. The side of the disk swinging toward you shines
 // brighter. Stars behind it are bent too: as they drift past they smear into
 // arcs round its edge, with a faint second image on the far side. A wide
-// glow surrounds it, rivers of gas are dragged in from deep space, clumps of
-// white-hot gas race round its inner edge, and it throbs like a heartbeat.
+// glow surrounds it, clumps of white-hot gas race round its inner edge, and
+// it throbs like a heartbeat.
 //
 // The disk is drawn pixel by pixel: where each pixel lands on the disk (or
 // its bent images) is worked out once; each frame only the swirl of the gas
@@ -18,9 +18,8 @@ const H = 192
 // Where the hole is and the size of its dark (kept where the Void expects).
 const CX = 80
 const CY = 102
-const DARK = 15
+const DARK = 20
 // The ring of trapped light just outside the dark.
-const RING = 17.2
 // The disk: how flat it looks (how nearly edge on), and its inner and outer
 // edges, in pixels.
 const TILT = 0.24
@@ -28,13 +27,9 @@ const R_IN = 21
 const R_OUT = 70
 // The bent image of the disk's far side: the arch over the top, and the thin
 // one under the bottom.
-const ARCH_IN = 17.6
-const ARCH_SPAN = 12
-const UNDER_IN = 16.8
-const UNDER_SPAN = 8
 // Bending of starlight: the radius of the ring where a star right behind the
 // hole would appear.
-const EINSTEIN = 26
+const EINSTEIN = 32
 
 // The colours of hot gas, coolest to hottest.
 // The colours of hot gas, coolest to hottest: the faint outer gas glows
@@ -53,16 +48,13 @@ function lean(x: number, y: number): { x: number; y: number } {
 // ring, 4 arch, 5 far disk, 6 under image), the radius on the disk (as a row
 // of the swirl texture), its angle, how bright it is at rest, and how fast
 // the gas there turns.
-type Spot = { at: number; kind: number; row: number; ang: number; base: number; spin: number; dark: boolean }
+type Spot = { at: number; kind: number; idx: number; ang: number; spin: number; seed: number; dark: boolean }
 
 // How big the hole is drawn (1 at stage 6, growing as the ship comes closer;
 // see setHoleScale). The pixel map is rebuilt when it changes.
 let scale = 1
 let spots: Spot[] | null = null
 let spotsAt = -1
-let swirl: Float32Array | null = null
-const SW_ROWS = 64
-const SW_COLS = 256
 let layer: HTMLCanvasElement | null = null
 let layerImg: ImageData | null = null
 let layerPx: Uint32Array | null = null
@@ -104,111 +96,66 @@ function packed(): Uint32Array {
   return out
 }
 
-/* The swirl of the gas: streaks stretched along the orbit (long round the
-   disk, short across it), made from smooth noise that wraps round. */
-function makeSwirl(): Float32Array {
-  if (swirl) return swirl
-  const out = new Float32Array(SW_ROWS * SW_COLS)
-  const rnd = seeded(41)
-  const layers: { rows: number; cols: number; vals: number[] }[] = []
-  // Long, thin filaments: fine across the disk, stretched far round it.
-  for (const [rows, cols] of [
-    [6, 3],
-    [12, 5],
-    [24, 8],
-    [48, 12],
-  ]) {
-    const vals: number[] = []
-    for (let i = 0; i < (rows + 1) * cols; i++) vals.push(rnd())
-    layers.push({ rows, cols, vals })
-  }
-  const smooth = (t: number) => t * t * (3 - 2 * t)
-  for (let r = 0; r < SW_ROWS; r++) {
-    for (let c = 0; c < SW_COLS; c++) {
-      let v = 0
-      let wsum = 0
-      let amp = 1
-      for (const { rows, cols, vals } of layers) {
-        const fr = (r / SW_ROWS) * rows
-        const fc = (c / SW_COLS) * cols
-        const r0 = Math.floor(fr)
-        const c0 = Math.floor(fc) % cols
-        const c1 = (c0 + 1) % cols
-        const tr = smooth(fr - r0)
-        const tc = smooth(fc - Math.floor(fc))
-        const at = (rr: number, cc: number) => vals[rr * cols + cc]
-        const a = at(r0, c0) + (at(r0, c1) - at(r0, c0)) * tc
-        const b = at(r0 + 1, c0) + (at(r0 + 1, c1) - at(r0 + 1, c0)) * tc
-        v += (a + (b - a) * tr) * amp
-        wsum += amp
-        amp *= 0.6
-      }
-      out[r * SW_COLS + c] = v / wsum
-    }
-  }
-  swirl = out
-  return out
-}
-
 /* Works out, once, what every pixel round the hole shows, nearest first: the
-   near side of the disk (in front of everything), the dark, the ring of
-   trapped light, the bent arch of the far side over the top, the far side of
-   the disk itself, and the faint image under the bottom. */
+   near side of the disk (in front of everything), the dark, the thin white
+   ring hugging it, the ring of bent light round it (thick over the top,
+   thinner underneath), and the far side of the disk. Each gets a clean band
+   of colour, in pixel-art steps (no blending). */
 function mapDisk(): Spot[] {
   if (spots && spotsAt === scale) return spots
   const out: Spot[] = []
   const k = scale
-  const DARK_K = DARK * k
-  const RING_K = RING * k
-  const R_IN_K = R_IN * k
-  const R_OUT_K = R_OUT * k
-  const ARCH_IN_K = ARCH_IN * k
-  const ARCH_SPAN_K = ARCH_SPAN * k
-  const UNDER_IN_K = UNDER_IN * k
-  const UNDER_SPAN_K = UNDER_SPAN * k
+  const dark = DARK * k
+  const edge = dark + 1.3 * k
+  const rin = R_IN * k
+  const rout = R_OUT * k
   for (let y = 16; y < H - 16; y++) {
     for (let x = 0; x < W; x++) {
       const sx = x + 0.5 - CX
       const sy = y + 0.5 - CY
       const r = Math.hypot(sx, sy)
-      if (r > R_OUT_K + 1) continue
+      if (r > rout + 1) continue
       // Turned into the disk's own (leaning) frame.
       const dx = sx * LC + sy * LS
       const dy = -sx * LS + sy * LC
       // Where this pixel would sit on the flat disk.
       const v = dy / TILT
       const rho = Math.hypot(dx, v)
-      const onDisk = rho >= R_IN_K && rho <= R_OUT_K
+      // (The disk's white-hot inner edge reaches right to the dark, so there
+      // are no gaps beside it.)
+      const onDisk = rho >= dark * 1.02 && rho <= rout
       const ang = Math.atan2(v, dx)
-      // The side swinging toward you (the left) shines brighter.
-      const beam = (a: number) => 1 + 0.5 * -Math.cos(a)
-      const heat = (p: number) => Math.pow(R_IN_K / p, 0.85) * smoothEdge(p / k)
-      const spinAt = (p: number) => 1.6 * Math.pow(R_IN_K / p, 1.5)
-      const rowOf = (p: number) => Math.min(SW_ROWS - 1, Math.floor(((p - R_IN_K) / (R_OUT_K - R_IN_K)) * SW_ROWS))
+      const at = y * W + x
+      // The disk's colour at a radius: white-hot inside, through gold,
+      // orange and red to purple at its edge, the bands gently wavy; the
+      // side swinging toward you (the left) a step brighter.
+      const band = (shift: number) => {
+        const f = (rho - rin) / (rout - rin) + 0.035 * Math.sin(ang * 3 + rho * 0.2)
+        let idx = f < 0.07 ? 9 : f < 0.16 ? 8 : f < 0.28 ? 7 : f < 0.42 ? 6 : f < 0.56 ? 5 : f < 0.68 ? 4 : f < 0.79 ? 3 : f < 0.88 ? 2 : f < 0.95 ? 1 : 0
+        if (idx > 0) idx += (Math.cos(ang) < -0.35 ? 1 : Math.cos(ang) > 0.55 ? -1 : 0) + shift
+        return Math.max(0, Math.min(10, idx))
+      }
+      const spin = 1.6 * Math.pow(rin / Math.max(rin, rho), 1.5)
       let s: Spot | null = null
       if (onDisk && v > 0) {
-        s = { at: y * W + x, kind: 1, row: rowOf(rho), ang, base: heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK_K }
-      } else if (r < DARK_K) {
-        s = { at: y * W + x, kind: 2, row: 0, ang: 0, base: 0, spin: 0, dark: true }
-      } else if (r < RING_K) {
-        const a = Math.atan2(dy, dx)
-        s = { at: y * W + x, kind: 3, row: 0, ang: a, base: 1 + 0.15 * -Math.cos(a), spin: 2, dark: false }
-      } else if (dy < 0) {
-        const a = Math.atan2(dy, dx)
-        const top = Math.pow(Math.max(0, -Math.sin(a)), 0.55)
-        const span = ARCH_SPAN_K * top
-        if (r >= ARCH_IN_K && r <= ARCH_IN_K + span && span > 0.8) {
-          const p = R_IN_K + ((r - ARCH_IN_K) / ARCH_SPAN_K) * (R_OUT_K - R_IN_K) * 0.75
-          s = { at: y * W + x, kind: 4, row: rowOf(p), ang: a, base: 0.95 * heat(p) * beam(a), spin: spinAt(p), dark: false }
-        } else if (onDisk) {
-          s = { at: y * W + x, kind: 5, row: rowOf(rho), ang, base: 0.8 * heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK_K }
-        }
+        s = { at, kind: 1, idx: band(0), ang, spin, seed: rho * 0.37, dark: r < dark }
+      } else if (r < dark) {
+        s = { at, kind: 2, idx: 0, ang: 0, spin: 0, seed: 0, dark: true }
+      } else if (r < edge) {
+        s = { at, kind: 3, idx: 10, ang: 0, spin: 0, seed: 0, dark: false }
       } else {
+        // The ring of bent light: one continuous band round the dark.
         const a = Math.atan2(dy, dx)
-        const low = Math.pow(Math.max(0, Math.sin(a)), 0.8)
-        if (r >= UNDER_IN_K && r <= UNDER_IN_K + UNDER_SPAN_K * low && low > 0.25) {
-          const p = R_IN_K + ((r - UNDER_IN_K) / UNDER_SPAN_K) * (R_OUT_K - R_IN_K) * 0.3
-          s = { at: y * W + x, kind: 6, row: rowOf(p), ang: -a, base: 0.62 * heat(p) * beam(a), spin: spinAt(p), dark: false }
+        const top = Math.max(0, -Math.sin(a))
+        // (Thin underneath, where the near side of the disk covers it.)
+        const thick = k * (1.5 + 3.5 * Math.pow(top, 1.3))
+        const g = (r - edge) / thick
+        if (g < 1) {
+          let idx = g < 0.18 ? 10 : g < 0.38 ? 9 : g < 0.58 ? 8 : g < 0.78 ? 7 : 6
+          if (Math.cos(a) > 0.55) idx -= 1
+          s = { at, kind: 4, idx, ang: a, spin: 1.8, seed: g * 2, dark: false }
+        } else if (onDisk) {
+          s = { at, kind: 5, idx: band(-1), ang, spin, seed: rho * 0.37, dark: false }
         }
       }
       if (s) out.push(s)
@@ -219,21 +166,13 @@ function mapDisk(): Spot[] {
   return out
 }
 
-// The disk fades out softly toward its outer edge.
-function smoothEdge(p: number): number {
-  const k = Math.max(0, Math.min(1, (R_OUT - p) / 22))
-  return k * k * (3 - 2 * k)
-}
-
-// A tiny ordered pattern, so the steps between colours blend like old pixel art.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 16 - 0.5) * 0.9)
-
-/* Paints the disk (and the dark and its bent images) into its own layer for
-   this moment, and lays it over the sky. `spin` speeds the gas up (the dive
-   into the hole); `boost` brightens it (a torn star feeding it). */
+/* Paints the disk (and the dark and its ring) into its own layer for this
+   moment, and lays it over the sky. Bright streaks flow round the disk and
+   the ring (faster nearer the hole); `spin` speeds them up (the dive into
+   the hole); `boost` (a torn star feeding it, a heartbeat) and `glow` (a
+   gravity surge) brighten it a step. */
 function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, glow = 0, boost = 0): void {
   const list = mapDisk()
-  const tex = makeSwirl()
   const pal = packed()
   if (!layer) {
     layer = canvas(W, H)
@@ -251,34 +190,28 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
   }
   const twoPi = Math.PI * 2
   const top = pal.length - 1
-  const shimmer = 0.85 + 0.15 * Math.sin(time * 3)
+  const lift = boost > 0.3 ? 1 : 0
+  const surge = glow > 0.5 ? 1 : 0
   for (const s of list) {
     if (s.kind === 2) {
       px[s.at] = black
       continue
     }
-    let level: number
-    if (s.kind === 3) {
-      // The ring of trapped light: thin, steady and nearly white.
-      px[s.at] = pal[Math.min(top, Math.round(top * 0.86 * s.base * shimmer * (1 + glow * 0.4) + 0.4))]
-      continue
-    } else {
-      // The gas turns: faster nearer the hole.
-      const turned = s.ang - s.spin * time * spin
-      const col = Math.floor((((turned / twoPi) % 1) + 1) % 1 * SW_COLS) & (SW_COLS - 1)
-      const n = tex[s.row * SW_COLS + col]
-      // Strong swirls, and fine rings of brighter and darker gas.
-      const rings = 0.8 + 0.2 * Math.sin(s.row * 1.3)
-      level = s.base * (0.5 + 1.35 * n * n) * rings * (1 + boost * 0.6)
+    let idx = s.idx
+    if (idx > 0 && s.kind !== 3) {
+      // Streaks of brighter gas flowing round.
+      const count = s.kind === 4 ? 5 : 7
+      const phase = ((s.ang - s.spin * time * spin) / twoPi) * count + s.seed
+      if ((((phase % 1) + 1) % 1) < 0.12) idx += 1
+      idx += lift
+      if (s.kind === 4) idx += surge
     }
-    const d = BAYER[(s.at % W & 3) + ((Math.floor(s.at / W) & 3) << 2)]
-    const q = Math.round(level * top * 0.95 + d)
-    if (q <= 0) {
-      // Too faint to show: the sky through it, or the dark behind it.
+    if (idx <= 0) {
+      // Nothing there: the sky through it, or the dark behind it.
       px[s.at] = s.dark ? black : 0
       continue
     }
-    px[s.at] = pal[Math.min(top, q)]
+    px[s.at] = pal[Math.min(top, idx)]
   }
   const g = layer.getContext("2d")
   if (!g) return
@@ -310,16 +243,16 @@ function paintSky(): HTMLCanvasElement | null {
       const lf = 0.55 * Math.exp(-(((x - 0) / 40) ** 2 + ((y - 120) / 60) ** 2))
       const where = Math.min(1, br + tr + lf)
       const n = noise(x, y)
-      const cloud = Math.max(0, n - 0.42) * 2.4 * where
+      const cloud = Math.max(0, n - 0.38) * 2.6 * where
       const dust = Math.max(0, 0.38 - n) * 1.6 * where
       const hue = noise(x + 300, y + 200)
       const i = (y * W + x) * 4
       const r = 90 + 120 * hue
       const gg = 30 + 40 * (1 - hue)
       const b = 170 + 60 * (1 - hue)
-      img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.55)
-      img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.55)
-      img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.55)
+      img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.85)
+      img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.85)
+      img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.85)
       // Fine star dust in the bright clouds.
       if (cloud > 0.25 && rnd() < 0.05) {
         img.data[i] = 220
@@ -478,7 +411,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   paintStars(ctx, time, 2.2 * rush)
   const beat = heartbeat(time)
   paintHalo(ctx, beat)
-  paintStreams(ctx, time * rush)
+  paintRingGlow(ctx, beat)
   // A gravity surge: violet light swelling round the dark (under the disk,
   // so the dark stays black).
   if (glow > 0.02) {
@@ -496,7 +429,6 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   // ribbon of gas winds in front.
   const boost = tear >= 0 ? tearBoost(tear) : 0
   paintDisk(ctx, time, rush, glow, boost + beat * 0.35)
-  paintClumps(ctx, time * rush)
   if (tear >= 0) paintTear(ctx, tear, tearSide)
   paintDread(ctx, beat)
 }
@@ -520,89 +452,27 @@ function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
   ctx.scale(1, 0.62)
   const reach = 110 * s
   const g = ctx.createRadialGradient(0, 0, DARK * s, 0, 0, reach)
-  g.addColorStop(0, `rgba(255, 150, 70, ${0.3 + 0.12 * beat})`)
-  g.addColorStop(0.35, `rgba(220, 70, 40, ${0.14 + 0.06 * beat})`)
+  g.addColorStop(0, `rgba(255, 150, 70, ${0.18 + 0.1 * beat})`)
+  g.addColorStop(0.35, `rgba(220, 70, 40, ${0.07 + 0.05 * beat})`)
   g.addColorStop(1, "rgba(120, 20, 60, 0)")
   ctx.fillStyle = g
   ctx.fillRect(-reach, -reach, reach * 2, reach * 2)
   ctx.restore()
 }
 
-/* Rivers of gas dragged in from deep space: four long, glowing streams
-   winding in from the edges of the sky and flattening into the disk as they
-   near it, dim violet and red far out, hot orange as they arrive, with
-   brighter knots flowing along them. */
-function paintStreams(ctx: CanvasRenderingContext2D, time: number): void {
-  const s = scale
-  const near = R_OUT * s * 0.75
-  // All winding the same way as the disk turns (so they never cross), from
-  // different distances, like a whirlpool.
-  const starts = [-2.6, -1.1, 0.5, 2.0]
-  const fars = [165, 130, 150, 120]
+/* A soft warm glow just outside the ring of light round the dark, so the
+   ring seems to shine. (The dark and the disk are drawn over its middle.) */
+function paintRingGlow(ctx: CanvasRenderingContext2D, beat: number): void {
+  const d = DARK * scale
+  const reach = d + 16 * scale
   ctx.save()
   ctx.globalCompositeOperation = "lighter"
-  for (let n = 0; n < starts.length; n++) {
-    const a0 = starts[n] + Math.sin(time * 0.05 + n) * 0.1
-    const wind = 2.1
-    const far = fars[n] * s
-    const at = (u: number) => {
-      const r = far + (near - far) * Math.pow(u, 0.8)
-      const a = a0 + wind * u
-      const flat = 0.85 + (TILT * 2.2 - 0.85) * u
-      return lean(Math.cos(a) * r, Math.sin(a) * r * flat)
-    }
-    // The broad, faint river.
-    ctx.lineCap = "round"
-    for (const [width, alpha] of [
-      [6, 0.04],
-      [2, 0.08],
-    ]) {
-      ctx.lineWidth = width * Math.min(1.4, s)
-      let prev = at(0)
-      for (let i = 1; i <= 40; i++) {
-        const u = i / 40
-        const p = at(u)
-        ctx.strokeStyle = `rgba(${Math.round(150 + 105 * u)}, ${Math.round(50 + 80 * u)}, ${Math.round(170 - 130 * u)}, ${alpha * (0.4 + u)})`
-        ctx.beginPath()
-        ctx.moveTo(prev.x, prev.y)
-        ctx.lineTo(p.x, p.y)
-        ctx.stroke()
-        prev = p
-      }
-    }
-    // Knots of gas flowing in along it, speeding up as they fall.
-    for (let i = 0; i < 16; i++) {
-      const u = Math.pow((time * 0.06 + i / 16 + n * 0.13) % 1, 1.4)
-      const p = at(u)
-      if (p.y < 16 || p.y > H - 16) continue
-      ctx.fillStyle = `rgba(255, ${Math.round(160 + 80 * u)}, ${Math.round(140 - 60 * u)}, ${0.25 + 0.6 * u})`
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), u > 0.6 ? 2 : 1, 1)
-    }
-  }
-  ctx.restore()
-}
-
-/* Clumps of white-hot gas racing round the inner edge of the disk, passing
-   in front of the dark on the near side and showing above it on the far. */
-function paintClumps(ctx: CanvasRenderingContext2D, time: number): void {
-  const s = scale
-  const dark = DARK * s
-  ctx.save()
-  ctx.globalCompositeOperation = "lighter"
-  for (let i = 0; i < 6; i++) {
-    const rho = R_IN * s * (1.05 + (i % 3) * 0.25)
-    const speed = 1.6 * Math.pow(R_IN * s / rho, 1.5)
-    const a = time * speed + i * 1.9
-    const { x, y } = lean(Math.cos(a) * rho, Math.sin(a) * rho * TILT)
-    // Hidden behind the dark on the far side.
-    if (Math.sin(a) < 0 && Math.hypot(x - CX, y - CY) < dark + 1) continue
-    const bright = 0.55 + 0.45 * -Math.cos(a)
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 4)
-    g.addColorStop(0, `rgba(255, 250, 220, ${0.9 * bright})`)
-    g.addColorStop(1, "rgba(255, 180, 80, 0)")
-    ctx.fillStyle = g
-    ctx.fillRect(x - 4, y - 4, 8, 8)
-  }
+  const g = ctx.createRadialGradient(CX, CY, d, CX, CY, reach)
+  g.addColorStop(0, `rgba(255, 200, 120, ${0.32 + 0.1 * beat})`)
+  g.addColorStop(0.35, `rgba(255, 140, 60, ${0.14 + 0.05 * beat})`)
+  g.addColorStop(1, "rgba(255, 90, 30, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(CX - reach, CY - reach, reach * 2, reach * 2)
   ctx.restore()
 }
 
@@ -632,6 +502,11 @@ export function setHoleScale(s: number): void {
 
 export function holeScale(): number {
   return scale
+}
+
+// The radius of the dark, as it is drawn now.
+export function holeDark(): number {
+  return DARK * scale
 }
 
 // Where the outer part of the disk is on one side (-1 left, 1 right), on screen.
@@ -713,7 +588,6 @@ function paintTear(ctx: CanvasRenderingContext2D, k: number, side: number): void
 export function prepareBlackHole(): void {
   try {
     mapDisk()
-    makeSwirl()
     paintSky()
   } catch {
     /* built when first drawn instead */

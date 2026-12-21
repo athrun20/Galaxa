@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { diskEnd, heartbeat, holeScale, setHoleScale } from "@/game/blackhole"
+import { diskEnd, heartbeat, holeDark, holeScale, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9; the Void's stage has its own pull).
@@ -113,7 +113,7 @@ export const gravityMethods = {
      winding inward and flattening toward the disk as they near the dark,
      white-hot at the front, the enemy's colour behind, fading as they go. */
   drawShreds(this: Game, ctx: CanvasRenderingContext2D): void {
-    const dark = 15 * holeScale()
+    const dark = holeDark()
     ctx.save()
     ctx.globalCompositeOperation = "lighter"
     ctx.lineCap = "round"
