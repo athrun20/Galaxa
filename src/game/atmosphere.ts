@@ -324,7 +324,8 @@ function prepare(): Scenes {
     stormFar: cloudStrip(192, 33, 0.42, ["#4e5a74", "#3a465e", "#2a3448"], 22, true),
     stormNear: cloudStrip(192, 44, 0.3, ["#7a86a0", "#505c74", "#323c52"], 14, true),
     // Below the clouds: their dark underside overhead, and shreds rising past.
-    ceiling: cloudStrip(64, 52, 0.7, ["#6a7690", "#3e4a62", "#262e40"], 18, false),
+    // (Lit enough that the dark Evil Clone, fought under it, stands out.)
+    ceiling: cloudStrip(64, 52, 0.7, ["#a4b0c8", "#7c88a2", "#5a6680"], 18, false),
     shreds: cloudStrip(192, 61, 0.2, ["#a8b4cc", "#6e7a96", "#4a5670"], 12, true),
   }
   return scenes
@@ -467,22 +468,106 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
   }
   // Below the clouds: the land far below, passing slowly.
   if (s.ground) scrollStrip(ctx, s.ground, t * 7)
+  // Once the Evil Clone is destroyed, the clouds overhead part from the
+  // middle and sunlight pours through.
+  const gap = partAt >= 0 ? Math.min(96, Math.max(0, time - partAt) * 34) : 0
+  if (gap > 0) paintSunlight(ctx, time, gap)
   if (s.ceiling) {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, 0, W, 44)
+    ctx.rect(0, 0, Math.max(0, W / 2 - gap), 44)
+    ctx.rect(W / 2 + gap, 0, Math.max(0, W / 2 - gap), 44)
     ctx.clip()
     scrollStrip(ctx, s.ceiling, t * 8, 0)
     ctx.restore()
     // The underside's ragged edge.
-    ctx.fillStyle = "#262e40"
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 44, Math.max(0, W / 2 - gap), 8)
+    ctx.rect(W / 2 + gap, 44, Math.max(0, W / 2 - gap), 8)
+    ctx.clip()
+    ctx.fillStyle = "#5a6680"
     for (let x = 0; x < W; x++) {
       const d = Math.round(noise(x * 0.15 + t * 0.4, 2, 71, 4096, 64) * 6)
       ctx.fillRect(x, 44, 1, d)
     }
+    ctx.restore()
   }
+  paintBursts(ctx, time)
   if (s.shreds) scrollStrip(ctx, s.shreds, t * 46)
   paintStreaks(ctx, t, 6, 6, 110, "#8a9ab8")
+}
+
+// When the clouds over stage 15 began to part (-1: not yet).
+let partAt = -1
+// Clouds bursting where the Evil Clone drops down through them.
+const bursts: { x: number; at: number }[] = []
+
+/* The Evil Clone bursting down through the clouds at `x`: puffs of cloud
+   blown out and down around where it comes through. */
+export function cloudBurst(x: number, time: number): void {
+  bursts.push({ x, at: time })
+  if (bursts.length > 3) bursts.shift()
+}
+
+// The clouds over stage 15 parting (the Evil Clone is destroyed).
+export function partClouds(time: number): void {
+  if (partAt < 0) partAt = time
+}
+
+function paintBursts(ctx: CanvasRenderingContext2D, time: number): void {
+  for (const b of bursts) {
+    const t = time - b.at
+    if (t < 0 || t > 1.4) continue
+    const k = t / 1.4
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI + Math.PI * 0.03 + hash(i, 3, 9) * 0.2
+      const dist = 8 + k * (24 + hash(i, 5, 9) * 28)
+      const x = Math.round(b.x + Math.cos(a) * dist * 1.4)
+      const y = Math.round(40 + Math.sin(a) * dist * 0.7)
+      // Each puff swells, then thins away (every other pixel) and shrinks.
+      const r = Math.max(1, Math.round((4 + hash(i, 7, 9) * 4) * (k < 0.25 ? k / 0.25 : 1 - (k - 0.25) * 0.8)))
+      const thin = k > 0.6
+      for (let yy = -r; yy <= r; yy++) {
+        const w = Math.round(Math.sqrt(r * r - yy * yy))
+        for (let xx = -w; xx <= w; xx++) {
+          if (thin && (xx + yy + x) % 2 === 0) continue
+          ctx.fillStyle = yy < -r / 3 ? "#f0f4fc" : yy > r / 3 ? "#8e9ab4" : "#c4cee0"
+          ctx.fillRect(x + xx, y + yy, 1, 1)
+        }
+      }
+    }
+  }
+}
+
+/* Sunlight through the parted clouds: pale gold sky in the gap, and shafts
+   of light reaching down over the land, in dithered pixels. */
+function paintSunlight(ctx: CanvasRenderingContext2D, time: number, gap: number): void {
+  const x0 = Math.round(W / 2 - gap)
+  const x1 = Math.round(W / 2 + gap)
+  // The sky above, bright near the top, dithered down to haze.
+  for (let y = 0; y < 50; y++) {
+    const k = y / 50
+    for (let x = x0; x < x1; x++) {
+      ctx.fillStyle = dither(x & 1023, y) < 1 - k ? "#fff4d0" : "#c8ccc0"
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+  // Three shafts of light slanting down, thinning as they go.
+  ctx.fillStyle = "#f4e8b8"
+  for (let i = 0; i < 3; i++) {
+    const cx = W / 2 + (i - 1) * gap * 0.55
+    const wobble = Math.sin(time * 0.7 + i) * 2
+    for (let y = 44; y < H - 16; y++) {
+      const spread = 2 + (y - 44) * 0.05
+      const density = 0.34 - (y - 44) / 300
+      if (density <= 0) break
+      const mid = cx + (y - 44) * 0.16 + wobble
+      for (let x = Math.round(mid - spread); x <= Math.round(mid + spread); x++) {
+        if (dither(x & 1023, y) < density) ctx.fillRect(x, y, 1, 1)
+      }
+    }
+  }
 }
 
 // How bright a lightning flash is now (0 most of the time).
@@ -518,6 +603,8 @@ export function paintAtmosphere(ctx: CanvasRenderingContext2D, stage: number, ti
     lastStage = shownStage
     shownStage = stage
     stageFrom = time
+    partAt = -1
+    bursts.length = 0
   }
   const into = Math.max(0, time - stageFrom)
   ctx.imageSmoothingEnabled = false

@@ -280,6 +280,8 @@ export class Game {
   ccArrive = -1
   ccPieces: { sx: number; sy: number; x: number; y: number; vx: number; vy: number; a: number; spin: number }[] = []
   ccLastFall = 0
+  // Whether the Evil Clone has burst down through the clouds on this ram.
+  ccDropped = false
   // Mid-stage events: the bonus UFO, the meteor shower (its clock, which
   // way the rocks fly, when the next is marked, and the marks waiting), and
   // what share of the formation must be left for each to start.

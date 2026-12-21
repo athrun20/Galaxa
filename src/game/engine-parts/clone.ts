@@ -1,4 +1,5 @@
 import type { Game } from "@/game/engine"
+import { cloudBurst, partClouds } from "@/game/atmosphere"
 import type { Bullet, Enemy } from "./shared"
 import { H, W, clamp, lerp } from "./shared"
 
@@ -210,9 +211,15 @@ export const cloneMethods = {
       // Off the screen.
       e.x = W / 2
       e.y = -60
+      this.ccDropped = false
       return
     }
     const d = clamp((k - RAM_BACK) / (1 - RAM_BACK - 0.06), 0, 1)
+    // It drops back in through the clouds overhead, blowing them apart.
+    if (!this.ccDropped && d > 0.35) {
+      this.ccDropped = true
+      if (this.envId === "war") cloudBurst(e.x, this.time)
+    }
     e.x = W / 2
     e.y = lerp(-60, 38, 1 - (1 - d) * (1 - d))
     this.bossPose = "idle"
@@ -349,6 +356,8 @@ export const cloneMethods = {
       this.sfx.ccGlitch(BREAK)
       this.bump(0.5)
     }
+    // As it breaks apart, the clouds above part and sunlight pours through.
+    if (fall >= BREAK && this.envId === "war") partClouds(this.time)
     ;[0.15, 0.4, 0.62].forEach((at, i) => {
       if (!cue(2 + i, at)) return
       this.ruinStep = 2 + i
