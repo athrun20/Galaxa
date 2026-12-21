@@ -243,16 +243,16 @@ function paintSky(): HTMLCanvasElement | null {
       const lf = 0.55 * Math.exp(-(((x - 0) / 40) ** 2 + ((y - 120) / 60) ** 2))
       const where = Math.min(1, br + tr + lf)
       const n = noise(x, y)
-      const cloud = Math.max(0, n - 0.42) * 2.4 * where
+      const cloud = Math.max(0, n - 0.38) * 2.6 * where
       const dust = Math.max(0, 0.38 - n) * 1.6 * where
       const hue = noise(x + 300, y + 200)
       const i = (y * W + x) * 4
       const r = 90 + 120 * hue
       const gg = 30 + 40 * (1 - hue)
       const b = 170 + 60 * (1 - hue)
-      img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.55)
-      img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.55)
-      img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.55)
+      img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.85)
+      img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.85)
+      img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.85)
       // Fine star dust in the bright clouds.
       if (cloud > 0.25 && rnd() < 0.05) {
         img.data[i] = 220
@@ -411,6 +411,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   paintStars(ctx, time, 2.2 * rush)
   const beat = heartbeat(time)
   paintHalo(ctx, beat)
+  paintRingGlow(ctx, beat)
   // A gravity surge: violet light swelling round the dark (under the disk,
   // so the dark stays black).
   if (glow > 0.02) {
@@ -456,6 +457,22 @@ function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
   g.addColorStop(1, "rgba(120, 20, 60, 0)")
   ctx.fillStyle = g
   ctx.fillRect(-reach, -reach, reach * 2, reach * 2)
+  ctx.restore()
+}
+
+/* A soft warm glow just outside the ring of light round the dark, so the
+   ring seems to shine. (The dark and the disk are drawn over its middle.) */
+function paintRingGlow(ctx: CanvasRenderingContext2D, beat: number): void {
+  const d = DARK * scale
+  const reach = d + 16 * scale
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  const g = ctx.createRadialGradient(CX, CY, d, CX, CY, reach)
+  g.addColorStop(0, `rgba(255, 200, 120, ${0.32 + 0.1 * beat})`)
+  g.addColorStop(0.35, `rgba(255, 140, 60, ${0.14 + 0.05 * beat})`)
+  g.addColorStop(1, "rgba(255, 90, 30, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(CX - reach, CY - reach, reach * 2, reach * 2)
   ctx.restore()
 }
 
