@@ -39,7 +39,8 @@ const POD_LIFE = 4
 const WING_LIFE = 15
 
 export type Ufo = { x: number; y: number; dir: number; hp: number; hurt: number; t: number }
-export type Meteor = { x: number; y: number; vx: number; vy: number; r: number; hp: number; a: number; spin: number }
+// (`loose`: left over from a stage that has ended: it flies on, harmless, until it is off screen.)
+export type Meteor = { x: number; y: number; vx: number; vy: number; r: number; hp: number; a: number; spin: number; loose?: boolean }
 export type RescuePod = { x: number; y: number; hp: number; hurt: number; t: number }
 export type Wingman = { x: number; y: number; t: number; leaving: boolean; side: number; join: number }
 
@@ -117,9 +118,10 @@ export const eventMethods = {
   },
 
   // Ends any events (a stage ending, or a bonus or boss stage starting).
+  // Meteors already flying carry on, harmless, until they leave the screen.
   endEvents(this: Game): void {
     this.ufo = null
-    this.meteors = []
+    for (const r of this.meteors) r.loose = true
     this.showerT = -1
     this.showerMarks = []
     this.evUfoAt = -1
@@ -336,7 +338,9 @@ export const eventMethods = {
     if (this.showerT >= 0) {
       this.showerT += dt
       // Mark where each rock will come in, then send it a moment later.
-      if (this.showerT >= this.showerNext && this.showerT < SHOWER_WARN + SHOWER_LEN - ROCK_MARK) {
+      // (No new rocks once the enemies are all gone.)
+      const foes = this.enemies.some((e) => e.alive)
+      if (foes && this.showerT >= this.showerNext && this.showerT < SHOWER_WARN + SHOWER_LEN - ROCK_MARK) {
         this.showerNext += SHOWER_GAP * (0.7 + Math.random() * 0.6)
         const lead = this.showerDir > 0 ? -30 : 30
         this.showerMarks.push({ x: clamp(10 + Math.random() * (W - 20) + lead * 0.5, 6, W - 6), at: this.showerT + ROCK_MARK })
@@ -365,7 +369,7 @@ export const eventMethods = {
       r.y += r.vy * dt
       r.a += r.spin * dt
       if (!this.reduced && Math.random() < 0.5) this.mote(r.x - r.vx * 0.06, r.y - r.vy * 0.06, Math.random() < 0.5 ? "#ffb024" : "#ff5a12")
-      if (this.player.alive && Math.hypot(r.x - this.player.x, r.y - this.player.y) < r.r + 3) {
+      if (!r.loose && this.player.alive && Math.hypot(r.x - this.player.x, r.y - this.player.y) < r.r + 3) {
         r.hp = 0
         r.y = H + 40
         this.burst(this.player.x, this.player.y - 4, "#ffb024", 8)
@@ -373,6 +377,31 @@ export const eventMethods = {
       }
     }
     this.meteors = this.meteors.filter((r) => r.hp > 0 && r.y < H + 12 && r.x > -16 && r.x < W + 16)
+  },
+
+  // Whether any dangerous rocks are still on their way: meteors (or ones
+  // marked to come) and slingshot rocks.
+  rocksInFlight(this: Game): boolean {
+    return this.meteors.some((r) => !r.loose) || this.showerMarks.length > 0 || this.slings.some((s) => !s.loose)
+  },
+
+  /* Rocks left over from a stage that has ended (meteors, slingshot rocks):
+     between stages they fly on, harmless, until they leave the screen, rather
+     than vanishing. */
+  driftLooseRocks(this: Game, dt: number): void {
+    for (const r of this.meteors) {
+      r.x += r.vx * dt
+      r.y += r.vy * dt
+      r.a += r.spin * dt
+    }
+    this.meteors = this.meteors.filter((r) => r.y < H + 12 && r.x > -16 && r.x < W + 16)
+    for (const s of this.slings) {
+      s.t += dt
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.spin += dt * 5
+    }
+    this.slings = this.slings.filter((s) => s.y < H + 10 && s.x > -10 && s.x < W + 10)
   },
 
   // Something other than a bullet hitting the player: the shield takes it
@@ -432,7 +461,7 @@ export const eventMethods = {
       return this.spendShot(shot)
     }
     for (const r of this.meteors) {
-      if (Math.hypot(shot.x - r.x, shot.y - r.y) > r.r + 2) continue
+      if (r.loose || Math.hypot(shot.x - r.x, shot.y - r.y) > r.r + 2) continue
       r.hp -= 1
       if (r.hp <= 0) {
         const pts = r.r > 4 ? 50 : 20

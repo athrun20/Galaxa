@@ -59,6 +59,9 @@ export type { Mode, Hud } from "./engine-parts/shared"
 const FLOW_BREATH = 0.7
 const STAGE_FLASH = 1.2
 
+// The longest a cleared stage waits for rocks still flying (seconds).
+const CLEAR_HOLD = 3
+
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class Game {
   ctx: CanvasRenderingContext2D
@@ -315,6 +318,8 @@ export class Game {
   // and from which side; and enemies' wrecks being pulled into the hole.
   holeGrow = 1
   holeShiftX = 0
+  // How long the stage has waited, its enemies all gone, for rocks to pass.
+  clearHold = 0
   holeShiftY = 0
   holeGrowAt = 0
   tearT = -1
@@ -1521,6 +1526,7 @@ export class Game {
       return
     }
     if (this.mode === "bonus") {
+      this.driftLooseRocks(dt)
       this.bannerT -= dt
       if (this.bannerT <= 0) this.beginReady()
       this.emit()
@@ -1546,6 +1552,7 @@ export class Game {
     this.steerPlayer(dt, this.mode === "playing")
 
     if (this.mode === "ready") {
+      this.driftLooseRocks(dt)
       if (this.sunDiveT >= 0) this.tickSunDive(dt)
       const mega = this.wave === "boss" ? this.enemies.find((e) => e.alive && e.kind === "mega") : undefined
       if (mega) this.updateMega(mega, dt)
@@ -1660,8 +1667,15 @@ export class Game {
         this.onClear()
       }
     } else if (this.player.alive && this.enemies.length > 0 && this.enemies.every((e) => !e.alive)) {
-      this.onClear()
-    }
+      // Rocks still flying (a meteor shower, a slingshot rock): the stage
+      // waits a little for them, so it doesn't end in the middle of them (no
+      // new ones come). Any still flying after that carry on, harmless.
+      this.clearHold += dt
+      if (!this.rocksInFlight() || this.clearHold > CLEAR_HOLD) {
+        this.clearHold = 0
+        this.onClear()
+      }
+    } else this.clearHold = 0
     this.emit()
   }
 

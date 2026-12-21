@@ -1,12 +1,42 @@
 import type { Game } from "@/game/engine"
-import { type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
+import { type Bullet, type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
 import { TITAN_FALL, TITAN_ROAR } from "./titan"
 import { drawText } from "@/game/font"
 import { paintBossCloud } from "@/game/worlds"
 
+// The eight ways a pixel out, for outlines.
+const OUTLINE = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+]
+
+// Two scratch layers for outlining enemy shots (see the black hole world).
+let shotLayer: { layer: HTMLCanvasElement; g: CanvasRenderingContext2D; dark: HTMLCanvasElement; d: CanvasRenderingContext2D } | null = null
+
 // Drawing the playfield: enemies, the player ship, shots, gems, shields and boss death.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
 export const drawPlayMethods = {
+  // The scratch layers for outlining enemy shots, made once.
+  shotLayers(this: Game): { layer: HTMLCanvasElement; g: CanvasRenderingContext2D; dark: HTMLCanvasElement; d: CanvasRenderingContext2D } | null {
+    if (shotLayer) return shotLayer
+    if (typeof document === "undefined") return null
+    const layer = document.createElement("canvas")
+    const dark = document.createElement("canvas")
+    layer.width = dark.width = W
+    layer.height = dark.height = H
+    const g = layer.getContext("2d")
+    const d = dark.getContext("2d")
+    if (!g || !d) return null
+    shotLayer = { layer, g, dark, d }
+    return shotLayer
+  },
+
   drawPlayWorld(this: Game, ctx: CanvasRenderingContext2D): void {
     this.drawMoltenRise(ctx)
     this.drawPhoenixVeil(ctx)
@@ -356,8 +386,8 @@ export const drawPlayMethods = {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
     }
-    for (const b of this.bullets) {
-      if (!b.alive) continue
+    // Each shot, drawn onto `ctx`.
+    const drawOne = (ctx: CanvasRenderingContext2D, b: Bullet): void => {
       if (b.friendly) {
         if (b.pierce) {
           this.shot(ctx, (b.x - 1) | 0, (b.y - 7) | 0, 3, 14, "#3ee0ff")
@@ -534,6 +564,35 @@ export const drawPlayMethods = {
         this.shot(ctx, (b.x - 1) | 0, (b.y - 3) | 0, 3, 6, "#ff4040")
         ctx.fillStyle = "#fff0a0"
         ctx.fillRect(b.x | 0, (b.y - 3) | 0, 1, 2)
+      }
+    }
+    // Over the black hole's bright disk, enemy shots get a dark outline all
+    // round so they always stand out (drawn on their own layer first, then
+    // its dark silhouette laid down a pixel out on every side).
+    const outlined = this.envId === "rocks" ? this.shotLayers() : null
+    for (const b of this.bullets) {
+      if (!b.alive) continue
+      if (outlined && !b.friendly) continue
+      drawOne(ctx, b)
+    }
+    if (outlined) {
+      const { layer, g, dark, d } = outlined
+      g.clearRect(0, 0, W, H)
+      let any = false
+      for (const b of this.bullets) {
+        if (!b.alive || b.friendly) continue
+        drawOne(g, b)
+        any = true
+      }
+      if (any) {
+        d.clearRect(0, 0, W, H)
+        d.drawImage(layer, 0, 0)
+        d.globalCompositeOperation = "source-in"
+        d.fillStyle = "#07020c"
+        d.fillRect(0, 0, W, H)
+        d.globalCompositeOperation = "source-over"
+        for (const [ox, oy] of OUTLINE) ctx.drawImage(dark, ox, oy)
+        ctx.drawImage(layer, 0, 0)
       }
     }
     if (this.rescue?.alive) {

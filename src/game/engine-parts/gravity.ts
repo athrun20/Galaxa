@@ -39,7 +39,8 @@ const SLING_HP = 2
 const SLING_POINTS = 150
 const SLING_FIRST = 5
 
-export type Sling = { x: number; y: number; vx: number; vy: number; t: number; hp: number; spin: number; hurt: number }
+// (`loose`: left over from a stage that has ended: it flies on, harmless.)
+export type Sling = { x: number; y: number; vx: number; vy: number; t: number; hp: number; spin: number; hurt: number; loose?: boolean }
 
 export const gravityMethods = {
   // Whether the black hole's dangers are on: its regular stages.
@@ -197,7 +198,9 @@ export const gravityMethods = {
     this.shreds = []
     this.surgeT = -1
     this.surgeNext = SURGE_FIRST
-    this.slings = []
+    // A rock already flung flies on, harmless; one not yet thrown is dropped.
+    this.slings = this.slings.filter((s) => s.t >= SLING_WARN)
+    for (const s of this.slings) s.loose = true
     this.slingNext = SLING_FIRST
   },
 
@@ -206,10 +209,17 @@ export const gravityMethods = {
     if (this.envId === "rocks" && this.mode === "playing") this.tickTear(dt)
     if (!this.gravityOn()) {
       this.surgeT = -1
-      this.slings = []
+      // Only rocks left over from the last stage, flying on.
+      for (const s of this.slings) {
+        s.x += s.vx * dt
+        s.y += s.vy * dt
+        s.spin += dt * 5
+      }
+      this.slings = this.slings.filter((s) => s.loose && s.y < H + 10 && s.x > -10 && s.x < W + 10)
       return
     }
-    const quiet = this.showerT < 0 && this.ambushT < 0 && this.player.alive
+    // (Nothing new starts once the enemies are all gone.)
+    const quiet = this.showerT < 0 && this.ambushT < 0 && this.player.alive && this.enemies.some((e) => e.alive)
     // Surges.
     if (this.surgeT < 0) {
       if (this.stage >= 7 && quiet && this.slings.length === 0) {
@@ -276,6 +286,7 @@ export const gravityMethods = {
       s.y += s.vy * dt
       s.spin += dt * 5
       if (!this.reduced && Math.random() < 0.7) this.mote(s.x - s.vx * 0.04, s.y - s.vy * 0.04, Math.random() < 0.5 ? "#ffb070" : "#8a6a50")
+      if (s.loose) continue
       // Shot by the player.
       for (const b of this.bullets) {
         if (!b.alive || !b.friendly) continue
@@ -376,8 +387,8 @@ export const gravityMethods = {
       const uy = s.vy / len
       const warn = s.t < SLING_WARN
       const k = warn ? s.t / SLING_WARN : 1
-      // Its path, dots marching outward.
-      for (let d = 8; d < 220; d += 5) {
+      // Its path, dots marching outward (not once it is harmless).
+      for (let d = 8; d < 220 && !s.loose; d += 5) {
         const x = s.x + ux * d
         const y = s.y + uy * d
         if (y > H - 16 || x < 0 || x > W) break
