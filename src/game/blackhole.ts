@@ -5,8 +5,9 @@
 // so the disk seems to wrap round the dark. A thin ring of trapped light
 // hugs the edge of the dark. The side of the disk swinging toward you shines
 // brighter. Stars behind it are bent too: as they drift past they smear into
-// arcs round its edge, with a faint second image on the far side. Faint jets
-// stream from its poles.
+// arcs round its edge, with a faint second image on the far side. A wide
+// glow surrounds it, rivers of gas are dragged in from deep space, clumps of
+// white-hot gas race round its inner edge, and it throbs like a heartbeat.
 //
 // The disk is drawn pixel by pixel: where each pixel lands on the disk (or
 // its bent images) is worked out once; each frame only the swirl of the gas
@@ -253,7 +254,9 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
       const turned = s.ang - s.spin * time * spin
       const col = Math.floor((((turned / twoPi) % 1) + 1) % 1 * SW_COLS) & (SW_COLS - 1)
       const n = tex[s.row * SW_COLS + col]
-      level = s.base * (0.45 + 0.9 * n * n + 0.15) * (1 + boost * 0.6)
+      // Strong swirls, and fine rings of brighter and darker gas.
+      const rings = 0.8 + 0.2 * Math.sin(s.row * 1.3)
+      level = s.base * (0.5 + 1.35 * n * n) * rings * (1 + boost * 0.6)
     }
     const d = BAYER[(s.at % W & 3) + ((Math.floor(s.at / W) & 3) << 2)]
     const q = Math.round(level * top * 0.95 + d)
@@ -352,35 +355,15 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
   ctx.globalAlpha = 1
 }
 
-/* The jets: specks of violet light shooting out of the hole's poles. */
-function paintJets(ctx: CanvasRenderingContext2D, time: number): void {
-  ctx.save()
-  ctx.globalCompositeOperation = "lighter"
-  for (const dir of [-1, 1]) {
-    const len = dir < 0 ? 72 : 56
-    // Specks of glowing gas shot out of the pole, spreading a little and
-    // fading as they go.
-    for (let k = 0; k < 9; k++) {
-      const u = (time * 0.55 + k / 9) % 1
-      const y = Math.round(CY + dir * (DARK * scale + 4 + u * len))
-      const spread = Math.round(Math.sin(k * 2.3) * u * 3)
-      const a = (1 - u) * 0.8
-      ctx.fillStyle = `rgba(170, 130, 255, ${a * 0.4})`
-      ctx.fillRect(CX - 1 + spread, y - 1, 3, 3)
-      ctx.fillStyle = `rgba(230, 215, 255, ${a})`
-      ctx.fillRect(CX + spread, y, 1, 1)
-    }
-  }
-  ctx.restore()
-}
-
 /* The whole black hole scene for this moment. `rush` (1 normal, more as the
    ship dives in) speeds the gas and the stars. */
 export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1): void {
   const s = paintSky()
   if (s) ctx.drawImage(s, 0, 0)
   paintStars(ctx, time, 2.2 * rush)
-  paintJets(ctx, time)
+  const beat = heartbeat(time)
+  paintHalo(ctx, beat)
+  paintStreams(ctx, time * rush)
   // A gravity surge: violet light swelling round the dark (under the disk,
   // so the dark stays black).
   if (glow > 0.02) {
@@ -397,8 +380,126 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   // A star being torn apart: the disk flares as its gas pours in, and its
   // ribbon of gas winds in front.
   const boost = tear >= 0 ? tearBoost(tear) : 0
-  paintDisk(ctx, time, rush, glow, boost)
+  paintDisk(ctx, time, rush, glow, boost + beat * 0.35)
+  paintClumps(ctx, time * rush)
   if (tear >= 0) paintTear(ctx, tear, tearSide)
+  paintDread(ctx, beat)
+}
+
+/* The heartbeat: a sharp double throb every few seconds (0 at rest, 1 at
+   the peak of a beat). */
+export function heartbeat(time: number): number {
+  const t = time % 4.2
+  const pulse = (at: number, w: number) => Math.max(0, 1 - Math.abs(t - at) / w)
+  return Math.min(1, pulse(0.25, 0.25) + 0.6 * pulse(0.7, 0.22))
+}
+
+/* The glow round the hole: a wide, soft orange light (flattened like the
+   disk), so the hole lights up the space round it. Brighter on each beat. */
+function paintHalo(ctx: CanvasRenderingContext2D, beat: number): void {
+  const s = scale
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  ctx.translate(CX, CY)
+  ctx.scale(1, 0.62)
+  const reach = 110 * s
+  const g = ctx.createRadialGradient(0, 0, DARK * s, 0, 0, reach)
+  g.addColorStop(0, `rgba(255, 150, 70, ${0.3 + 0.12 * beat})`)
+  g.addColorStop(0.35, `rgba(220, 70, 40, ${0.14 + 0.06 * beat})`)
+  g.addColorStop(1, "rgba(120, 20, 60, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(-reach, -reach, reach * 2, reach * 2)
+  ctx.restore()
+}
+
+/* Rivers of gas dragged in from deep space: four long, glowing streams
+   winding in from the edges of the sky and flattening into the disk as they
+   near it, dim violet and red far out, hot orange as they arrive, with
+   brighter knots flowing along them. */
+function paintStreams(ctx: CanvasRenderingContext2D, time: number): void {
+  const s = scale
+  const near = R_OUT * s * 0.75
+  // All winding the same way as the disk turns (so they never cross), from
+  // different distances, like a whirlpool.
+  const starts = [-2.6, -1.1, 0.5, 2.0]
+  const fars = [165, 130, 150, 120]
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  for (let n = 0; n < starts.length; n++) {
+    const a0 = starts[n] + Math.sin(time * 0.05 + n) * 0.1
+    const wind = 2.1
+    const far = fars[n] * s
+    const at = (u: number) => {
+      const r = far + (near - far) * Math.pow(u, 0.8)
+      const a = a0 + wind * u
+      const flat = 0.85 + (TILT * 2.2 - 0.85) * u
+      return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * flat }
+    }
+    // The broad, faint river.
+    ctx.lineCap = "round"
+    for (const [width, alpha] of [
+      [6, 0.04],
+      [2, 0.08],
+    ]) {
+      ctx.lineWidth = width * Math.min(1.4, s)
+      let prev = at(0)
+      for (let i = 1; i <= 40; i++) {
+        const u = i / 40
+        const p = at(u)
+        ctx.strokeStyle = `rgba(${Math.round(150 + 105 * u)}, ${Math.round(50 + 80 * u)}, ${Math.round(170 - 130 * u)}, ${alpha * (0.4 + u)})`
+        ctx.beginPath()
+        ctx.moveTo(prev.x, prev.y)
+        ctx.lineTo(p.x, p.y)
+        ctx.stroke()
+        prev = p
+      }
+    }
+    // Knots of gas flowing in along it, speeding up as they fall.
+    for (let i = 0; i < 16; i++) {
+      const u = Math.pow((time * 0.06 + i / 16 + n * 0.13) % 1, 1.4)
+      const p = at(u)
+      if (p.y < 16 || p.y > H - 16) continue
+      ctx.fillStyle = `rgba(255, ${Math.round(160 + 80 * u)}, ${Math.round(140 - 60 * u)}, ${0.25 + 0.6 * u})`
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), u > 0.6 ? 2 : 1, 1)
+    }
+  }
+  ctx.restore()
+}
+
+/* Clumps of white-hot gas racing round the inner edge of the disk, passing
+   in front of the dark on the near side and showing above it on the far. */
+function paintClumps(ctx: CanvasRenderingContext2D, time: number): void {
+  const s = scale
+  const dark = DARK * s
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  for (let i = 0; i < 6; i++) {
+    const rho = R_IN * s * (1.05 + (i % 3) * 0.25)
+    const speed = 1.6 * Math.pow(R_IN * s / rho, 1.5)
+    const a = time * speed + i * 1.9
+    const x = CX + Math.cos(a) * rho
+    const y = CY + Math.sin(a) * rho * TILT
+    // Hidden behind the dark on the far side.
+    if (Math.sin(a) < 0 && Math.hypot(x - CX, y - CY) < dark + 1) continue
+    const bright = 0.55 + 0.45 * -Math.cos(a)
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 4)
+    g.addColorStop(0, `rgba(255, 250, 220, ${0.9 * bright})`)
+    g.addColorStop(1, "rgba(255, 180, 80, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(x - 4, y - 4, 8, 8)
+  }
+  ctx.restore()
+}
+
+/* The dread: on each beat, a dark red glow throbs in from the edges of the
+   screen. */
+function paintDread(ctx: CanvasRenderingContext2D, beat: number): void {
+  if (beat <= 0.02) return
+  const g = ctx.createRadialGradient(CX, CY, 40, CX, CY, 130)
+  g.addColorStop(0, "rgba(90, 0, 10, 0)")
+  g.addColorStop(1, `rgba(110, 0, 16, ${0.32 * beat})`)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, W, H)
 }
 
 // How much the torn star's gas brightens the disk (0 to 0.9).
