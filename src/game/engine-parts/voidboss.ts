@@ -368,7 +368,14 @@ export const voidBossMethods = {
       this.bump(0.8)
       this.bossFlash = 0.15
     }
-    if (before < 0.25 && t >= 0.25) this.bump(0.5)
+    if (before < 0.25 && t >= 0.25) {
+      this.bump(0.5)
+      // The black hole answers its roar: it flares and lurches, and soon
+      // after it pulls (from the second phase on, see voidHoleOn).
+      this.holeFlare = 1.4
+      this.surgeNext = Math.min(this.surgeNext, 2.5)
+      if (this.bossPhase(e) >= 3) this.slingNext = Math.min(this.slingNext, 2)
+    }
     if (t < RAGE) return
     this.vdRage = -1
     this.bossActT = 0
@@ -388,6 +395,7 @@ export const voidBossMethods = {
     e.y = 74
     if (before <= 0) {
       this.voidInterrupt()
+      this.holeFlare = 1.4
       // Room on screen for its rings and rocks together, for this move only.
       this.foeCap = CONSUME_SHOTS
       this.bossFromX = e.x
