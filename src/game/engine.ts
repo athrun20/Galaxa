@@ -20,6 +20,8 @@ import { textPixels } from "@/game/font"
 import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, skyColor, starColors, updateDecor as stepDecor } from "@/game/sectors"
 import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, CINDER, CINDER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
+import { holeDark } from "@/game/blackhole"
+import { HOLE_EXIT, SWALLOW } from "./engine-parts/draw-world"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
 import { bossIceMethods, type BossIceMethods } from "./engine-parts/boss-ice"
@@ -470,7 +472,14 @@ export class Game {
   descent = false
   shipSpin = 0
   shipScale = 1
+  // Falling into the black hole: how stretched the ship is (along the way to
+  // the hole) and how red its light has turned.
+  shipStretch = 1
+  shipRed = 0
   swallowed = false
+  // Thrown out into the next world from the far side of the black hole:
+  // seconds since (-1 when not).
+  holeExitT = -1
   swallowTrail: { x: number; y: number }[] = []
   starPush = 1
   victoryT = 0
@@ -1554,6 +1563,7 @@ export class Game {
     if (this.mode === "ready") {
       this.driftLooseRocks(dt)
       if (this.sunDiveT >= 0) this.tickSunDive(dt)
+      if (this.holeExitT >= 0) this.tickHoleExit(dt)
       const mega = this.wave === "boss" ? this.enemies.find((e) => e.alive && e.kind === "mega") : undefined
       if (mega) this.updateMega(mega, dt)
       this.bannerT -= dt
@@ -3681,7 +3691,7 @@ export class Game {
     const charge0 = 2
     const oval0 = 2.75
     const bend0 = 3.5
-    const done = this.descent ? 5.05 : 4.25
+    const done = this.descent ? SWALLOW.out : 4.25
     if (this.landing) {
       this.player.x = W / 2
       this.player.y = 166
@@ -3720,10 +3730,11 @@ export class Game {
       this.player.y = this.sunBound() ? 78 : lerp(78, 166, ease)
       this.trauma = 0.08 * (1 - ease)
     }
-    const cues = this.descent ? [0.02, 0.55, 1.15, 2.1, 3.4, 4.7] : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
+    const cues = this.descent ? [0.02, 0.55, 1.15, 2.1, SWALLOW.horizon, SWALLOW.burst] : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
     while (this.warpCue < cues.length && this.warpT >= (cues[this.warpCue] ?? 99)) {
       if (this.descent) {
         if (this.warpCue === 2) this.sfx.warning()
+        else if (this.warpCue === 4) this.sfx.warpJump()
         else if (this.warpCue === 5) this.sfx.arrive()
       } else if (this.warpCue === 1) this.sfx.mission()
       else if (this.warpCue === 2) this.sfx.charge()
@@ -3785,10 +3796,15 @@ export class Game {
     this.player.x = W / 2
     if (!this.sunBound()) this.player.y = 166
     this.vx = 0
+    // Coming out of the black hole: thrown out into the new world (see
+    // tickHoleExit).
+    this.holeExitT = this.descent && !this.reduced ? 0 : -1
     this.descent = false
     this.swallowed = false
     this.shipScale = 1
     this.shipSpin = 0
+    this.shipStretch = 1
+    this.shipRed = 0
     this.swallowTrail = []
     for (const p of this.particles) p.alive = false
     this.persist()
@@ -3829,6 +3845,24 @@ export class Game {
       this.player.y = this.sunDiveFrom
       this.sfx.sunDive()
     }
+    // Thrown out of the black hole: the ship comes out where the white hole
+    // opens and glides down into place (a longer start to the stage).
+    if (this.holeExitT >= 0) {
+      this.bannerT = HOLE_EXIT
+      this.player.y = 92
+    }
+  }
+
+  // The throw out of the black hole into the new world (see drawHoleExit).
+  tickHoleExit(dt: number) {
+    this.holeExitT += dt
+    const k = clamp(this.holeExitT / (HOLE_EXIT * 0.85), 0, 1)
+    const ease = 1 - (1 - k) * (1 - k) * (1 - k)
+    this.player.x = W / 2
+    this.player.y = lerp(92, 166, ease)
+    this.trauma = Math.max(this.trauma, 0.12 * (1 - k))
+    if (this.holeExitT < 0.5 && !this.reduced && Math.random() < 0.8) this.puff()
+    if (this.holeExitT >= HOLE_EXIT) this.holeExitT = -1
   }
 
   initNextStage() {
@@ -4656,6 +4690,7 @@ export class Game {
       else if (this.mode === "victory") this.drawEnding(ctx)
       else this.drawPlayWorld(ctx)
       if (this.mode === "warp" && this.descent) this.drawSwallowFront(ctx)
+      if (this.holeExitT >= 0) this.drawHoleExit(ctx)
     } finally {
       ctx.restore()
     }
@@ -4698,24 +4733,57 @@ export class Game {
       this.trauma = 0.05 * k
       return
     }
-    const u = Math.min(1, (t - 1.05) / 2.45)
-    const e = u * u
-    const sx = W / 2
-    const sy = 156
-    const cpx = 30
-    const cpy = 146
-    const omt = 1 - e
-    this.player.x = omt * omt * sx + 2 * omt * e * cpx + e * e * HOLE_X
-    this.player.y = omt * omt * sy + 2 * omt * e * cpy + e * e * HOLE_Y
-    this.shipSpin = -e * 1.35
-    this.shipScale = e > 0.93 ? 0 : e < 0.5 ? 1 : Math.max(0.22, 1 - (e - 0.5) * 1.55)
-    this.swallowed = e > 0.9
-    this.trauma = 0.07 * (1 - e)
-    const last = this.swallowTrail[this.swallowTrail.length - 1]
-    if (!last || Math.hypot(last.x - this.player.x, last.y - this.player.y) > 2.4) {
-      this.swallowTrail.push({ x: this.player.x, y: this.player.y })
-      if (this.swallowTrail.length > 9) this.swallowTrail.shift()
+    const dark = holeDark()
+    if (t < SWALLOW.horizon) {
+      // Pulled in on a tightening spiral, faster and faster, round the hole
+      // (against the way the disk turns), stretched longer and thinner the
+      // nearer it gets.
+      const u = (t - 1.05) / (SWALLOW.horizon - 1.05)
+      const e = u * u * (1.4 - 0.4 * u)
+      const r = lerp(64, dark + 5, e)
+      const a = Math.PI / 2 + e * Math.PI * 1.75
+      this.player.x = HOLE_X + Math.cos(a) * r
+      this.player.y = HOLE_Y + Math.sin(a) * r * 0.95
+      this.shipStretch = 1 + e * e * 2.2
+      this.shipRed = e > 0.7 ? (e - 0.7) / 0.3 * 0.5 : 0
+      this.shipScale = 1
+      this.swallowed = false
+      this.trauma = 0.05 + 0.12 * e
+    } else if (t < SWALLOW.dark) {
+      // Frozen at the edge: the ship hangs there, reddening and fading, as
+      // its light struggles out.
+      const k = (t - SWALLOW.horizon) / (SWALLOW.dark - SWALLOW.horizon)
+      const a = Math.PI / 2 + Math.PI * 1.75 + k * 0.12
+      const r = dark + 5 - k * 3
+      this.player.x = HOLE_X + Math.cos(a) * r
+      this.player.y = HOLE_Y + Math.sin(a) * r * 0.95
+      this.shipStretch = 3.2 + k * 1.5
+      this.shipRed = 0.5 + 0.5 * k
+      this.shipScale = 1 - k
+      this.swallowed = k > 0.97
+      this.trauma = 0.04
+    } else if (t < SWALLOW.tunnel) {
+      // Gone: a moment of nothing.
+      this.swallowed = true
+      this.trauma = 0
+    } else {
+      // Falling down the tunnel inside, back in one piece.
+      const k = Math.min(1, (t - SWALLOW.tunnel) / 0.5)
+      this.swallowed = false
+      this.shipStretch = 1
+      this.shipRed = 0
+      this.shipScale = 1
+      this.player.x = W / 2 + Math.sin(t * 2.3) * 6
+      this.player.y = lerp(196, 150, k * (2 - k))
+      this.trauma = 0.06
     }
+    this.shipSpin = 0
+    const last = this.swallowTrail[this.swallowTrail.length - 1]
+    if (t < SWALLOW.horizon && (!last || Math.hypot(last.x - this.player.x, last.y - this.player.y) > 2.4)) {
+      this.swallowTrail.push({ x: this.player.x, y: this.player.y })
+      if (this.swallowTrail.length > 12) this.swallowTrail.shift()
+    }
+    if (t >= SWALLOW.horizon && this.swallowTrail.length) this.swallowTrail.shift()
   }
 
   resetSwallow() {
@@ -4723,6 +4791,8 @@ export class Game {
     this.landing = false
     this.shipSpin = 0
     this.shipScale = 1
+    this.shipStretch = 1
+    this.shipRed = 0
     this.swallowed = false
     this.swallowTrail = []
     this.warpT = 0

@@ -26,6 +26,26 @@ function heatCanvas(): HTMLCanvasElement | null {
 const lit = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 const rim = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 
+/* The fall into the black hole after the Void, in seconds of the warp:
+   spiralling in until the ship reaches the edge (`horizon`), frozen there
+   fading red until it is gone (`dark`), a moment of nothing, the tunnel
+   inside (`tunnel`), the white burst out of the far side (`burst`), and the
+   new world (`out`). */
+export const SWALLOW = { horizon: 3.4, dark: 3.95, tunnel: 4.15, burst: 5.45, out: 5.95 }
+// How long the throw out into the new world lasts.
+export const HOLE_EXIT = 1.25
+// Where the white hole opens in the new world.
+const EXIT_X = W / 2
+const EXIT_Y = 92
+// The far end of the tunnel inside the black hole.
+const TUNNEL_Y = 80
+// Where the black hole is (for the flash at its edge).
+const HOLE_EXIT_HOLE = { x: 80, y: 102 }
+
+// The tunnel's colours, outer ring first: the hole's own fire giving way to
+// violet and blue, then white near its end.
+const TUNNEL = ["#5e1656", "#b42c30", "#f27c18", "#ffcc66", "#7a4cff", "#3ee0ff", "#c8f4ff"]
+
 export const drawWorldMethods = {
   muteWarLane(this: Game, g: CanvasRenderingContext2D): void {
     const img = g.getImageData(0, 0, W, H)
@@ -50,9 +70,10 @@ export const drawWorldMethods = {
   drawWorldPlate(this: Game, ctx: CanvasRenderingContext2D): boolean {
     if (!this.envId) return false
     if (this.envId === "rocks") {
-      if (this.mode === "warp" && this.descent && this.warpT >= 3.7) {
+      if (this.mode === "warp" && this.descent && this.warpT >= SWALLOW.dark) {
         ctx.fillStyle = "#000000"
         ctx.fillRect(0, 0, W, H)
+        if (this.warpT >= SWALLOW.tunnel) this.drawHoleTunnel(ctx)
         return true
       }
       const rush = this.mode === "warp" && this.descent ? 1 + Math.min(2.4, this.warpT * 0.85) : 1
@@ -371,18 +392,115 @@ export const drawWorldMethods = {
   },
 
   drawSwallowFront(this: Game, ctx: CanvasRenderingContext2D): void {
-    paintHorizonCap(ctx)
+    if (this.warpT < SWALLOW.dark) paintHorizonCap(ctx)
   },
 
+  /* Over everything during the fall: the flash as the ship reaches the edge,
+     the dark closing in, the tunnel opening, and the white burst out. */
   drawSwallowFade(this: Game, ctx: CanvasRenderingContext2D): void {
     const t = this.warpT
-    const rise = 3.55
-    const full = 4.15
-    if (t < rise) return
-    const veil = t >= full ? 1 : (t - rise) / (full - rise)
-    ctx.globalAlpha = veil
-    ctx.fillStyle = "#000000"
-    ctx.fillRect(0, 0, W, H)
+    // The edge: a ring of light rushing out from the hole, once.
+    if (t >= SWALLOW.horizon && t < SWALLOW.horizon + 0.45) {
+      const k = (t - SWALLOW.horizon) / 0.45
+      ctx.globalAlpha = 1 - k
+      ctx.strokeStyle = "#fff6d0"
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(HOLE_EXIT_HOLE.x, HOLE_EXIT_HOLE.y, 40 + k * 110, (40 + k * 110) * 0.7, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    // The dark closing in over everything, then lifting off the tunnel.
+    let veil = 0
+    if (t >= SWALLOW.horizon + 0.2 && t < SWALLOW.dark) veil = (t - SWALLOW.horizon - 0.2) / (SWALLOW.dark - SWALLOW.horizon - 0.2)
+    else if (t >= SWALLOW.dark && t < SWALLOW.tunnel + 0.35) veil = t < SWALLOW.tunnel ? 1 : 1 - (t - SWALLOW.tunnel) / 0.35
+    if (veil > 0) {
+      ctx.globalAlpha = clamp(veil, 0, 1)
+      ctx.fillStyle = "#000000"
+      ctx.fillRect(0, 0, W, H)
+      ctx.globalAlpha = 1
+    }
+    // The far side: a white point at the tunnel's end swells over everything.
+    if (t >= SWALLOW.burst) {
+      const k = clamp((t - SWALLOW.burst) / (SWALLOW.out - SWALLOW.burst), 0, 1)
+      const r = 2 + k * k * 150
+      ctx.fillStyle = "#ffffff"
+      ctx.beginPath()
+      ctx.arc(W / 2, TUNNEL_Y, r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = k * k
+      ctx.fillRect(0, 0, W, H)
+      ctx.globalAlpha = 1
+    }
+  },
+
+  /* Inside the black hole: rings of light rush out of a far point and past
+     the ship, twisting, their colours running from the hole's fire to violet
+     and blue; streaks of light stream by. Near the end a white point (the
+     way out) brightens at the far end. */
+  drawHoleTunnel(this: Game, ctx: CanvasRenderingContext2D): void {
+    const t = this.warpT - SWALLOW.tunnel
+    const n = 11
+    for (let i = n - 1; i >= 0; i--) {
+      const z = (((i / n + t * 0.85) % 1) + 1) % 1
+      const r = 2 + 150 * Math.pow(z, 2.3)
+      const twist = Math.sin(t * 1.9 + z * 4) * 9 * (1 - z)
+      const cx = W / 2 + twist
+      const cy = TUNNEL_Y + Math.cos(t * 1.4 + z * 3) * 4 * (1 - z)
+      // Later in the fall the colours run cooler.
+      const step = Math.floor(z * 4 + t * 1.6 + (i % 2)) % TUNNEL.length
+      ctx.globalAlpha = Math.min(1, z * 2.4) * (0.95 - z * 0.45)
+      ctx.strokeStyle = TUNNEL[step] ?? "#ffffff"
+      ctx.lineWidth = z > 0.6 ? 2 : 1
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, r, r * 0.78, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // Streaks of light flying past.
+    for (let i = 0; i < 22; i++) {
+      const a = i * 2.39996 + t * 0.6
+      const z = (((i * 0.137 + t * 1.3) % 1) + 1) % 1
+      const d0 = 4 + 120 * z * z
+      const d1 = d0 + 4 + 30 * z
+      ctx.globalAlpha = Math.min(1, z * 2)
+      ctx.fillStyle = i % 3 === 0 ? "#3ee0ff" : i % 3 === 1 ? "#ffcc66" : "#f4f4f4"
+      for (let d = d0; d < d1; d += 1) ctx.fillRect(Math.round(W / 2 + Math.cos(a) * d), Math.round(TUNNEL_Y + Math.sin(a) * d * 0.78), 1, 1)
+    }
+    ctx.globalAlpha = 1
+    // The way out, brightening at the far end.
+    const glow = clamp((this.warpT - (SWALLOW.burst - 0.8)) / 0.8, 0, 1)
+    if (glow > 0) {
+      const g = ctx.createRadialGradient(W / 2, TUNNEL_Y, 0, W / 2, TUNNEL_Y, 10 + glow * 24)
+      g.addColorStop(0, "rgba(255, 255, 255, 1)")
+      g.addColorStop(0.4, `rgba(200, 240, 255, ${0.8 * glow})`)
+      g.addColorStop(1, "rgba(120, 200, 255, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, H)
+    }
+  },
+
+  /* Out of the far side into the new world: the white of the burst fades,
+     rings of light spread from where the ship came out, and sparks fly. */
+  drawHoleExit(this: Game, ctx: CanvasRenderingContext2D): void {
+    const t = this.holeExitT
+    if (t < 0 || t >= HOLE_EXIT) return
+    for (let i = 0; i < 3; i++) {
+      const k = (t - i * 0.14) / 0.9
+      if (k <= 0 || k >= 1) continue
+      ctx.globalAlpha = (1 - k) * 0.9
+      ctx.strokeStyle = i === 1 ? "#3ee0ff" : "#fff6d0"
+      ctx.lineWidth = i === 0 ? 2 : 1
+      ctx.beginPath()
+      ctx.ellipse(EXIT_X, EXIT_Y, 4 + k * 120, (4 + k * 120) * 0.8, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // The white of the burst, fading off the new world.
+    const white = clamp(1 - t / 0.55, 0, 1)
+    if (white > 0) {
+      ctx.globalAlpha = white
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, W, H)
+    }
     ctx.globalAlpha = 1
   },
 
