@@ -1386,7 +1386,10 @@ export class Game {
   }
 
   tick(dt: number) {
-    this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
+    // The sun's roar, or the black hole's deep hum (low and dark).
+    const hum = this.holeHumLevel()
+    if (hum > 0) this.sfx.roar(hum, 0)
+    else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickCheer(dt)
     if (this.mode === "playing") {
       this.stats.playSeconds += dt

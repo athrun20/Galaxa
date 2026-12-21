@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { holeScale, setHoleScale } from "@/game/blackhole"
+import { heartbeat, holeScale, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9; the Void's stage has its own pull).
@@ -22,8 +22,8 @@ const SURGE_SHIP = 26
 const SURGE_SHOTS = 55
 const SURGE_FIRST = 9
 // How big the hole is drawn on each stage of its world (6 to 10): it grows
-// as the ship comes closer.
-const GROW = [1, 1.13, 1.27, 1.42, 1.58]
+// as the ship comes closer, until it nearly fills the screen.
+const GROW = [1.3, 1.42, 1.55, 1.7, 1.85]
 // A torn star: once a stage, this long after the stage starts (give or take),
 // lasting this long.
 const TEAR_FROM = 7
@@ -78,6 +78,14 @@ export const gravityMethods = {
     if (this.tearAt > 0) return
     this.tearT = 0
     this.tearSide = Math.random() < 0.5 ? -1 : 1
+  },
+
+  // The black hole's hum: a deep drone under everything in its world,
+  // swelling on each heartbeat. Silent elsewhere and in menus.
+  holeHumLevel(this: Game): number {
+    if (this.envId !== "rocks") return 0
+    if (this.mode !== "playing" && this.mode !== "ready" && this.mode !== "down" && this.mode !== "bonus") return 0
+    return 0.24 + 0.16 * heartbeat(this.time)
   },
 
   // How far the torn star has got (0 to 1), or -1.
