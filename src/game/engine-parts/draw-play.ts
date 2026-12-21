@@ -21,6 +21,7 @@ export const drawPlayMethods = {
     this.drawWind(ctx)
     this.drawSunDive(ctx)
     this.drawGravitySurge(ctx)
+    this.drawShreds(ctx)
     this.drawSlings(ctx)
     this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {

@@ -1,5 +1,5 @@
 import type { EnvId } from "@/game/sectors"
-import { paintBlackHole } from "./blackhole"
+import { holeScale, paintBlackHole } from "./blackhole"
 
 const W = 160
 const H = 192
@@ -233,9 +233,11 @@ export const HOLE_X = 80
 export const HOLE_Y = 102
 
 function holeBody(ctx: CanvasRenderingContext2D) {
+  // The dark, at the size the hole is drawn now.
+  const r = Math.round(15 * holeScale())
   ctx.fillStyle = "#000000"
-  for (let y = -15; y <= 15; y++) {
-    const span = Math.round(15 * Math.sqrt(Math.max(0, 1 - (y * y) / 225)))
+  for (let y = -r; y <= r; y++) {
+    const span = Math.round(r * Math.sqrt(Math.max(0, 1 - (y * y) / (r * r))))
     ctx.fillRect(HOLE_X - span, HOLE_Y + y, span * 2 + 1, 1)
   }
 }
@@ -246,8 +248,9 @@ export function coverHoleMouth(ctx: CanvasRenderingContext2D) {
 
 export function paintHorizonCap(ctx: CanvasRenderingContext2D) {
   holeBody(ctx)
-  for (let x = -10; x <= 10; x++) {
-    const lip = Math.round(Math.sqrt(Math.max(0, 17 * 17 - x * x)))
+  const rim = 17 * holeScale()
+  for (let x = -Math.round(rim * 0.6); x <= Math.round(rim * 0.6); x++) {
+    const lip = Math.round(Math.sqrt(Math.max(0, rim * rim - x * x)))
     if (lip < 8) continue
     ctx.fillStyle = "#fff6d0"
     ctx.fillRect(HOLE_X + x, HOLE_Y + lip, 1, 1)
@@ -291,15 +294,17 @@ function stampFall(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: 
 
 function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
   const pace = Math.max(1, rush)
+  const k = holeScale()
+  const dark = 16 * k
   for (let i = 0; i < 6; i++) {
     const period = (5.4 + (i % 3) * 0.4) / pace
     const u = ((time * 0.65 + i * 0.83) % period) / period
     const side = i % 2 === 0 ? -1 : 1
     const ang = (side < 0 ? Math.PI : 0) - side * u * 1.15
-    const rad = (1 - u) * (68 - (i % 3) * 4) + 5
+    const rad = ((1 - u) * (68 - (i % 3) * 4) + 5) * k
     const x = HOLE_X + Math.cos(ang) * rad
     const y = HOLE_Y + Math.sin(ang) * rad * 0.55 + side * 6
-    if ((x - HOLE_X) ** 2 + (y - HOLE_Y) ** 2 < 16 * 16) continue
+    if ((x - HOLE_X) ** 2 + (y - HOLE_Y) ** 2 < dark * dark) continue
     if (y < 76 && x > 36 && x < 124) continue
     if (y > 156 && x > 58 && x < 102) continue
     for (let k = 5; k >= 1; k--) {
@@ -307,7 +312,7 @@ function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
       const br = rad + k * 4
       const tx = Math.round(HOLE_X + Math.cos(back) * br)
       const ty = Math.round(HOLE_Y + Math.sin(back) * br * 0.55 + side * 6)
-      if ((tx - HOLE_X) ** 2 + (ty - HOLE_Y) ** 2 < 16 * 16) continue
+      if ((tx - HOLE_X) ** 2 + (ty - HOLE_Y) ** 2 < dark * dark) continue
       ctx.fillStyle = k < 2 ? "#fff6d0" : "#ffb040"
       ctx.fillRect(tx, ty, 1, 1)
     }
@@ -318,9 +323,9 @@ function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
 }
 
 // The black hole scene (see blackhole.ts), with rocks spiralling in.
-export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0) {
+export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1) {
   const pace = Math.max(1, rush)
-  paintBlackHole(ctx, time, pace, glow)
+  paintBlackHole(ctx, time, pace, glow, tear, tearSide)
   holeInfall(ctx, time, pace)
 }
 

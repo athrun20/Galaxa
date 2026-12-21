@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
-import { H, W, clamp } from "./shared"
+import { holeScale, setHoleScale } from "@/game/blackhole"
+import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9; the Void's stage has its own pull).
 // Gravity surges (from stage 7): the ring round the dark pulses as a warning,
@@ -20,6 +21,19 @@ const SURGE_PULL = 1.6
 const SURGE_SHIP = 26
 const SURGE_SHOTS = 55
 const SURGE_FIRST = 9
+// How big the hole is drawn on each stage of its world (6 to 10): it grows
+// as the ship comes closer.
+const GROW = [1, 1.13, 1.27, 1.42, 1.58]
+// A torn star: once a stage, this long after the stage starts (give or take),
+// lasting this long.
+const TEAR_FROM = 7
+const TEAR_SPREAD = 7
+const TEAR = 7
+// Enemies destroyed this close to the hole (times its size) are pulled in.
+const SHRED_NEAR = 55
+
+export type Shred = { x: number; y: number; c: string; t: number }
+
 // A slingshot rock: its warning, its speed, how hard it is, what it's worth,
 // and the time between rocks.
 const SLING_WARN = 0.9
@@ -36,8 +50,110 @@ export const gravityMethods = {
     return this.envId === "rocks" && this.wave === "swarm" && !this.isBossStage() && this.mode === "playing"
   },
 
+  /* Grows the hole toward its size for this stage, smoothly (snapping when a
+     warp jumps several stages, or with reduced motion). Called as it is drawn. */
+  growHole(this: Game): void {
+    const dt = clamp(this.time - this.holeGrowAt, 0, 0.1)
+    this.holeGrowAt = this.time
+    const want = GROW[clamp(this.stage - 6, 0, 4)] ?? 1
+    if (Math.abs(want - this.holeGrow) > 0.2 || this.reduced) this.holeGrow = want
+    else this.holeGrow += clamp(want - this.holeGrow, -dt * 0.04, dt * 0.04)
+    setHoleScale(this.holeGrow)
+  },
+
+  // The torn star: counts down once per regular stage, then plays out.
+  tickTear(this: Game, dt: number): void {
+    if (this.tearT >= 0) {
+      const before = this.tearT
+      this.tearT += dt
+      if (before < TEAR * 0.3 && this.tearT >= TEAR * 0.3) this.sfx.starTear()
+      if (this.tearT >= TEAR) {
+        this.tearT = -1
+        this.tearAt = Infinity
+      }
+      return
+    }
+    if (this.envId !== "rocks" || this.wave !== "swarm" || this.isBossStage() || this.tearAt === Infinity) return
+    this.tearAt -= dt
+    if (this.tearAt > 0) return
+    this.tearT = 0
+    this.tearSide = Math.random() < 0.5 ? -1 : 1
+  },
+
+  // How far the torn star has got (0 to 1), or -1.
+  tearPhase(this: Game): number {
+    return this.tearT >= 0 && !this.reduced ? this.tearT / TEAR : -1
+  },
+
+  /* An enemy destroyed near the hole is pulled in: its wreck stretches into a
+     thin streak spiralling into the dark. Returns whether it was. */
+  shredEnemy(this: Game, e: Enemy, color: string): boolean {
+    if (this.envId !== "rocks" || e.kind === "mega" || this.reduced) return false
+    const near = SHRED_NEAR * holeScale()
+    if (Math.hypot(e.x - HX, e.y - HY) > near) return false
+    this.shreds.push({ x: e.x, y: e.y, c: color, t: 0 })
+    if (this.shreds.length > 10) this.shreds.shift()
+    return true
+  },
+
+  tickShreds(this: Game, dt: number): void {
+    for (const s of this.shreds) s.t += dt
+    this.shreds = this.shreds.filter((s) => s.t < 1.2)
+  },
+
+  /* The streaks: each a line of bits of the wreck, the front racing ahead,
+     winding inward and flattening toward the disk as they near the dark,
+     white-hot at the front, the enemy's colour behind, fading as they go. */
+  drawShreds(this: Game, ctx: CanvasRenderingContext2D): void {
+    const dark = 15 * holeScale()
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    ctx.lineCap = "round"
+    for (const s of this.shreds) {
+      const dx = s.x - HX
+      const dy = s.y - HY
+      const r0 = Math.hypot(dx, dy)
+      const a0 = Math.atan2(dy, dx)
+      let prev: { x: number; y: number } | null = null
+      for (let j = 0; j < 18; j++) {
+        const p = clamp(s.t / 0.9 - j * 0.03, 0, 1)
+        if (p <= 0 || p >= 1) {
+          prev = null
+          continue
+        }
+        const r = (r0 - dark) * Math.pow(1 - p, 1.3) + dark
+        if (r <= dark + 0.5) {
+          prev = null
+          continue
+        }
+        const a = a0 + p * 2.2
+        const pt = { x: HX + Math.cos(a) * r, y: HY + Math.sin(a) * r * (1 - 0.55 * p) }
+        if (prev) {
+          const fade = 1 - p
+          ctx.strokeStyle = hexA(s.c, 0.55 * fade)
+          ctx.lineWidth = 3
+          ctx.beginPath()
+          ctx.moveTo(prev.x, prev.y)
+          ctx.lineTo(pt.x, pt.y)
+          ctx.stroke()
+          ctx.strokeStyle = j < 6 ? `rgba(255, 255, 255, ${fade})` : hexA(s.c, fade)
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(prev.x, prev.y)
+          ctx.lineTo(pt.x, pt.y)
+          ctx.stroke()
+        }
+        prev = pt
+      }
+    }
+    ctx.restore()
+  },
+
   // Clears them (a stage ending or starting).
   endGravity(this: Game): void {
+    this.tearT = -1
+    this.tearAt = TEAR_FROM + Math.random() * TEAR_SPREAD
+    this.shreds = []
     this.surgeT = -1
     this.surgeNext = SURGE_FIRST
     this.slings = []
@@ -45,6 +161,8 @@ export const gravityMethods = {
   },
 
   tickGravity(this: Game, dt: number): void {
+    this.tickShreds(dt)
+    if (this.envId === "rocks" && this.mode === "playing") this.tickTear(dt)
     if (!this.gravityOn()) {
       this.surgeT = -1
       this.slings = []
@@ -94,7 +212,7 @@ export const gravityMethods = {
       if (this.slingNext <= 0) {
         // From one end of the disk, aimed near the ship.
         const side = Math.random() < 0.5 ? -1 : 1
-        const sx = HX + side * 62
+        const sx = HX + side * 62 * holeScale()
         const sy = HY + (Math.random() - 0.5) * 6
         const tx = this.player.x + (Math.random() - 0.5) * 24
         const ty = this.player.y + 10
@@ -269,6 +387,12 @@ export const gravityMethods = {
       }
     }
   },
+}
+
+// A colour with an alpha, from #rrggbb.
+function hexA(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1, 7), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${clamp(a, 0, 1)})`
 }
 
 export type GravityMethods = typeof gravityMethods
