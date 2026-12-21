@@ -2,6 +2,7 @@ import type { Game } from "@/game/engine"
 import { H, W, clamp } from "./shared"
 import { sectorFor } from "@/game/sectors"
 import { paintSolarScene } from "@/game/solar-scene"
+import { paintAtmosphere } from "@/game/atmosphere"
 import { paintEntryLife, paintHoleLife, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
 
 // Backgrounds: world plates, stars, the title screen and warp/landing scenery.
@@ -107,6 +108,11 @@ export const drawWorldMethods = {
       return true
     }
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()
+    // World 3: the dive into the planet, deeper each stage (see atmosphere.ts).
+    if (this.envId === "war") {
+      paintAtmosphere(ctx, this.stage, this.time, this.plates.get("war") ?? null, this.reduced)
+      return true
+    }
     if (this.envId === "sun") {
       // Drawn live, so it moves (still when motion is reduced).
       const calm = this.solarCalm()
@@ -154,7 +160,7 @@ export const drawWorldMethods = {
     }
     ctx.drawImage(plate, 0, 0)
     if (this.mode !== "warp") {
-      const fresh = this.envId === "war" || this.envId === "grave"
+      const fresh = this.envId === "grave"
       if (fresh || !this.reduced) this.drawPlateLife(ctx, 0, H)
     }
     ctx.globalAlpha = 1
