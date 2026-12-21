@@ -37,7 +37,7 @@ import { SHIPS, type ShipId, shipById } from "./ships"
 import { type DailyRules, dailyRules, describeDaily, seededRandom, todayKey } from "./daily"
 import { type IntroMethods, type IntroState, introMethods } from "./engine-parts/intro"
 import { type EndingMethods, type EndingState, endingMethods } from "./engine-parts/ending"
-import { FLYBY_STAGE, type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
+import { type FlybyMethods, type FlybyState, flybyMethods } from "./engine-parts/flyby"
 import { VOIDWING_FALL, type VoidwingMethods, voidwingMethods } from "./engine-parts/voidwing"
 import { VOID_FALL, type VoidBossMethods, voidBossMethods } from "./engine-parts/voidboss"
 import { BROOD_FALL, type BroodMethods, broodMethods } from "./engine-parts/brood"
@@ -3868,13 +3868,13 @@ export class Game {
     this.loadEnvironmentForStage(this.stage)
   }
 
-  /* Whether the next stage follows straight on, with no stop: any regular
-     stage leading into another regular one in the same world. Boss stages,
-     the stage before a boss, and the CORE's flyby stage still get their
-     break. */
+  /* Whether the next stage follows straight on, with no stop: every stage
+     but a boss stage (which ends in its finale and the jump to the next
+     world). Into a boss stage too: its escorts fly in without a stop, and
+     the boss's own warning comes when they are cleared. */
   flowsOn() {
     const next = this.stage + 1
-    return !this.isBossStage() && !this.isBossStage(next) && next !== FLYBY_STAGE && next <= 35 && this.player.alive
+    return !this.isBossStage() && next <= 35 && this.player.alive
   }
 
   /* Goes straight on to the next stage: the bonus is added, the stage
@@ -3906,7 +3906,10 @@ export class Game {
     this.flybyDone = false
     this.wavesCleared = 0
     this.loadEnvironmentForStage(this.stage)
-    this.spawnWave()
+    this.prize = null
+    // The CORE's flyby (stage 3) comes first, instead of the swarm.
+    if (this.wantsFlyby()) this.startFlyby()
+    else this.spawnWave()
     // A short breath before the new swarm comes in.
     for (const e of this.enemies) e.enterDelay += FLOW_BREATH
     this.diveClock = (this.stage <= 4 ? 0.45 : 0.9) + FLOW_BREATH
