@@ -53,6 +53,7 @@ export const drawPlayMethods = {
     this.drawFlares(ctx)
     this.drawWind(ctx)
     this.drawSunDive(ctx)
+    this.drawDust(ctx)
     this.drawGravitySurge(ctx)
     this.drawShreds(ctx)
     this.drawSlings(ctx)
