@@ -2,7 +2,7 @@ import type { Game } from "@/game/engine"
 import { H, W, clamp } from "./shared"
 import { sectorFor } from "@/game/sectors"
 import { paintSolarScene } from "@/game/solar-scene"
-import { paintEntryLife, paintHoleLife, paintHorizonCap, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
+import { paintEntryLife, paintHoleLife, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
 
 // Backgrounds: world plates, stars, the title screen and warp/landing scenery.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -414,10 +414,6 @@ export const drawWorldMethods = {
       else ctx.fillRect(x | 0, (s.y - len) | 0, 1, len)
     }
     ctx.globalAlpha = 1
-  },
-
-  drawSwallowFront(this: Game, ctx: CanvasRenderingContext2D): void {
-    if (this.warpT < SWALLOW.dark) paintHorizonCap(ctx)
   },
 
   /* Over everything during the fall: the flash as the ship reaches the edge,

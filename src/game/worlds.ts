@@ -1,5 +1,5 @@
 import type { EnvId } from "@/game/sectors"
-import { holeDark, holeScale, paintBlackHole } from "./blackhole"
+import { holeDark, paintBlackHole } from "./blackhole"
 
 const W = 160
 const H = 192
@@ -244,19 +244,6 @@ function holeBody(ctx: CanvasRenderingContext2D) {
 
 export function coverHoleMouth(ctx: CanvasRenderingContext2D) {
   holeBody(ctx)
-}
-
-export function paintHorizonCap(ctx: CanvasRenderingContext2D) {
-  holeBody(ctx)
-  const rim = holeDark() + 2 * holeScale()
-  for (let x = -Math.round(rim * 0.6); x <= Math.round(rim * 0.6); x++) {
-    const lip = Math.round(Math.sqrt(Math.max(0, rim * rim - x * x)))
-    if (lip < 8) continue
-    ctx.fillStyle = "#fff6d0"
-    ctx.fillRect(HOLE_X + x, HOLE_Y + lip, 1, 1)
-    ctx.fillStyle = "#ffb040"
-    ctx.fillRect(HOLE_X + x, HOLE_Y + lip + 1, 1, 1)
-  }
 }
 
 // The black hole scene (see blackhole.ts).
