@@ -44,13 +44,18 @@ const HEAT = ["#2a060c", "#4e0c12", "#7a1614", "#a8280e", "#d0480c", "#ee7416", 
 // the gas there turns.
 type Spot = { at: number; kind: number; row: number; ang: number; base: number; spin: number; dark: boolean }
 
+// How big the hole is drawn (1 at stage 6, growing as the ship comes closer;
+// see setHoleScale). The pixel map is rebuilt when it changes.
+let scale = 1
 let spots: Spot[] | null = null
+let spotsAt = -1
 let swirl: Float32Array | null = null
 const SW_ROWS = 64
 const SW_COLS = 256
 let layer: HTMLCanvasElement | null = null
 let layerImg: ImageData | null = null
 let layerPx: Uint32Array | null = null
+let layerAt = -1
 let sky: HTMLCanvasElement | null = null
 let palette: Uint32Array | null = null
 let black = 0
@@ -138,10 +143,19 @@ function makeSwirl(): Float32Array {
    trapped light, the bent arch of the far side over the top, the far side of
    the disk itself, and the faint image under the bottom. */
 function mapDisk(): Spot[] {
-  if (spots) return spots
+  if (spots && spotsAt === scale) return spots
   const out: Spot[] = []
-  const y0 = CY - 34
-  const y1 = CY + 26
+  const k = scale
+  const DARK_K = DARK * k
+  const RING_K = RING * k
+  const R_IN_K = R_IN * k
+  const R_OUT_K = R_OUT * k
+  const ARCH_IN_K = ARCH_IN * k
+  const ARCH_SPAN_K = ARCH_SPAN * k
+  const UNDER_IN_K = UNDER_IN * k
+  const UNDER_SPAN_K = UNDER_SPAN * k
+  const y0 = Math.max(16, Math.floor(CY - 34 * k))
+  const y1 = Math.min(H - 16, Math.ceil(CY + 26 * k))
   for (let y = y0; y <= y1; y++) {
     for (let x = 0; x < W; x++) {
       const dx = x + 0.5 - CX
@@ -150,36 +164,36 @@ function mapDisk(): Spot[] {
       // Where this pixel would sit on the flat disk.
       const v = dy / TILT
       const rho = Math.hypot(dx, v)
-      const onDisk = rho >= R_IN && rho <= R_OUT
+      const onDisk = rho >= R_IN_K && rho <= R_OUT_K
       const ang = Math.atan2(v, dx)
       // The side swinging toward you (the left) shines brighter.
       const beam = (a: number) => 1 + 0.5 * -Math.cos(a)
-      const heat = (p: number) => Math.pow(R_IN / p, 0.85) * smoothEdge(p)
-      const spinAt = (p: number) => 1.6 * Math.pow(R_IN / p, 1.5)
-      const rowOf = (p: number) => Math.min(SW_ROWS - 1, Math.floor(((p - R_IN) / (R_OUT - R_IN)) * SW_ROWS))
+      const heat = (p: number) => Math.pow(R_IN_K / p, 0.85) * smoothEdge(p / k)
+      const spinAt = (p: number) => 1.6 * Math.pow(R_IN_K / p, 1.5)
+      const rowOf = (p: number) => Math.min(SW_ROWS - 1, Math.floor(((p - R_IN_K) / (R_OUT_K - R_IN_K)) * SW_ROWS))
       let s: Spot | null = null
       if (onDisk && v > 0) {
-        s = { at: y * W + x, kind: 1, row: rowOf(rho), ang, base: heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK }
-      } else if (r < DARK) {
+        s = { at: y * W + x, kind: 1, row: rowOf(rho), ang, base: heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK_K }
+      } else if (r < DARK_K) {
         s = { at: y * W + x, kind: 2, row: 0, ang: 0, base: 0, spin: 0, dark: true }
-      } else if (r < RING) {
+      } else if (r < RING_K) {
         const a = Math.atan2(dy, dx)
         s = { at: y * W + x, kind: 3, row: 0, ang: a, base: 1 + 0.15 * -Math.cos(a), spin: 2, dark: false }
       } else if (dy < 0) {
         const a = Math.atan2(dy, dx)
         const top = Math.pow(Math.max(0, -Math.sin(a)), 0.55)
-        const span = ARCH_SPAN * top
-        if (r >= ARCH_IN && r <= ARCH_IN + span && span > 0.8) {
-          const p = R_IN + ((r - ARCH_IN) / ARCH_SPAN) * (R_OUT - R_IN) * 0.75
+        const span = ARCH_SPAN_K * top
+        if (r >= ARCH_IN_K && r <= ARCH_IN_K + span && span > 0.8) {
+          const p = R_IN_K + ((r - ARCH_IN_K) / ARCH_SPAN_K) * (R_OUT_K - R_IN_K) * 0.75
           s = { at: y * W + x, kind: 4, row: rowOf(p), ang: a, base: 0.95 * heat(p) * beam(a), spin: spinAt(p), dark: false }
         } else if (onDisk) {
-          s = { at: y * W + x, kind: 5, row: rowOf(rho), ang, base: 0.8 * heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK }
+          s = { at: y * W + x, kind: 5, row: rowOf(rho), ang, base: 0.8 * heat(rho) * beam(ang), spin: spinAt(rho), dark: r < DARK_K }
         }
       } else {
         const a = Math.atan2(dy, dx)
         const low = Math.pow(Math.max(0, Math.sin(a)), 0.8)
-        if (r >= UNDER_IN && r <= UNDER_IN + UNDER_SPAN * low && low > 0.25) {
-          const p = R_IN + ((r - UNDER_IN) / UNDER_SPAN) * (R_OUT - R_IN) * 0.3
+        if (r >= UNDER_IN_K && r <= UNDER_IN_K + UNDER_SPAN_K * low && low > 0.25) {
+          const p = R_IN_K + ((r - UNDER_IN_K) / UNDER_SPAN_K) * (R_OUT_K - R_IN_K) * 0.3
           s = { at: y * W + x, kind: 6, row: rowOf(p), ang: -a, base: 0.38 * heat(p) * beam(a), spin: spinAt(p), dark: false }
         }
       }
@@ -187,6 +201,7 @@ function mapDisk(): Spot[] {
     }
   }
   spots = out
+  spotsAt = scale
   return out
 }
 
@@ -201,8 +216,8 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 
 /* Paints the disk (and the dark and its bent images) into its own layer for
    this moment, and lays it over the sky. `spin` speeds the gas up (the dive
-   into the hole). */
-function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, glow = 0): void {
+   into the hole); `boost` brightens it (a torn star feeding it). */
+function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, glow = 0, boost = 0): void {
   const list = mapDisk()
   const tex = makeSwirl()
   const pal = packed()
@@ -215,6 +230,11 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
   }
   if (!layer || !layerImg || !layerPx) return
   const px = layerPx
+  // A new size: the old picture is cleared before the new one is laid down.
+  if (layerAt !== scale) {
+    px.fill(0)
+    layerAt = scale
+  }
   const twoPi = Math.PI * 2
   const top = pal.length - 1
   const shimmer = 0.85 + 0.15 * Math.sin(time * 3)
@@ -233,7 +253,7 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
       const turned = s.ang - s.spin * time * spin
       const col = Math.floor((((turned / twoPi) % 1) + 1) % 1 * SW_COLS) & (SW_COLS - 1)
       const n = tex[s.row * SW_COLS + col]
-      level = s.base * (0.45 + 0.9 * n * n + 0.15)
+      level = s.base * (0.45 + 0.9 * n * n + 0.15) * (1 + boost * 0.6)
     }
     const d = BAYER[(s.at % W & 3) + ((Math.floor(s.at / W) & 3) << 2)]
     const q = Math.round(level * top * 0.95 + d)
@@ -298,7 +318,8 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
     const dx = x - CX
     const dy = y - CY
     const b = Math.hypot(dx, dy) || 0.01
-    const root = Math.sqrt(b * b + 4 * EINSTEIN * EINSTEIN)
+    const ein = EINSTEIN * scale
+    const root = Math.sqrt(b * b + 4 * ein * ein)
     const out1 = (b + root) / 2
     const ux = dx / b
     const uy = dy / b
@@ -312,7 +333,7 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
       ctx.fillStyle = s.c
       ctx.fillRect(Math.round(x1), Math.round(y1), 1, 1)
       // Close to the ring, it smears into a short arc round the hole.
-      if (out1 < EINSTEIN * 1.6) {
+      if (out1 < ein * 1.6) {
         const a = Math.atan2(uy, ux)
         ctx.globalAlpha = a1 * 0.5
         for (const step of [-1, 1]) {
@@ -322,7 +343,7 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
     }
     // The faint second image, on the other side, just outside the dark.
     const out2 = (root - b) / 2
-    if (out2 > DARK + 1.5 && b < EINSTEIN * 2.2) {
+    if (out2 > DARK * scale + 1.5 && b < ein * 2.2) {
       ctx.globalAlpha = s.b * 0.35
       ctx.fillStyle = s.c
       ctx.fillRect(Math.round(CX - ux * out2), Math.round(CY - uy * out2), 1, 1)
@@ -341,7 +362,7 @@ function paintJets(ctx: CanvasRenderingContext2D, time: number): void {
     // fading as they go.
     for (let k = 0; k < 9; k++) {
       const u = (time * 0.55 + k / 9) % 1
-      const y = Math.round(CY + dir * (DARK + 4 + u * len))
+      const y = Math.round(CY + dir * (DARK * scale + 4 + u * len))
       const spread = Math.round(Math.sin(k * 2.3) * u * 3)
       const a = (1 - u) * 0.8
       ctx.fillStyle = `rgba(170, 130, 255, ${a * 0.4})`
@@ -355,7 +376,7 @@ function paintJets(ctx: CanvasRenderingContext2D, time: number): void {
 
 /* The whole black hole scene for this moment. `rush` (1 normal, more as the
    ship dives in) speeds the gas and the stars. */
-export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0): void {
+export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1): void {
   const s = paintSky()
   if (s) ctx.drawImage(s, 0, 0)
   paintStars(ctx, time, 2.2 * rush)
@@ -365,14 +386,106 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   if (glow > 0.02) {
     ctx.save()
     ctx.globalCompositeOperation = "lighter"
-    const g = ctx.createRadialGradient(CX, CY, DARK, CX, CY, DARK + 22)
+    const d = DARK * scale
+    const g = ctx.createRadialGradient(CX, CY, d, CX, CY, d + 22)
     g.addColorStop(0, `rgba(190, 150, 255, ${0.55 * glow})`)
     g.addColorStop(1, "rgba(120, 80, 255, 0)")
     ctx.fillStyle = g
-    ctx.fillRect(CX - DARK - 22, CY - DARK - 22, (DARK + 22) * 2, (DARK + 22) * 2)
+    ctx.fillRect(CX - d - 22, CY - d - 22, (d + 22) * 2, (d + 22) * 2)
     ctx.restore()
   }
-  paintDisk(ctx, time, rush, glow)
+  // A star being torn apart: the disk flares as its gas pours in, and its
+  // ribbon of gas winds in front.
+  const boost = tear >= 0 ? tearBoost(tear) : 0
+  paintDisk(ctx, time, rush, glow, boost)
+  if (tear >= 0) paintTear(ctx, tear, tearSide)
+}
+
+// How much the torn star's gas brightens the disk (0 to 0.9).
+function tearBoost(k: number): number {
+  if (k < 0.45) return 0
+  const b = (k - 0.45) / 0.55
+  return Math.sin(Math.min(1, b) * Math.PI) * 0.9
+}
+
+// Sets how big the hole is drawn (rounded, so the pixel map is rebuilt only
+// now and then while it grows).
+export function setHoleScale(s: number): void {
+  scale = Math.round(s * 50) / 50
+}
+
+export function holeScale(): number {
+  return scale
+}
+
+/* A star torn apart by the hole (k from 0 to 1 over its life): it falls in
+   from one side, stretching as it comes; past a point the hole's pull tears
+   it into a long ribbon of glowing gas that winds round the hole and pours
+   into the dark, its head white-hot, its tail cooling to red. Returns how
+   much it brightens the disk as the gas pours in. */
+function paintTear(ctx: CanvasRenderingContext2D, k: number, side: number): void {
+  const s = scale
+  const dark = DARK * s
+  const start = side < 0 ? -2.5 : -0.64
+  const wind = side < 0 ? 1 : -1
+  // Where the star is torn apart (outside the bent arch of the disk).
+  const peri = 46 * s
+  const pa = start + wind * 0.9
+  const spot = (r: number, a: number, flat: number) => ({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r * flat })
+  ctx.save()
+  // The star falling in, stretching as it nears.
+  if (k < 0.5) {
+    const u = Math.min(1, k / 0.3)
+    const r = 120 + (peri - 120) * u
+    const a = start + wind * 0.9 * u
+    const p = spot(r, a, 0.55)
+    const fade = k < 0.3 ? 1 : 1 - (k - 0.3) / 0.2
+    const stretch = Math.round(1 + u * 3 + Math.max(0, k - 0.3) * 24)
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 8)
+    glow.addColorStop(0, `rgba(255, 250, 220, ${0.85 * fade})`)
+    glow.addColorStop(1, "rgba(255, 220, 140, 0)")
+    ctx.fillStyle = glow
+    ctx.fillRect(p.x - 8, p.y - 8, 16, 16)
+    ctx.fillStyle = `rgba(255, 255, 240, ${fade})`
+    const tx = Math.cos(a + (wind * Math.PI) / 2)
+    const ty = Math.sin(a + (wind * Math.PI) / 2) * 0.55
+    for (let i = -stretch; i <= stretch; i++) ctx.fillRect(Math.round(p.x + tx * i * 0.7), Math.round(p.y + ty * i * 0.7), 2, 1)
+  }
+  // The ribbon: bits of the star let go one after another, each spiralling
+  // in; drawn as one glowing band from the head (white) to the tail (red).
+  const count = 90
+  const pts: { x: number; y: number; head: number; fade: number }[] = []
+  for (let i = 0; i < count; i++) {
+    const letGo = 0.3 + (i / count) * 0.3
+    const age = (k - letGo) / 0.42
+    if (age <= 0 || age >= 1) continue
+    const r = peri * Math.pow(1 - age, 0.75) + dark * age
+    if (r <= dark + 0.5) continue
+    const a = pa + wind * age * (3.4 + i * 0.01)
+    const p = spot(r, a, 0.42 + 0.13 * (1 - age))
+    pts.push({ x: p.x, y: p.y, head: i / count, fade: Math.pow(1 - age, 0.45) * (k > 0.92 ? (1 - k) / 0.08 : 1) })
+  }
+  ctx.globalCompositeOperation = "lighter"
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 12) continue
+    const h = b.head
+    const color = h < 0.25 ? "255, 255, 255" : h < 0.5 ? "255, 236, 170" : h < 0.75 ? "255, 170, 90" : "255, 90, 40"
+    ctx.strokeStyle = `rgba(${color}, ${0.35 * b.fade})`
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+    ctx.strokeStyle = `rgba(${color}, ${0.9 * b.fade})`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 // Gets the costly parts ready ahead of time (called while the game loads).

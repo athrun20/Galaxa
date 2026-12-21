@@ -47,7 +47,7 @@ import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "
 import { horizonAt } from "@/game/solar-scene"
 import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
-import { type GravityMethods, gravityMethods, type Sling } from "./engine-parts/gravity"
+import { type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -310,6 +310,15 @@ export class Game {
   surgeNext = 9
   slings: Sling[] = []
   slingNext = 5
+  // How big the black hole is drawn (it grows stage by stage) and when that
+  // last moved; the torn star (seconds into it, -1 for none), when it comes
+  // and from which side; and enemies' wrecks being pulled into the hole.
+  holeGrow = 1
+  holeGrowAt = 0
+  tearT = -1
+  tearAt = Infinity
+  tearSide = 1
+  shreds: Shred[] = []
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
   // until it comes (Infinity once it has been).
   stormT = -1
@@ -2788,7 +2797,8 @@ export class Game {
     const big = e.kind === "boss" || e.kind === "mega"
     this.burst(e.x, e.y, "#f4f4f4", big ? 12 : e.kind === "pod" ? 9 : e.kind === "butterfly" || e.kind === "dancer" ? 7 : 5)
     if (this.envId === "war" && !big) this.burst(e.x, e.y, "#ff8040", 4)
-    this.firework(e.x, e.y, color, big)
+    // Near the black hole, the wreck is pulled in instead of bursting upward.
+    if (!this.shredEnemy(e, color)) this.firework(e.x, e.y, color, big)
     if (e.kind === "mega") {
       if (!this.isBossStage() || this.bossDefeatProcessed) {
         this.fault(`Unauthorized boss defeat stage=${this.stage} bossDefeatProcessed=${this.bossDefeatProcessed}`)
@@ -4453,6 +4463,15 @@ export class Game {
       }
       p.px = p.x
       p.py = p.y
+      // Over the black hole, everything drifts in toward it.
+      if (this.envId === "rocks" && this.wave !== "boss") {
+        const hx = 80 - p.x
+        const hy = 102 - p.y
+        const hd = Math.max(10, Math.hypot(hx, hy))
+        const pull = 2600 / (hd * hd)
+        p.vx += (hx / hd) * pull * 60 * dt
+        p.vy += (hy / hd) * pull * 60 * dt
+      }
       p.x += p.vx * dt
       p.y += p.vy * dt
       if (p.kind === "spark") p.vy += (p.form === 2 ? 96 : p.form === 1 ? 18 : 52) * dt

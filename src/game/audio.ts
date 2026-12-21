@@ -1312,6 +1312,19 @@ export class Sfx {
     }
   }
 
+  // A star torn apart: a long rising tearing hiss over a deep groan.
+  starTear() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 2.4, 0.16, 400, 3200, 3, "bandpass", 0.6)
+      this.voice("sawtooth", 90, 40, t, 2.6, 0.04, 0.8)
+      this.noiseBand(t + 1.2, 2.2, 0.14, 220, 90, 1, "lowpass", 0.8)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A gravity surge's warning: a deep throb rising, like something drawing breath.
   surgeWarn() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
