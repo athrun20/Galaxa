@@ -318,9 +318,9 @@ function holeInfall(ctx: CanvasRenderingContext2D, time: number, rush: number) {
 }
 
 // The black hole scene (see blackhole.ts), with rocks spiralling in.
-export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1) {
+export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0) {
   const pace = Math.max(1, rush)
-  paintBlackHole(ctx, time, pace)
+  paintBlackHole(ctx, time, pace, glow)
   holeInfall(ctx, time, pace)
 }
 

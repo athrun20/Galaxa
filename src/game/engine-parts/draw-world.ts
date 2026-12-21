@@ -56,7 +56,7 @@ export const drawWorldMethods = {
         return true
       }
       const rush = this.mode === "warp" && this.descent ? 1 + Math.min(2.4, this.warpT * 0.85) : 1
-      paintHoleLife(ctx, this.time, rush)
+      paintHoleLife(ctx, this.time, rush, this.surgeGlow())
       return true
     }
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()

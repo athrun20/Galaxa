@@ -47,6 +47,7 @@ import { LEVI_FALL, type LeviathanMethods, leviathanMethods, type Shard } from "
 import { horizonAt } from "@/game/solar-scene"
 import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
+import { type GravityMethods, gravityMethods, type Sling } from "./engine-parts/gravity"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -302,6 +303,13 @@ export class Game {
   vwCraterAt = -99
   // A first being celebrated (firsts.ts), or null.
   cheer: Cheer | null = null
+  // The black hole's dangers (gravity.ts): the current surge (seconds into
+  // it, -1 for none) and the time until the next; the slingshot rocks and the
+  // time until the next.
+  surgeT = -1
+  surgeNext = 9
+  slings: Sling[] = []
+  slingNext = 5
   // The solar storm (sunfire.ts): seconds into it (-1 for none), and the time
   // until it comes (Infinity once it has been).
   stormT = -1
@@ -1596,6 +1604,7 @@ export class Game {
     }
     this.tickEvents(dt)
     this.tickSunfire(dt)
+    this.tickGravity(dt)
     this.tickFormation(dt)
     this.stageFlashT = Math.max(0, this.stageFlashT - dt)
     if (this.bossFall > 0) {
@@ -1664,7 +1673,7 @@ export class Game {
       this.player.x = Math.abs(err) < 0.4 ? this.pointerAim : next
     }
     const half = this.player.dual ? 18 : this.weapon === "pulse" || this.weapon === "lance" ? 8 : 10
-    this.player.x += this.windPush(dt)
+    this.player.x += this.windPush(dt) + this.gravityPush(dt)
     this.player.x = clamp(this.player.x, half, W - half)
     this.vx = (this.player.x - prev) / dt
     if (this.fireCd > 0) this.fireCd -= dt
@@ -4941,6 +4950,7 @@ export interface Game
     SunfireMethods,
     World1Methods,
     FirstsMethods,
+    GravityMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -4959,4 +4969,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

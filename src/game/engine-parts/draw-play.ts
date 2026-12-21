@@ -20,6 +20,8 @@ export const drawPlayMethods = {
     this.drawFlares(ctx)
     this.drawWind(ctx)
     this.drawSunDive(ctx)
+    this.drawGravitySurge(ctx)
+    this.drawSlings(ctx)
     this.drawBurningEnemies(ctx)
     for (const e of this.enemies) {
       if (!e.alive || e.state === "wait") continue
