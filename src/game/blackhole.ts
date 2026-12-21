@@ -31,10 +31,17 @@ const R_OUT = 70
 // hole would appear.
 const EINSTEIN = 32
 
-// The colours of hot gas, coolest to hottest.
 // The colours of hot gas, coolest to hottest: the faint outer gas glows
 // purple, then red, orange, gold and white-hot.
 const HEAT = ["#1e0a2e", "#3a1048", "#5e1656", "#8a1e4a", "#b42c30", "#da521a", "#f27c18", "#ffa232", "#ffcc66", "#ffedb8", "#ffffff"]
+// The side of the disk swinging toward you (the left) shines hotter: white
+// and gold.
+const TOWARD = ["#2a1040", "#4e1a54", "#7e2a5a", "#b04446", "#e06e2a", "#f89a34", "#ffbe4c", "#ffd87e", "#ffeeb4", "#fff9e6", "#ffffff"]
+// The side swinging away (the right) is dimmer and redder: crimson, with
+// magenta at its edge.
+const AWAY = ["#1a0628", "#360a40", "#580c4c", "#7c0e42", "#a01432", "#c22224", "#de3e1c", "#f0662a", "#ff9a5a", "#ffd2a8", "#ffffff"]
+// How many shades between the two sides.
+const SIDES = 7
 // The whole disk leans, rising to the right (radians).
 const LEAN = -0.26
 const LC = Math.cos(LEAN)
@@ -48,7 +55,7 @@ function lean(x: number, y: number): { x: number; y: number } {
 // ring, 4 arch, 5 far disk, 6 under image), the radius on the disk (as a row
 // of the swirl texture), its angle, how bright it is at rest, and how fast
 // the gas there turns.
-type Spot = { at: number; kind: number; idx: number; ang: number; spin: number; seed: number; dark: boolean }
+type Spot = { at: number; kind: number; idx: number; ang: number; spin: number; seed: number; dark: boolean; row: number }
 
 // How big the hole is drawn (1 at stage 6, growing as the ship comes closer;
 // see setHoleScale). The pixel map is rebuilt when it changes.
@@ -80,20 +87,36 @@ function seeded(start: number): () => number {
 }
 
 // The colours as packed pixels (for writing straight into the image).
+// One row of colours per shade from the hot side (row 0) to the red side
+// (the last row), with the plain colours in the middle.
 function packed(): Uint32Array {
   if (palette) return palette
-  const out = new Uint32Array(HEAT.length)
+  const n = HEAT.length
+  const out = new Uint32Array(n * SIDES)
   const little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
-  HEAT.forEach((hex, i) => {
-    const n = parseInt(hex.slice(1), 16)
-    const r = (n >> 16) & 255
-    const g = (n >> 8) & 255
-    const b = n & 255
-    black = little ? 0xff000000 >>> 0 : 0x000000ff
-    out[i] = little ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0
-  })
+  black = little ? 0xff000000 >>> 0 : 0x000000ff
+  const rgb = (hex: string) => {
+    const v = parseInt(hex.slice(1), 16)
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+  }
+  for (let row = 0; row < SIDES; row++) {
+    const t = (row / (SIDES - 1)) * 2 - 1
+    for (let i = 0; i < n; i++) {
+      const mid = rgb(HEAT[i])
+      const end = rgb(t < 0 ? TOWARD[i] : AWAY[i])
+      const f = Math.abs(t)
+      const [r, g, b] = mid.map((c, j) => Math.round(c + (end[j] - c) * f))
+      out[row * n + i] = little ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0
+    }
+  }
   palette = out
   return out
+}
+
+// Which shade row a point gets, from how far left (-1) or right (1) of the
+// hole it is, on the disk.
+function sideRow(c: number): number {
+  return Math.max(0, Math.min(SIDES - 1, Math.round(((c + 1) / 2) * (SIDES - 1))))
 }
 
 /* Works out, once, what every pixel round the hole shows, nearest first: the
@@ -138,11 +161,11 @@ function mapDisk(): Spot[] {
       const spin = 1.6 * Math.pow(rin / Math.max(rin, rho), 1.5)
       let s: Spot | null = null
       if (onDisk && v > 0) {
-        s = { at, kind: 1, idx: band(0), ang, spin, seed: rho * 0.37, dark: r < dark }
+        s = { at, kind: 1, idx: band(0), ang, spin, seed: rho * 0.37, dark: r < dark, row: sideRow(Math.cos(ang)) }
       } else if (r < dark) {
-        s = { at, kind: 2, idx: 0, ang: 0, spin: 0, seed: 0, dark: true }
+        s = { at, kind: 2, idx: 0, ang: 0, spin: 0, seed: 0, dark: true, row: 0 }
       } else if (r < edge) {
-        s = { at, kind: 3, idx: 10, ang: 0, spin: 0, seed: 0, dark: false }
+        s = { at, kind: 3, idx: 10, ang: 0, spin: 0, seed: 0, dark: false, row: 3 }
       } else {
         // The ring of bent light: one continuous band round the dark.
         const a = Math.atan2(dy, dx)
@@ -153,9 +176,9 @@ function mapDisk(): Spot[] {
         if (g < 1) {
           let idx = g < 0.18 ? 10 : g < 0.38 ? 9 : g < 0.58 ? 8 : g < 0.78 ? 7 : 6
           if (Math.cos(a) > 0.55) idx -= 1
-          s = { at, kind: 4, idx, ang: a, spin: 1.8, seed: g * 2, dark: false }
+          s = { at, kind: 4, idx, ang: a, spin: 1.8, seed: g * 2, dark: false, row: sideRow(Math.cos(a)) }
         } else if (onDisk) {
-          s = { at, kind: 5, idx: band(-1), ang, spin, seed: rho * 0.37, dark: false }
+          s = { at, kind: 5, idx: band(-1), ang, spin, seed: rho * 0.37, dark: false, row: sideRow(Math.cos(ang)) }
         }
       }
       if (s) out.push(s)
@@ -189,7 +212,7 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
     layerAt = scale
   }
   const twoPi = Math.PI * 2
-  const top = pal.length - 1
+  const top = HEAT.length - 1
   const lift = boost > 0.3 ? 1 : 0
   const surge = glow > 0.5 ? 1 : 0
   for (const s of list) {
@@ -211,7 +234,7 @@ function paintDisk(ctx: CanvasRenderingContext2D, time: number, spin: number, gl
       px[s.at] = s.dark ? black : 0
       continue
     }
-    px[s.at] = pal[Math.min(top, idx)]
+    px[s.at] = pal[s.row * HEAT.length + Math.min(top, idx)]
   }
   const g = layer.getContext("2d")
   if (!g) return
@@ -247,9 +270,13 @@ function paintSky(): HTMLCanvasElement | null {
       const dust = Math.max(0, 0.38 - n) * 1.6 * where
       const hue = noise(x + 300, y + 200)
       const i = (y * W + x) * 4
-      const r = 90 + 120 * hue
-      const gg = 30 + 40 * (1 - hue)
-      const b = 170 + 60 * (1 - hue)
+      // Here and there the clouds turn teal, the opposite of the disk's
+      // orange, so its glow stands out.
+      const tealN = noise(x + 700, y + 90)
+      const teal = Math.max(0, Math.min(1, (tealN - 0.46) * 5))
+      const r = (90 + 120 * hue) * (1 - teal) + 30 * teal
+      const gg = (30 + 40 * (1 - hue)) * (1 - teal) + 170 * teal
+      const b = (170 + 60 * (1 - hue)) * (1 - teal) + 190 * teal
       img.data[i] = Math.min(255, img.data[i] * (1 - dust) + r * cloud * 0.85)
       img.data[i + 1] = Math.min(255, img.data[i + 1] * (1 - dust) + gg * cloud * 0.85)
       img.data[i + 2] = Math.min(255, img.data[i + 2] * (1 - dust) + b * cloud * 0.85)
@@ -351,7 +378,7 @@ function theStars() {
   const rnd = seeded(13)
   const out: { x: number; y: number; b: number; c: string }[] = []
   for (let i = 0; i < 150; i++) {
-    const c = rnd() < 0.15 ? "#9ecbff" : rnd() < 0.1 ? "#c080ff" : rnd() < 0.1 ? "#fff0a0" : "#f4f4f4"
+    const c = rnd() < 0.3 ? "#9ecbff" : rnd() < 0.12 ? "#8ff0f0" : rnd() < 0.1 ? "#c080ff" : rnd() < 0.08 ? "#fff0a0" : "#f4f4f4"
     out.push({ x: rnd() * (W + 80) - 40, y: 16 + rnd() * (H - 32), b: 0.35 + rnd() * 0.65, c })
   }
   starList = out
