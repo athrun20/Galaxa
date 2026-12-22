@@ -250,9 +250,6 @@ function paintUpper(): HTMLCanvasElement | null {
   ])
   const horizon = (x: number) => 104 + Math.round(((x - 80) * (x - 80)) / 1100)
   const glow = ["#7ee0ff", "#3e9ae0", "#ff9a50", "#ffd080"].map(rgb)
-  const sea = ["#071a40", "#0c2858", "#123a78"].map(rgb) as RGB[]
-  const cloud = ["#e8eef8", "#aab8d0", "#6a7a98"].map(rgb) as RGB[]
-  const land = ["#2a5a38", "#3a6a40", "#6a5a38"].map(rgb) as RGB[]
   for (let x = 0; x < W; x++) {
     const hz = horizon(x)
     // The glowing air: a halo above the curve, then bright bands along it.
