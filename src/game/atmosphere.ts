@@ -16,7 +16,7 @@ import { H, W } from "./engine-parts/shared"
    they scroll. Bright parts down the middle are toned down, so enemies and
    shots stay easy to see. */
 
-function canvas(w: number, h: number): HTMLCanvasElement | null {
+export function canvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null
   const c = document.createElement("canvas")
   c.width = w
@@ -25,7 +25,7 @@ function canvas(w: number, h: number): HTMLCanvasElement | null {
 }
 
 // Value noise that wraps every `px` by `py` lattice cells, so strips tile.
-function hash(x: number, y: number, seed: number): number {
+export function hash(x: number, y: number, seed: number): number {
   let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b9)
   h ^= h >>> 15
   h = Math.imul(h, 0x85ebca6b)
@@ -34,7 +34,7 @@ function hash(x: number, y: number, seed: number): number {
   h ^= h >>> 16
   return (h >>> 0) / 4294967295
 }
-function noise(x: number, y: number, seed: number, px: number, py: number): number {
+export function noise(x: number, y: number, seed: number, px: number, py: number): number {
   const x0 = Math.floor(x)
   const y0 = Math.floor(y)
   const fx = x - x0
@@ -50,18 +50,18 @@ function noise(x: number, y: number, seed: number, px: number, py: number): numb
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
 }
 // Three octaves, wrapping over the cell counts given for the first.
-function fbm(x: number, y: number, seed: number, px: number, py: number): number {
+export function fbm(x: number, y: number, seed: number, px: number, py: number): number {
   return (noise(x, y, seed, px, py) * 4 + noise(x * 2, y * 2, seed + 7, px * 2, py * 2) * 2 + noise(x * 4, y * 4, seed + 13, px * 4, py * 4)) / 7
 }
 
 // 4x4 ordered dither, for stepping between two colours in pixel art.
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-function dither(x: number, y: number): number {
+export function dither(x: number, y: number): number {
   return ((BAYER[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16
 }
 
-type RGB = [number, number, number]
-function rgb(hex: string): RGB {
+export type RGB = [number, number, number]
+export function rgb(hex: string): RGB {
   const n = parseInt(hex.slice(1), 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
@@ -91,7 +91,7 @@ function paintSky(img: ImageData, stops: [number, string][]): void {
   }
 }
 
-function put(img: ImageData, x: number, y: number, c: RGB): void {
+export function put(img: ImageData, x: number, y: number, c: RGB): void {
   if (x < 0 || x >= img.width || y < 0 || y >= img.height) return
   const o = (y * img.width + x) * 4
   img.data[o] = c[0]
@@ -102,7 +102,7 @@ function put(img: ImageData, x: number, y: number, c: RGB): void {
 
 /* Tones down bright pixels down the middle of the screen, where the enemies
    fly, so they and their shots stand out. */
-function muteLane(img: ImageData, cap = 150, y0 = 18, y1 = H - 16): void {
+export function muteLane(img: ImageData, cap = 150, y0 = 18, y1 = H - 16): void {
   const d = img.data
   for (let y = y0; y < Math.min(y1, img.height); y++) {
     for (let x = 30; x < W - 30; x++) {
@@ -156,7 +156,7 @@ function cloudStrip(h: number, seed: number, cover: number, tones: [string, stri
 }
 
 // Draws a strip scrolled up by `off` pixels, wrapping, between y0 and y1.
-function scrollStrip(ctx: CanvasRenderingContext2D, strip: HTMLCanvasElement, off: number, y0 = 0): void {
+export function scrollStrip(ctx: CanvasRenderingContext2D, strip: HTMLCanvasElement, off: number, y0 = 0): void {
   const h = strip.height
   const o = Math.floor(((off % h) + h) % h)
   ctx.drawImage(strip, 0, y0 - o)
@@ -168,8 +168,8 @@ function scrollStrip(ctx: CanvasRenderingContext2D, strip: HTMLCanvasElement, of
    a flat base, the higher ones behind, each puff lit from the top left with
    five tones, from its dark lower rim to a bright highlight. `tones`: deep,
    shadow, body, light, highlight. */
-type Tones = [string, string, string, string, string]
-function puffCloud(img: ImageData, cx: number, base: number, width: number, seed: number, tones: Tones, wrap: boolean): void {
+export type Tones = [string, string, string, string, string]
+export function puffCloud(img: ImageData, cx: number, base: number, width: number, seed: number, tones: Tones, wrap: boolean): void {
   const pal = tones.map(rgb) as RGB[]
   const n = 3 + Math.floor(hash(seed, 1, 3) * 4 + width / 14)
   const puffs: { x: number; y: number; r: number }[] = []

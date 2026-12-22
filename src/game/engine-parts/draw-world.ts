@@ -3,6 +3,7 @@ import { H, W, clamp } from "./shared"
 import { sectorFor } from "@/game/sectors"
 import { paintSolarScene } from "@/game/solar-scene"
 import { paintAtmosphere } from "@/game/atmosphere"
+import { paintUnderworld, paintUnderworldStage } from "@/game/underworld"
 import { paintEntryLife, paintHoleLife, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
 
 // Backgrounds: world plates, stars, the title screen and warp/landing scenery.
@@ -108,6 +109,11 @@ export const drawWorldMethods = {
       return true
     }
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()
+    // World 4: down into the planet, deeper each stage (see underworld.ts).
+    if (this.envId === "grave") {
+      paintUnderworld(ctx, this.stage, this.time, this.reduced)
+      return true
+    }
     // World 3: the dive into the planet, deeper each stage (see atmosphere.ts).
     if (this.envId === "war") {
       paintAtmosphere(ctx, this.stage, this.time, this.plates.get("war") ?? null, this.reduced)
@@ -159,10 +165,7 @@ export const drawWorldMethods = {
       return true
     }
     ctx.drawImage(plate, 0, 0)
-    if (this.mode !== "warp") {
-      const fresh = this.envId === "grave"
-      if (fresh || !this.reduced) this.drawPlateLife(ctx, 0, H)
-    }
+    if (this.mode !== "warp" && !this.reduced) this.drawPlateLife(ctx, 0, H)
     ctx.globalAlpha = 1
     ctx.imageSmoothingEnabled = false
     return true
@@ -553,7 +556,10 @@ export const drawWorldMethods = {
         ctx.fillRect(x, y, 1, 6)
       }
     }
-    if (ground && t >= 3.2) {
+    if (t >= 3.2 && this.pendingStage != null && sectorFor(this.pendingStage).env === "grave") {
+      // Down into the jungle the ship lands in (world 4's first scene).
+      paintUnderworldStage(ctx, 16, this.time, this.reduced, Math.min(1, (t - 3.2) / 0.35))
+    } else if (ground && t >= 3.2) {
       ctx.globalAlpha = Math.min(1, (t - 3.2) / 0.35)
       ctx.drawImage(ground, 0, 0)
       ctx.globalAlpha = 1
