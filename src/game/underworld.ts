@@ -15,12 +15,12 @@ import { type RGB, type Tones, canvas, dither, fbm, hash, muteLane, puffCloud, p
          clusters of eggs, webs.
      20: the hive (the Brood Queen's stage): living, veined walls that
          pulse, rows of eggs, slime.
-   Seen from above, scrolling upward as the ship flies on. Each scene is a
+   Seen from above, streaming down past the ship as it flies on. Each scene is a
    strip painted once in hard pixels that wraps top to bottom; small lights
    (torches, crystals, fireflies) are drawn live over it. Down the middle,
    where the enemies fly, everything is kept dark. */
 
-type Light = { x: number; y: number; kind: "torch" | "crystal" | "fungus" | "fly" }
+type Light = { x: number; y: number; kind: "torch" | "crystal" | "fungus" | "fly" | "pool" | "egg" }
 type Scene = { strip: HTMLCanvasElement | null; lights: Light[]; lit?: HTMLCanvasElement | null }
 
 const STRIP = 192
@@ -327,6 +327,7 @@ function caves(): Scene {
       blob(img, cx, cy, 10, 5, rgb("#0a1a2a"))
       blob(img, cx - 2, cy - 1, 6, 2, rgb("#10283c"))
       put(img, cx - 4, wrapY(cy - 2), rgb("#4a7aa0"))
+      lights.push({ x: cx, y: cy, kind: "pool" })
     }
     // Crystals growing out of the walls.
     for (let i = 0; i < 7; i++) {
@@ -362,6 +363,7 @@ function caves(): Scene {
     eggs(img, left(90) - 3, 90, 5, 91)
     eggs(img, right(20) + 3, 20, 4, 92)
     eggs(img, right(170) + 2, 170, 6, 93)
+    lights.push({ x: left(90) - 3, y: 90, kind: "egg" }, { x: right(20) + 3, y: 20, kind: "egg" }, { x: right(170) + 2, y: 170, kind: "egg" })
     web(img, left(130) + 4, 130, 8)
     web(img, right(64) - 4, 64, 7)
   }, 0)
@@ -374,6 +376,11 @@ function hive(): Scene {
   const left = (y: number) => 30 + Math.sin((y / STRIP) * Math.PI * 4) * 6 + fbm(y / 16, 1, 81, 1, Math.round(STRIP / 16)) * 10
   const right = (y: number) => W - 30 - Math.sin((y / STRIP) * Math.PI * 4 + 1) * 6 - fbm(y / 16, 3, 83, 1, Math.round(STRIP / 16)) * 10
   const vein = (x: number, y: number) => Math.abs(fbm(x / 10, y / 10, 85, 16, Math.round(STRIP / 10)) - 0.5) < 0.03
+  const lights: Light[] = []
+  for (let i = 0; i < 6; i++) {
+    const y = 14 + i * 32
+    lights.push({ x: left(y) - 6, y, kind: "egg" }, { x: right(y + 16) + 6, y: y + 16, kind: "egg" })
+  }
   const paint = (lit: boolean) =>
     make((img) => {
       const flesh = ["#200c16", "#2e1220", "#3e1a2a", "#522436"].map(rgb) as RGB[]
@@ -405,7 +412,7 @@ function hive(): Scene {
         eggs(img, right(y + 16) + 6, y + 16, 4, 300 + i)
       }
     }, 0).strip
-  return { strip: paint(false), lit: paint(true), lights: [] }
+  return { strip: paint(false), lit: paint(true), lights }
 }
 
 type Scenes = { 16: Scene; 17: Scene; 18: Scene; 19: Scene; 20: Scene }
@@ -436,12 +443,12 @@ function glow(colour: string, r: number): HTMLCanvasElement | null {
   return c
 }
 
-// The live lights over a scene scrolled up by `off`.
+// The live lights over a scene scrolled down by `off`.
 function paintLights(ctx: CanvasRenderingContext2D, lights: Light[], off: number, time: number, calm: boolean): void {
   const base = ctx.globalAlpha
   for (const l of lights) {
-    for (const wrap of [0, STRIP]) {
-      const y = Math.round(l.y - (((off % STRIP) + STRIP) % STRIP) + wrap)
+    for (const wrap of [0, -STRIP]) {
+      const y = Math.round(l.y + (((off % STRIP) + STRIP) % STRIP) + wrap)
       if (y < -20 || y > H + 20) continue
       if (l.kind === "torch") {
         // A flame and a warm, flickering pool of light.
@@ -466,6 +473,30 @@ function paintLights(ctx: CanvasRenderingContext2D, lights: Light[], off: number
           ctx.drawImage(halo, l.x - halo.width / 2, y - halo.height / 2)
           ctx.globalAlpha = base
         }
+      } else if (l.kind === "pool") {
+        // Drips from the roof land in the pool: a ring spreads and fades.
+        if (calm) continue
+        const k = (time * 0.55 + l.x * 0.01) % 1
+        const r = 1 + k * 8
+        ctx.fillStyle = k < 0.5 ? "#6a9ac0" : "#3a5a7a"
+        for (let a = 0; a < 16; a++) {
+          if (k > 0.6 && a % 2 === 0) continue
+          ctx.fillRect(Math.round(l.x + Math.cos((a / 16) * Math.PI * 2) * r), Math.round(y + Math.sin((a / 16) * Math.PI * 2) * r * 0.5), 1, 1)
+        }
+        // The drop falling into it, just before.
+        if (k > 0.9) {
+          ctx.fillStyle = "#9ac8e8"
+          ctx.fillRect(Math.round(l.x), Math.round(y - (1 - k) * 60), 1, 2)
+        }
+      } else if (l.kind === "egg") {
+        // Something stirs inside: the eggs glow, each in its own time.
+        const f = calm ? 0.3 : Math.pow(0.5 + 0.5 * Math.sin(time * 1.3 + l.y * 0.37 + l.x), 4)
+        const halo = glow("200, 230, 120", 9)
+        if (halo && f > 0.05) {
+          ctx.globalAlpha = base * f * 0.55
+          ctx.drawImage(halo, l.x - 9, y - 9)
+          ctx.globalAlpha = base
+        }
       } else if (!calm) {
         // A firefly, wandering, blinking.
         const x = Math.round(l.x + Math.sin(time * 0.9 + l.y) * 8)
@@ -475,6 +506,142 @@ function paintLights(ctx: CanvasRenderingContext2D, lights: Light[], off: number
           ctx.fillRect(x, yy, 1, 1)
         }
       }
+    }
+  }
+}
+
+/* The life of each place, drawn live: birds, butterflies and falling leaves
+   over the jungle and ruins; dust in the air, embers off the torches and
+   bats in the tunnels; spores and bats in the caves; things crawling on the
+   walls and slime dripping in the hive. Worked out from the time alone (no
+   state), so it costs almost nothing. `off`: how far the scene has
+   scrolled, for things that sit on the ground. */
+function paintLife(ctx: CanvasRenderingContext2D, n: number, time: number, off: number): void {
+  const px = (x: number, y: number, c: string, w = 1, h = 1) => {
+    ctx.fillStyle = c
+    ctx.fillRect(Math.round(x), Math.round(y), w, h)
+  }
+  const ground = (y: number) => (((y + off) % STRIP) + STRIP) % STRIP
+  // Birds: a small flock crossing now and then, wings beating.
+  const birds = (colour: string) => {
+    const cycle = 11
+    const k = (time % cycle) / cycle
+    if (k > 0.55) return
+    const run = Math.floor(time / cycle)
+    const dir = run % 2 === 0 ? 1 : -1
+    const x0 = dir > 0 ? -20 + k * 380 : W + 20 - k * 380
+    const y0 = 30 + (run * 37) % 90 + k * 30
+    for (let i = 0; i < 5; i++) {
+      const x = x0 - dir * (i % 2 === 0 ? i * 5 : i * 4)
+      const y = y0 + (i % 2 === 0 ? i * 3 : -i * 2)
+      const up = Math.floor(time * 9 + i) % 2 === 0
+      px(x - 2, y + (up ? -1 : 1), colour)
+      px(x - 1, y, colour)
+      px(x, y + 1, colour)
+      px(x + 1, y, colour)
+      px(x + 2, y + (up ? -1 : 1), colour)
+    }
+  }
+  // Leaves (or dust, or spores) drifting down and side to side.
+  const drift = (count: number, colours: string[], speed: number, seed: number) => {
+    for (let i = 0; i < count; i++) {
+      const x = (i * 53 + seed * 17) % W + Math.sin(time * 1.3 + i) * 6
+      const y = (time * speed * (0.7 + (i % 3) * 0.2) + i * 41) % (H + 10) - 5
+      px(x, y, colours[i % colours.length] ?? "#ffffff")
+    }
+  }
+  // Crawlers: little bugs creeping up and down the sides (they sit on the
+  // ground, so they scroll with it).
+  const crawlers = (count: number, colour: string, edge: (y: number) => number) => {
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -1 : 1
+      const sy = (i * 61 + Math.sin(time * 0.4 + i) * 12 + 1000) % STRIP
+      const y = ground(sy)
+      const x = W / 2 + side * edge(sy) + Math.sin(time * 1.7 + i * 2) * 2
+      const step = Math.floor(time * 8 + i) % 2
+      px(x - 1, y, colour, 3, 2)
+      px(x - 2 + step, y - 1, colour)
+      px(x + 2 - step, y - 1, colour)
+      px(x - 2 + (1 - step), y + 2, colour)
+      px(x + 2 - (1 - step), y + 2, colour)
+    }
+  }
+  // Bats: dark shapes flitting across, wings flapping.
+  const bats = (count: number) => {
+    for (let i = 0; i < count; i++) {
+      const cycle = 6 + i * 2.3
+      const k = ((time + i * 2.1) % cycle) / cycle
+      if (k > 0.45) continue
+      const dir = i % 2 === 0 ? 1 : -1
+      const x = dir > 0 ? -10 + k * 400 : W + 10 - k * 400
+      const y = 40 + i * 37 + Math.sin(time * 6 + i) * 4
+      const up = Math.floor(time * 12 + i) % 2 === 0
+      px(x - 1, y, "#140c18", 3, 2)
+      px(x - 3, y + (up ? -1 : 1), "#140c18", 2, 1)
+      px(x + 2, y + (up ? -1 : 1), "#140c18", 2, 1)
+    }
+  }
+  if (n === 16) {
+    // The river flowing: glints of light running down it.
+    for (let i = 0; i < 12; i++) {
+      const sy = (((i * 16 - time * 12) % STRIP) + STRIP) % STRIP
+      const x = riverX(sy) + ((i * 7) % 11) - 5
+      px(x, ground(sy), i % 3 === 0 ? "#6aa8d0" : "#2a5a7a", 2, 1)
+    }
+    birds("#0a1a0c")
+    drift(6, ["#5a9a3a", "#c8b040", "#8aba48"], 12, 1)
+    // Butterflies near the flowers, wings opening and closing.
+    for (let i = 0; i < 4; i++) {
+      const x = (i % 2 ? 26 : W - 26) + Math.sin(time * 0.8 + i * 3) * 14
+      const y = ground(30 + i * 47) + Math.cos(time * 1.1 + i) * 8
+      const open = Math.floor(time * 7 + i) % 2 === 0
+      const c = i % 2 ? "#f0c040" : "#e85a8a"
+      px(x, y, c, open ? 1 : 1, 1)
+      if (open) {
+        px(x - 1, y - 1, c)
+        px(x + 1, y - 1, c)
+      }
+    }
+  } else if (n === 17) {
+    birds("#081408")
+    drift(5, ["#6a8a3a", "#b0a050"], 10, 2)
+    crawlers(4, "#1a1410", (y) => 22 + (y % 30))
+  } else if (n === 18) {
+    // Dust hanging in the torchlight, embers rising off the torches.
+    drift(8, ["#5a4a38", "#7a6a50"], 4, 3)
+    for (let i = 0; i < 8; i++) {
+      const k = (time * 0.9 + i * 0.37) % 1
+      const side = i % 2 === 0
+      const sy = side ? 44 + (i >> 1) * 48 : 20 + (i >> 1) * 48
+      const y = ground(sy) - k * 12
+      const x = (side ? 34 : W - 35) + Math.sin(time * 3 + i) * 2
+      if (k < 0.8) px(x, y, k < 0.4 ? "#ffd060" : "#ff7020")
+    }
+    bats(2)
+    crawlers(3, "#120c08", () => 42)
+  } else if (n === 19) {
+    // Spores glowing as they float.
+    for (let i = 0; i < 10; i++) {
+      const x = (i * 37 + 11) % W + Math.sin(time * 0.6 + i) * 8
+      const y = (H + 10) - ((time * 5 + i * 31) % (H + 20))
+      px(x, y, i % 3 === 0 ? "#9ef0ff" : "#9aff60")
+    }
+    bats(3)
+    crawlers(4, "#2a2232", (y) => 30 + Math.sin(y * 0.05) * 8)
+  } else if (n === 20) {
+    // Larvae crawling on the hive walls, slime dripping, spores.
+    crawlers(8, "#c8c890", (y) => 46 + Math.sin(y * 0.06) * 6)
+    for (let i = 0; i < 6; i++) {
+      const k = (time * 0.5 + i * 0.29) % 1
+      const side = i % 2 === 0 ? -1 : 1
+      const x = W / 2 + side * (44 + (i % 3) * 3)
+      const y = ground(20 + i * 31) + k * 14
+      px(x, y, "#7ab05a", 1, k < 0.85 ? 2 : 1)
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = (i * 29 + 7) % W + Math.sin(time * 0.8 + i) * 6
+      const y = (H + 10) - ((time * 4 + i * 37) % (H + 20))
+      px(x, y, "#ff8ab0")
     }
   }
 }
@@ -489,7 +656,7 @@ function paintMist(ctx: CanvasRenderingContext2D, time: number): void {
     if (!mist) return
     const base = ctx.globalAlpha
     ctx.globalAlpha = base * 0.16
-    ctx.drawImage(mist, x - r, H - y - r, r * 2, r * 2)
+    ctx.drawImage(mist, x - r, y - r, r * 2, r * 2)
     ctx.globalAlpha = base
   }
 }
@@ -508,15 +675,16 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
     ctx.fillRect(0, 0, W, H)
     return
   }
-  scrollStrip(ctx, scene.strip, off)
+  scrollStrip(ctx, scene.strip, -off)
   // The hive breathes: its veins glow in a slow pulse.
   if (n === 20 && scene.lit) {
     const pulse = calm ? 0.3 : Math.pow(0.5 + 0.5 * Math.sin(time * 2.1), 3)
     ctx.globalAlpha = alpha * pulse * 0.6
-    scrollStrip(ctx, scene.lit, off)
+    scrollStrip(ctx, scene.lit, -off)
     ctx.globalAlpha = alpha
   }
   paintLights(ctx, scene.lights, off, time, calm)
+  if (!calm) paintLife(ctx, n, time, off)
   if (n === 16 && !calm) paintMist(ctx, time)
   // Darker the deeper it goes.
   const dark = [0, 0.08, 0.16, 0.22, 0.18][n - 16] ?? 0

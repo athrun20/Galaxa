@@ -1,4 +1,5 @@
 import type { Game } from "@/game/engine"
+import { LAND_FOUND, LAND_STORY } from "./draw-world"
 import { H, SHIELD_TIME, W, WEAPON_TIME, clamp, pad } from "./shared"
 import { drawText } from "@/game/font"
 import { sectorFor } from "@/game/sectors"
@@ -207,12 +208,24 @@ export const drawHudMethods = {
       } else if (t < 2.2) {
         this.ink(ctx, "MISSION COMPLETE", W / 2, 36, "#f4f4f4")
         this.ink(ctx, bonus, W / 2, 52, "#ffb000")
-      } else if (t < 3.5) {
+      } else if (t < 3.4) {
+        // Out of energy: the hyperdrive won't start.
+        const blink = Math.floor(this.time * 8) % 2 === 0
+        this.ink(ctx, "WARNING", W / 2, 24, blink ? "#ff4040" : "#6a2020")
+        this.ink(ctx, "ENERGY LOW", W / 2, 36, "#f4f4f4")
+        this.ink(ctx, "HYPERDRIVE OFFLINE", W / 2, 48, "#ffb000")
+      } else if (t < LAND_FOUND) {
+        this.ink(ctx, "SCANNING PLANET", W / 2, 36, "#3ee0ff")
+        this.ink(ctx, ".".repeat(1 + (Math.floor(this.time * 4) % 3)), W / 2, 48, "#3ee0ff")
+      } else if (t < LAND_STORY + 2.3) {
+        this.ink(ctx, "POWER SOURCE FOUND", W / 2, 36, "#ffd060")
+        this.ink(ctx, "DEEP UNDERGROUND", W / 2, 48, "#f4f4f4")
+      } else if (t < LAND_STORY + 3.5) {
         this.ink(ctx, "DESCENT", W / 2, 36, "#ffb060")
-        this.ink(ctx, "PLANET AHEAD", W / 2, 48, "#f4f4f4")
+        this.ink(ctx, "INTO THE PLANET", W / 2, 48, "#f4f4f4")
       } else {
         this.ink(ctx, "TOUCHDOWN", W / 2, 36, "#f4f4f4")
-        this.ink(ctx, "PLANET SURFACE", W / 2, 48, "#7ee0ff")
+        this.ink(ctx, this.pendingStage != null ? sectorFor(this.pendingStage).title : "", W / 2, 48, "#7ee0ff")
       }
       return
     }
@@ -231,6 +244,11 @@ export const drawHudMethods = {
     if (t < 1.4) {
       this.ink(ctx, "MISSION COMPLETE", W / 2, 36, "#f4f4f4")
       this.ink(ctx, `BOSS BONUS ${bonus}`, W / 2, 48, "#ffb000")
+      // Out of the hive with the power source: the ship can jump again.
+      if (this.stage === 20) {
+        this.ink(ctx, "POWER RESTORED", W / 2, 64, "#9aff60")
+        this.ink(ctx, "HYPERDRIVE ONLINE", W / 2, 76, "#3ee0ff")
+      }
     } else if (t < 2) {
       this.drawCharge(ctx, t)
     } else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {

@@ -20,7 +20,7 @@ const BLOCKS: { title: string; env: EnvId }[] = [
   { title: "PLANETARY SYSTEM", env: "planets" },
   { title: "BLACK HOLE", env: "rocks" },
   { title: "ATMOSPHERIC ENTRY", env: "war" },
-  { title: "PLANET SURFACE", env: "grave" },
+  { title: "INTO THE PLANET", env: "grave" },
   { title: "FROST SECTOR", env: "frost" },
   { title: "MAGMA RIFT", env: "magma" },
   { title: "SOLAR FURNACE", env: "sun" },

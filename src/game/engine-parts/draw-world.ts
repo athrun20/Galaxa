@@ -34,6 +34,14 @@ const rim = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
    inside (`tunnel`), the white burst out of the far side (`burst`), and the
    new world (`out`). */
 export const SWALLOW = { horizon: 3.4, dark: 3.95, tunnel: 4.15, burst: 5.45, out: 5.95 }
+/* After the Evil Clone (world 3's boss), the landing on the planet first
+   tells why: the ship is out of energy and can't make the jump; it scans the
+   planet and finds a power source deep underground. These are the extra
+   seconds that takes, before the dive down, and when the scan finds it. */
+export const LAND_STORY = 2.6
+export const LAND_FOUND = 4.1
+const LAND_SCAN = 3.4
+
 // How long the throw out into the new world lasts.
 export const HOLE_EXIT = 1.25
 // Where the white hole opens in the new world.
@@ -538,7 +546,8 @@ export const drawWorldMethods = {
   },
 
   drawLanding(this: Game, ctx: CanvasRenderingContext2D): void {
-    const t = this.warpT
+    if (this.warpT >= LAND_SCAN && this.warpT < LAND_STORY + 2.3) this.drawPlanetScan(ctx)
+    const t = this.warpT - LAND_STORY
     const ground = this.pendingStage != null ? this.plates.get(sectorFor(this.pendingStage).env) : undefined
     if (t > 2.15 && t < 3.45) {
       for (let i = 0; i < 3; i++) {
@@ -571,6 +580,38 @@ export const drawWorldMethods = {
       ctx.fillRect(0, 0, W, H)
       ctx.globalAlpha = 1
     }
+  },
+
+  /* The ship scanning the planet below for power: a grid over the land and
+     a line sweeping down it; then a target locks on, rings pulsing round it,
+     deep under the surface. */
+  drawPlanetScan(this: Game, ctx: CanvasRenderingContext2D): void {
+    const t = this.warpT - LAND_SCAN
+    ctx.fillStyle = "#3ee0ff"
+    // The grid, dotted.
+    for (let y = 24; y < H - 20; y += 16) for (let x = 4; x < W; x += 4) ctx.fillRect(x, y, 1, 1)
+    for (let x = 8; x < W; x += 16) for (let y = 24; y < H - 20; y += 4) ctx.fillRect(x, y, 1, 1)
+    // The sweep, with a fading wake.
+    const sweep = 20 + ((t / 0.7) % 1) * 150
+    for (let k = 0; k < 6; k++) {
+      ctx.globalAlpha = 1 - k / 6
+      ctx.fillRect(0, Math.round(sweep - k * 2), W, 1)
+    }
+    ctx.globalAlpha = 1
+    if (this.warpT < LAND_FOUND) return
+    // Found: a target locks on, pulsing.
+    const f = this.warpT - LAND_FOUND
+    const x = W / 2
+    const y = 122
+    const blink = Math.floor(f * 6) % 2 === 0
+    ctx.fillStyle = blink ? "#ffd060" : "#ff9030"
+    for (const r of [3, 7 + ((f * 14) % 10), 14 + ((f * 14) % 10)]) {
+      for (let a = 0; a < 24; a++) ctx.fillRect(Math.round(x + Math.cos((a / 24) * Math.PI * 2) * r), Math.round(y + Math.sin((a / 24) * Math.PI * 2) * r * 0.7), 1, 1)
+    }
+    ctx.fillRect(x - 12, y, 6, 1)
+    ctx.fillRect(x + 7, y, 6, 1)
+    ctx.fillRect(x, y - 9, 1, 5)
+    ctx.fillRect(x, y + 5, 1, 5)
   },
 
   /* The hyperdrive, over the world:
