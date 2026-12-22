@@ -311,6 +311,54 @@ function paintMid(): HTMLCanvasElement | null {
   return c
 }
 
+/* Soft clouds, for the low ones drifting by under the ship on stage 15:
+   clusters of round puffs drawn as smooth glows rather than hard pixels,
+   white on top and grey beneath. With `shade`, the same clouds as their soft
+   shadow on the land instead. A strip that wraps top to bottom. */
+function softStrip(h: number, seed: number, count: number, small: number, big: number, shade: boolean): HTMLCanvasElement | null {
+  const c = canvas(W, h)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  for (let i = 0; i < count; i++) {
+    const width = small + hash(seed, i, 11) * (big - small)
+    const side = i % 2 === 0 ? -1 : 1
+    const cx = W / 2 + side * (W / 2 - width * 0.2 - hash(seed, i, 17) * 22)
+    const base = ((i + hash(seed, i, 19) * 0.8) / count) * h
+    const n = 4 + Math.floor(hash(seed, i, 3) * 3)
+    for (const dy of [-h, 0, h]) {
+      for (let k = 0; k < n; k++) {
+        const f = k / (n - 1)
+        const hump = Math.sin(f * Math.PI)
+        const r = width * (0.2 + 0.16 * hump) * (0.85 + hash(seed * 7 + i, k, 5) * 0.3)
+        const x = cx + (f - 0.5) * width * 0.8
+        const y = base + dy - r * 0.35 - hump * width * 0.1
+        if (shade) {
+          const gr = g.createRadialGradient(x, y, 0, x, y, r * 1.1)
+          gr.addColorStop(0, "rgba(8, 18, 40, 0.3)")
+          gr.addColorStop(1, "rgba(8, 18, 40, 0)")
+          g.fillStyle = gr
+          g.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 2.4)
+          continue
+        }
+        // Grey underside, then the white body over it, a little higher.
+        const under = g.createRadialGradient(x, y + r * 0.35, 0, x, y + r * 0.35, r)
+        under.addColorStop(0, "rgba(140, 154, 184, 0.75)")
+        under.addColorStop(0.7, "rgba(140, 154, 184, 0.45)")
+        under.addColorStop(1, "rgba(140, 154, 184, 0)")
+        g.fillStyle = under
+        g.fillRect(x - r, y - r * 0.65, r * 2, r * 2)
+        const body = g.createRadialGradient(x - r * 0.2, y - r * 0.25, 0, x, y, r)
+        body.addColorStop(0, "rgba(255, 255, 255, 0.95)")
+        body.addColorStop(0.55, "rgba(232, 238, 250, 0.8)")
+        body.addColorStop(1, "rgba(214, 224, 244, 0)")
+        g.fillStyle = body
+        g.fillRect(x - r, y - r, r * 2, r * 2)
+      }
+    }
+  }
+  return c
+}
+
 /* Stage 13's sea of clouds: rows of puffy clouds from the far horizon
    (small, packed close, hazy) to right below the ship (big), over a deep
    shadowed floor. Drawn into a canvas taller than the screen, so it can rise
@@ -445,27 +493,6 @@ function paintGround(): HTMLCanvasElement | null {
   return c
 }
 
-/* The same puffy clouds as a dark, dithered silhouette: their shadows
-   falling on the land below. */
-function shadowOf(strip: HTMLCanvasElement | null): HTMLCanvasElement | null {
-  if (!strip) return null
-  const c = canvas(strip.width, strip.height)
-  const g = c?.getContext("2d")
-  const sg = strip.getContext("2d")
-  if (!c || !g || !sg) return null
-  const src = sg.getImageData(0, 0, strip.width, strip.height)
-  const img = g.createImageData(strip.width, strip.height)
-  for (let y = 0; y < strip.height; y++) {
-    for (let x = 0; x < strip.width; x++) {
-      const o = (y * strip.width + x) * 4
-      if ((src.data[o + 3] ?? 0) === 0 || dither(x, y) < 0.62) continue
-      put(img, x, y, rgb("#1c2c48"))
-    }
-  }
-  g.putImageData(img, 0, 0)
-  return c
-}
-
 type Scenes = {
   upper: HTMLCanvasElement | null
   mid: HTMLCanvasElement | null
@@ -490,7 +517,6 @@ function prepare(): Scenes {
   if (scenes) return scenes
   const storm: Tones = ["#141a2a", "#1e2638", "#2c3650", "#3c4864", "#505e7e"]
   const stormLit: Tones = ["#2a3450", "#4a5880", "#7a8cbc", "#b4c4ec", "#eef4ff"]
-  const low = puffStrip(192, 61, 6, 18, 34, ["#5a6888", "#7a88a8", "#a4b0cc", "#ccd6ea", "#f0f4fc"], true)
   scenes = {
     upper: paintUpper(),
     mid: paintMid(),
@@ -512,8 +538,8 @@ function prepare(): Scenes {
     // Evil Clone, fought under it, stands out), low clouds passing below the
     // ship with their shadows on the land, and shreds rising past.
     ceiling: paintCeiling(),
-    shreds: low,
-    lowShade: shadowOf(low),
+    shreds: softStrip(192, 61, 5, 22, 38, false),
+    lowShade: softStrip(192, 61, 5, 22, 38, true),
   }
   return scenes
 }
@@ -725,31 +751,35 @@ function paintBursts(ctx: CanvasRenderingContext2D, time: number): void {
 /* Sunlight through the parted clouds: pale gold sky in the gap, and shafts
    of light reaching down over the land, in dithered pixels. */
 function paintSunlight(ctx: CanvasRenderingContext2D, time: number, gap: number): void {
-  const x0 = Math.round(W / 2 - gap)
-  const x1 = Math.round(W / 2 + gap)
-  // The sky above, bright near the top, dithered down to haze.
-  for (let y = 0; y < 50; y++) {
-    const k = y / 50
-    for (let x = x0; x < x1; x++) {
-      ctx.fillStyle = dither(x & 1023, y) < 1 - k ? "#fff4d0" : "#c8ccc0"
-      ctx.fillRect(x, y, 1, 1)
-    }
-  }
-  // Three shafts of light slanting down, thinning as they go.
-  ctx.fillStyle = "#f4e8b8"
+  const x0 = W / 2 - gap
+  const x1 = W / 2 + gap
+  // Bright sky in the gap, glowing down into the haze.
+  const sky = ctx.createLinearGradient(0, 0, 0, 60)
+  sky.addColorStop(0, "rgb(255, 248, 224)")
+  sky.addColorStop(0.6, "rgb(236, 230, 206)")
+  sky.addColorStop(1, "rgba(200, 210, 210, 0)")
+  ctx.fillStyle = sky
+  ctx.fillRect(x0, 0, x1 - x0, 60)
+  // Three soft shafts of light slanting down, fading as they go.
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
   for (let i = 0; i < 3; i++) {
-    const cx = W / 2 + (i - 1) * gap * 0.55
-    const wobble = Math.sin(time * 0.7 + i) * 2
-    for (let y = 44; y < H - 16; y++) {
-      const spread = 2 + (y - 44) * 0.05
-      const density = 0.34 - (y - 44) / 300
-      if (density <= 0) break
-      const mid = cx + (y - 44) * 0.16 + wobble
-      for (let x = Math.round(mid - spread); x <= Math.round(mid + spread); x++) {
-        if (dither(x & 1023, y) < density) ctx.fillRect(x, y, 1, 1)
-      }
-    }
+    const cx = W / 2 + (i - 1) * gap * 0.55 + Math.sin(time * 0.7 + i) * 2
+    const top = 3 + gap * 0.05
+    const g = ctx.createLinearGradient(0, 30, 0, H - 20)
+    g.addColorStop(0, "rgba(255, 236, 180, 0)")
+    g.addColorStop(0.12, "rgba(255, 236, 180, 0.3)")
+    g.addColorStop(1, "rgba(255, 236, 180, 0)")
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(cx - top, 30)
+    ctx.lineTo(cx + top, 30)
+    ctx.lineTo(cx + top + 26, H - 20)
+    ctx.lineTo(cx - top + 8, H - 20)
+    ctx.closePath()
+    ctx.fill()
   }
+  ctx.restore()
 }
 
 // How bright a lightning flash is now (0 most of the time).
