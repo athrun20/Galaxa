@@ -119,7 +119,9 @@ export const drawWorldMethods = {
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()
     // World 4: down into the planet, deeper each stage (see underworld.ts).
     if (this.envId === "grave") {
-      paintUnderworld(ctx, this.stage, this.time, this.reduced)
+      // (The power source blazes once the Brood Queen is beaten.)
+      const flare = this.stage === 20 && (this.mode === "finale" || this.mode === "warp") ? 1 : 0
+      paintUnderworld(ctx, this.stage, this.time, this.reduced, this.player.alive ? this.player : null, flare)
       return true
     }
     // World 3: the dive into the planet, deeper each stage (see atmosphere.ts).

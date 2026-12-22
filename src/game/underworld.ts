@@ -836,10 +836,110 @@ function hive(): Scene {
   return { strip: paint(false), lit: paint(true), lights }
 }
 
+/* The near layer for each stage: things passing between the ship and the
+   scenery, faster than the ground, mostly at the sides: big leaves and vines
+   over the jungle, overhanging branches in the ruins, hanging roots and
+   chains in the tunnels, rock spires tipped with crystal in the caves,
+   strands of slime in the hive. Drawn dark, as close things against the
+   light, so they never hide the play. A strip that wraps top to bottom. */
+function nearLayer(n: number): HTMLCanvasElement | null {
+  const c = canvas(W, STRIP)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const img = g.createImageData(W, STRIP)
+  const edgeX = (i: number, reach: number) => (i % 2 === 0 ? hash(i, 5, n) * reach : W - 1 - hash(i, 5, n) * reach)
+  if (n === 16 || n === 17) {
+    // Big leaves: a stem with a broad blade, dark with a lit midrib.
+    const dark = rgb(n === 16 ? "#04100a" : "#040c08")
+    const mid = rgb(n === 16 ? "#0c2412" : "#0a1c0e")
+    const rib = rgb(n === 16 ? "#2e5a26" : "#24461e")
+    for (let i = 0; i < 7; i++) {
+      const y0 = (i / 7) * STRIP + hash(i, 1, n) * 14
+      const left = i % 2 === 0
+      const a = (left ? 0.2 : Math.PI - 0.2) + (hash(i, 2, n) - 0.5) * 0.8
+      const len = 22 + hash(i, 3, n) * 14
+      const x0 = left ? -4 : W + 3
+      for (let d = 0; d < len; d++) {
+        const f = d / len
+        const w = Math.sin(f * Math.PI) * (5 + hash(i, 4, n) * 3)
+        const cx = x0 + Math.cos(a) * d
+        const cy = y0 + Math.sin(a) * d
+        for (let k = -Math.ceil(w); k <= Math.ceil(w); k++) {
+          const px = Math.round(cx - Math.sin(a) * k)
+          const py = Math.round(cy + Math.cos(a) * k)
+          put(img, px, wrapY(py), Math.abs(k) > w - 1.2 ? dark : mid)
+        }
+        put(img, Math.round(cx), wrapY(cy), rib)
+      }
+    }
+    // Vines trailing down from the top.
+    for (let i = 0; i < 4; i++) {
+      const x0 = i % 2 === 0 ? 6 + i * 3 : W - 7 - i * 3
+      const y0 = (i / 4) * STRIP
+      for (let d = 0; d < 30; d++) {
+        const x = x0 + Math.sin(d * 0.3 + i) * 2
+        put(img, Math.round(x), wrapY(y0 + d), mid)
+        if (d % 5 === 2) {
+          put(img, Math.round(x + 1), wrapY(y0 + d), rib)
+          put(img, Math.round(x + 2), wrapY(y0 + d + 1), mid)
+        }
+      }
+    }
+  } else if (n === 18) {
+    // Hanging roots and old chains.
+    for (let i = 0; i < 6; i++) {
+      const y0 = (i / 6) * STRIP
+      const x0 = edgeX(i, 14)
+      const chain = i % 3 === 1
+      for (let d = 0; d < 26; d++) {
+        const x = x0 + (chain ? 0 : Math.sin(d * 0.4 + i) * 2)
+        if (chain) put(img, Math.round(x), wrapY(y0 + d), rgb(d % 3 === 0 ? "#3a342e" : d % 3 === 1 ? "#1a1612" : "#2a2420"))
+        else {
+          put(img, Math.round(x), wrapY(y0 + d), rgb("#1a0e06"))
+          if (d % 6 === 3) put(img, Math.round(x + (i % 2 ? -1 : 1)), wrapY(y0 + d + 1), rgb("#1a0e06"))
+        }
+      }
+    }
+  } else if (n === 19) {
+    // Spires of rock at the sides, their tips crystal.
+    for (let i = 0; i < 6; i++) {
+      const y0 = (i / 6) * STRIP + hash(i, 1, n) * 16
+      const left = i % 2 === 0
+      const len = 18 + hash(i, 2, n) * 12
+      const base = 7 + hash(i, 3, n) * 4
+      for (let d = 0; d < len; d++) {
+        const w = base * (1 - d / len)
+        for (let k = -Math.ceil(w); k <= Math.ceil(w); k++) {
+          const x = left ? d - 2 : W + 1 - d
+          const tip = d > len - 5
+          const c = tip ? (k < 0 ? (i % 3 === 0 ? "#c8f8ff" : "#f0dcff") : i % 3 === 0 ? "#3ee0ff" : "#b070ff") : k < -w + 1.5 ? "#5a4e6a" : k > w - 1.5 ? "#140f1a" : "#2a2234"
+          put(img, x, wrapY(y0 + k), rgb(c))
+        }
+      }
+    }
+  } else {
+    // Strands of slime hanging from the hive, glistening.
+    for (let i = 0; i < 8; i++) {
+      const y0 = (i / 8) * STRIP
+      const x0 = edgeX(i, 18)
+      const len = 12 + hash(i, 2, n) * 18
+      for (let d = 0; d < len; d++) {
+        put(img, Math.round(x0 + Math.sin(d * 0.2) * 1), wrapY(y0 + d), rgb(d % 7 === 2 ? "#9ad07a" : "#2a3a1a"))
+      }
+      blob(img, x0, y0 + len, 1.5, 2, rgb("#3a5a24"))
+      put(img, Math.round(x0), wrapY(y0 + len - 1), rgb("#c8f0a0"))
+    }
+  }
+  g.putImageData(img, 0, 0)
+  return c
+}
+
 type Scenes = { 16: Scene; 17: Scene; 18: Scene; 19: Scene; 20: Scene }
 let scenes: Scenes | null = null
+let near: Record<number, HTMLCanvasElement | null> | null = null
 function prepare(): Scenes {
   if (!scenes) scenes = { 16: jungle(), 17: ruins(), 18: tunnels(), 19: caves(), 20: hive() }
+  if (!near) near = { 16: nearLayer(16), 17: nearLayer(17), 18: nearLayer(18), 19: nearLayer(19), 20: nearLayer(20) }
   return scenes
 }
 
@@ -1083,7 +1183,7 @@ function paintMist(ctx: CanvasRenderingContext2D, time: number): void {
 }
 
 /* Paints one stage's scene at a moment. */
-export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1): void {
+export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1, ship: { x: number; y: number } | null = null, flare = 0): void {
   const s = prepare()
   const n = Math.max(16, Math.min(20, stage)) as 16 | 17 | 18 | 19 | 20
   const scene = s[n]
@@ -1107,8 +1207,16 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
   paintLights(ctx, scene.lights, off, time, calm)
   if (!calm) paintLife(ctx, n, time, off)
   if (n === 16 && !calm) paintMist(ctx, time)
+  // The hive's heart: the power source, deep inside (stage 20).
+  if (n === 20) paintCore(ctx, time, calm, flare)
+  // Underground (tunnels and caves), darkness closes in: only what is near
+  // the ship, a torch or a glowing crystal can be seen.
+  if (n === 18 || n === 19) paintDark(ctx, n, scene.lights, off, time, calm, ship)
+  // The near layer, passing faster than the ground.
+  const fore = near?.[n]
+  if (fore) scrollStrip(ctx, fore, -off * 1.9)
   // Darker the deeper it goes.
-  const dark = [0, 0.08, 0.16, 0.22, 0.18][n - 16] ?? 0
+  const dark = [0, 0.08, 0.06, 0.08, 0.18][n - 16] ?? 0
   if (dark > 0) {
     const g = ctx.createRadialGradient(W / 2, H * 0.62, 40, W / 2, H * 0.55, 140)
     g.addColorStop(0, "rgba(0, 0, 0, 0)")
@@ -1119,6 +1227,86 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
   ctx.globalAlpha = 1
 }
 
+// The darkness over the tunnels and caves, made fresh each frame with holes
+// of light cut into it.
+let darkLayer: HTMLCanvasElement | null = null
+function paintDark(ctx: CanvasRenderingContext2D, n: number, lights: Light[], off: number, time: number, calm: boolean, ship: { x: number; y: number } | null): void {
+  if (!darkLayer) darkLayer = canvas(W, H)
+  const g = darkLayer?.getContext("2d")
+  const hole = glow("0, 0, 0", 32)
+  if (!darkLayer || !g || !hole) return
+  g.globalCompositeOperation = "source-over"
+  g.clearRect(0, 0, W, H)
+  g.fillStyle = n === 18 ? "rgba(4, 2, 1, 0.62)" : "rgba(2, 1, 6, 0.7)"
+  g.fillRect(0, 0, W, H)
+  g.globalCompositeOperation = "destination-out"
+  const cut = (x: number, y: number, r: number, k: number) => {
+    g.globalAlpha = k
+    g.drawImage(hole, x - r, y - r, r * 2, r * 2)
+  }
+  // The ship's own light, a little ahead of it.
+  const sx = ship?.x ?? W / 2
+  const sy = ship?.y ?? H - 26
+  const breathe = calm ? 1 : 1 + Math.sin(time * 3) * 0.03
+  cut(sx, sy - 10, 54 * breathe, 1)
+  cut(sx, sy - 40, 40, 0.7)
+  // Torches, crystals and glowing fungus light their own patches.
+  const o = ((off % STRIP) + STRIP) % STRIP
+  for (const l of lights) {
+    if (l.kind !== "torch" && l.kind !== "crystal" && l.kind !== "fungus") continue
+    for (const wrap of [0, -STRIP]) {
+      const y = l.y + o + wrap
+      if (y < -40 || y > H + 40) continue
+      const flick = l.kind === "torch" && !calm ? 0.9 + 0.1 * Math.sin(time * 13 + l.y) : 1
+      cut(l.x, y, l.kind === "torch" ? 30 * flick : l.kind === "crystal" ? 24 : 16, l.kind === "torch" ? 0.95 : 0.75)
+    }
+  }
+  // The middle, where the enemies come from, never quite goes black.
+  cut(W / 2, 40, 60, 0.45)
+  g.globalAlpha = 1
+  g.globalCompositeOperation = "source-over"
+  ctx.drawImage(darkLayer, 0, 0)
+}
+
+/* The power source: a great crystal at the hive's heart, deep inside,
+   pulsing with light, veins of its glow reaching out. `flare` (0 to 1): the
+   Brood Queen beaten, its power free, it blazes. */
+function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, flare: number): void {
+  const x = W / 2
+  const y = 34
+  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 2.1)
+  const base = ctx.globalAlpha
+  const halo = glow("120, 255, 200", 40)
+  if (halo) {
+    ctx.globalAlpha = base * (0.35 + pulse * 0.25 + flare * 0.4)
+    const r = 30 + pulse * 6 + flare * 30
+    ctx.drawImage(halo, x - r, y - r, r * 2, r * 2)
+    ctx.globalAlpha = base
+  }
+  // Rays of its light, turning slowly.
+  ctx.fillStyle = flare > 0 ? "#e8fff4" : "#7affc8"
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + (calm ? 0 : time * 0.3)
+    const len = 14 + pulse * 6 + flare * 30
+    for (let d = 8; d < len; d += 2) {
+      if ((d + k) % 4 === 0) continue
+      ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.8), 1, 1)
+    }
+  }
+  // The crystal itself: a tall diamond, its facets lit from the top left.
+  const faces = ["#1a6a5a", "#3ac8a0", "#9affe0", "#e8fff8"]
+  for (let yy = -9; yy <= 9; yy++) {
+    const w = Math.round(5 * (1 - Math.abs(yy) / 9.5))
+    for (let xx = -w; xx <= w; xx++) {
+      const f = xx < 0 ? (yy < 0 ? 3 : 1) : yy < 0 ? 2 : 0
+      ctx.fillStyle = faces[Math.min(3, f + (pulse > 0.8 || flare > 0 ? 1 : 0))] ?? "#e8fff8"
+      ctx.fillRect(x + xx, y + yy, 1, 1)
+    }
+  }
+  ctx.fillStyle = "#ffffff"
+  ctx.fillRect(x - 2, y - 5, 1, 2)
+}
+
 let shownStage = -1
 let fadeFrom = -1
 let fadeAt = 0
@@ -1126,7 +1314,7 @@ const FADE = 2.2
 
 /* Paints world 4 for this moment: the stage's own scene, fading from the
    last stage's when the ship flows from one into the next. */
-export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean): void {
+export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, ship: { x: number; y: number } | null = null, flare = 0): void {
   if (stage !== shownStage) {
     fadeFrom = shownStage >= 16 && shownStage < stage && !calm ? shownStage : -1
     fadeAt = time
@@ -1134,10 +1322,10 @@ export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   const fade = fadeFrom >= 0 ? (time - fadeAt) / FADE : 1
   if (fade < 1) {
-    paintUnderworldStage(ctx, fadeFrom, time, calm)
-    paintUnderworldStage(ctx, stage, time, calm, Math.max(0, fade))
+    paintUnderworldStage(ctx, fadeFrom, time, calm, 1, ship, flare)
+    paintUnderworldStage(ctx, stage, time, calm, Math.max(0, fade), ship, flare)
     return
   }
   fadeFrom = -1
-  paintUnderworldStage(ctx, stage, time, calm)
+  paintUnderworldStage(ctx, stage, time, calm, 1, ship, flare)
 }
