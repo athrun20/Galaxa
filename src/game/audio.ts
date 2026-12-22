@@ -1386,6 +1386,23 @@ export class Sfx {
     }
   }
 
+  // Thunder after a lightning flash in the storm (world 3): a sharp crack,
+  // then a long rumble rolling away. `far` (0 to 1) makes it softer and
+  // later, as from further off.
+  thunder(far = 0) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime + 0.25 + far * 0.5
+    const v = 1 - far * 0.5
+    try {
+      this.noiseBand(t, 0.18, 0.22 * v, 2400, 900, 0.8, "bandpass", 0.005)
+      this.noiseBand(t + 0.05, 2.8, 0.36 * v, 300, 80, 1, "lowpass", 0.15)
+      this.noiseBand(t + 0.5, 2, 0.16 * v, 520, 220, 1.2, "bandpass", 0.6)
+      this.voice("sine", 64, 44, t, 2, 0.07 * v, 0.2)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A solar storm rolling across the sky: a deep, rolling boom like distant
   // thunder, with a hiss of wind riding over it.
   solarStorm() {
