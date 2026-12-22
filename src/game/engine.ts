@@ -22,7 +22,7 @@ import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_P
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
 import { holeDark } from "@/game/blackhole"
 import { lightningStruck } from "@/game/atmosphere"
-import { HOLE_EXIT, SWALLOW } from "./engine-parts/draw-world"
+import { HOLE_EXIT, LAND_FOUND, LAND_STORY, SWALLOW } from "./engine-parts/draw-world"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
 import { bossIceMethods, type BossIceMethods } from "./engine-parts/boss-ice"
@@ -3730,7 +3730,7 @@ export class Game {
     const charge0 = 2
     const oval0 = 2.75
     const bend0 = 3.5
-    const done = this.descent ? SWALLOW.out : 4.25
+    const done = this.descent ? SWALLOW.out : this.landing ? 4.25 + LAND_STORY : 4.25
     if (this.landing) {
       this.player.x = W / 2
       this.player.y = 166
@@ -3769,15 +3769,25 @@ export class Game {
       this.player.y = this.sunBound() ? 78 : lerp(78, 166, ease)
       this.trauma = 0.08 * (1 - ease)
     }
-    const cues = this.descent ? [0.02, 0.55, 1.15, 2.1, SWALLOW.horizon, SWALLOW.burst] : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
+    const cues = this.descent
+      ? [0.02, 0.55, 1.15, 2.1, SWALLOW.horizon, SWALLOW.burst]
+      : this.landing
+        ? [0.02, 0.7, 2.2, LAND_FOUND, 3.5 + LAND_STORY, 4.05 + LAND_STORY]
+        : [0.02, 0.7, 2, 2.75, 3.5, 4.05]
     while (this.warpCue < cues.length && this.warpT >= (cues[this.warpCue] ?? 99)) {
       if (this.descent) {
         if (this.warpCue === 2) this.sfx.warning()
         else if (this.warpCue === 4) this.sfx.warpJump()
         else if (this.warpCue === 5) this.sfx.arrive()
       } else if (this.warpCue === 1) this.sfx.mission()
-      else if (this.warpCue === 2) this.sfx.charge()
-      else if (this.warpCue === 3 && !this.landing) this.sfx.hyperReady()
+      else if (this.warpCue === 2) {
+        // Landing: out of energy, the hyperdrive won't start.
+        if (this.landing) this.sfx.warning()
+        else this.sfx.charge()
+      } else if (this.warpCue === 3) {
+        // (Landing: the scan finds the power source.)
+        this.sfx.hyperReady()
+      }
       else if (this.warpCue === 4) {
         if (this.landing) this.sfx.charge()
         else this.sfx.warpJump()

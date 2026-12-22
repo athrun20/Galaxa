@@ -11,7 +11,7 @@ import { H, W } from "./engine-parts/shared"
      14: through the clouds: grey cloud rushing up past, rain, lightning.
      15: below the clouds (the boss): their dark underside above, the
          surface far below, coming closer.
-   Everything moves upward, because the ship is sinking. Each scene's still
+   Everything streams down past the ship as it flies on. Each scene's still
    part is painted once, in hard pixels; the clouds are strips that wrap as
    they scroll. Bright parts down the middle are toned down, so enemies and
    shots stay easy to see. */
@@ -575,8 +575,8 @@ function paintFire(ctx: CanvasRenderingContext2D, time: number, heat: number): v
   const w = FIRE_W * 2
   for (let y = 16; y < H - 16; y++) {
     for (let side = 0; side < 2; side++) {
-      const n = noise((y + time * 140) * 0.11, side ? 3 : 9, 17, 1 << 20, 64)
-      const m = noise((y + time * 90) * 0.035, side ? 5 : 1, 23, 1 << 20, 64)
+      const n = noise((y - time * 140 + 1e5) * 0.11, side ? 3 : 9, 17, 1 << 20, 64)
+      const m = noise((y - time * 90 + 1e5) * 0.035, side ? 5 : 1, 23, 1 << 20, 64)
       const reach = Math.min(FIRE_W, Math.round(heat * (Math.max(0, n * 1.6 - 0.55) * 7 + m * 3)))
       for (let i = 0; i < reach; i++) {
         const f = i / reach
@@ -600,7 +600,7 @@ function paintStreaks(ctx: CanvasRenderingContext2D, time: number, count: number
     const x = (i * 47 + 13) % W
     const lane = x > 34 && x < W - 34
     if (lane && i % 3 !== 0) continue
-    const y = H - Math.round(((time * speed + i * 61) % (H + len * 2)))
+    const y = Math.round((time * speed + i * 61) % (H + len * 2)) - len
     ctx.fillRect(x, y, 1, len)
   }
 }
@@ -631,7 +631,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
   }
   if (stage === 12) {
     if (s.upper) ctx.drawImage(s.upper, 0, 0)
-    if (s.wisps) scrollStrip(ctx, s.wisps, t * 10)
+    if (s.wisps) scrollStrip(ctx, s.wisps, -t * 10)
     paintStreaks(ctx, t, 12, 9, 150, "#ffe0b0")
     paintFire(ctx, t, 1)
     return
@@ -642,7 +642,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     const rise = Math.min(46, into * 0.9)
     const top = Math.round(132 - rise)
     if (s.cloudSea) ctx.drawImage(s.cloudSea, 0, top)
-    if (s.puffs) scrollStrip(ctx, s.puffs, t * 34)
+    if (s.puffs) scrollStrip(ctx, s.puffs, -t * 34)
     paintStreaks(ctx, t, 10, 7, 130, "#d8e4ff")
     paintFire(ctx, t, 0.35)
     return
@@ -658,19 +658,19 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
       ctx.globalAlpha = 1
       paintBolt(ctx, time)
     }
-    if (s.stormFar) scrollStrip(ctx, s.stormFar, t * 18)
+    if (s.stormFar) scrollStrip(ctx, s.stormFar, -t * 18)
     // The towering clouds light up in a flash.
     if (flash > 0 && s.stormLit) {
       ctx.globalAlpha = flash
-      scrollStrip(ctx, s.stormLit, t * 18)
+      scrollStrip(ctx, s.stormLit, -t * 18)
       ctx.globalAlpha = 1
     }
-    if (s.stormNear) scrollStrip(ctx, s.stormNear, t * 70)
+    if (s.stormNear) scrollStrip(ctx, s.stormNear, -t * 70)
     // Rain, slanting past.
     ctx.fillStyle = "#6a7a98"
     for (let i = 0; i < 26; i++) {
       const x = Math.round((i * 37 + t * 30) % W)
-      const y = H - Math.round((t * 260 + i * 53) % (H + 10))
+      const y = Math.round((t * 260 + i * 53) % (H + 10)) - 5
       ctx.fillRect(x, y, 1, 3)
       ctx.fillRect(x + 1, y + 3, 1, 2)
     }
@@ -678,11 +678,11 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
   }
   // Below the clouds: the land far below, passing slowly, with the shadows
   // of the low clouds passing over it.
-  if (s.ground) scrollStrip(ctx, s.ground, t * 7)
+  if (s.ground) scrollStrip(ctx, s.ground, -t * 7)
   if (s.lowShade) {
     ctx.save()
     ctx.translate(9, 0)
-    scrollStrip(ctx, s.lowShade, t * 30 - 14)
+    scrollStrip(ctx, s.lowShade, -t * 30 - 14)
     ctx.restore()
   }
   // Once the Evil Clone is destroyed, the clouds overhead part from the
@@ -702,7 +702,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     ctx.restore()
   }
   paintBursts(ctx, time)
-  if (s.shreds) scrollStrip(ctx, s.shreds, t * 30)
+  if (s.shreds) scrollStrip(ctx, s.shreds, -t * 30)
   paintStreaks(ctx, t, 6, 6, 110, "#8a9ab8")
 }
 
