@@ -164,6 +164,76 @@ function scrollStrip(ctx: CanvasRenderingContext2D, strip: HTMLCanvasElement, of
   if (y0 - o + 2 * h < H) ctx.drawImage(strip, 0, y0 - o + 2 * h)
 }
 
+/* Puffy pixel-art clouds (cumulus): each cloud a cluster of round puffs on
+   a flat base, the higher ones behind, each puff lit from the top left with
+   five tones, from its dark lower rim to a bright highlight. `tones`: deep,
+   shadow, body, light, highlight. */
+type Tones = [string, string, string, string, string]
+function puffCloud(img: ImageData, cx: number, base: number, width: number, seed: number, tones: Tones, wrap: boolean): void {
+  const pal = tones.map(rgb) as RGB[]
+  const n = 3 + Math.floor(hash(seed, 1, 3) * 4 + width / 14)
+  const puffs: { x: number; y: number; r: number }[] = []
+  for (let i = 0; i < n; i++) {
+    const f = n === 1 ? 0.5 : i / (n - 1)
+    // Bigger and higher in the middle of the cloud.
+    const hump = Math.sin(f * Math.PI)
+    const r = width * (0.16 + 0.14 * hump) * (0.8 + hash(seed, i, 5) * 0.4)
+    const x = cx + (f - 0.5) * width * 0.78 + (hash(seed, i, 7) - 0.5) * 4
+    const y = base - r * 0.55 - hump * width * 0.12 - hash(seed, i, 9) * 3
+    puffs.push({ x, y, r })
+  }
+  // Higher puffs first, so the lower ones overlap them.
+  puffs.sort((a, b) => a.y - b.y)
+  const h = img.height
+  for (const pf of puffs) {
+    const r = pf.r
+    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) {
+      const y = Math.round(pf.y + dy)
+      // The flat base.
+      if (y > base) continue
+      for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+        const d = Math.hypot(dx, dy)
+        if (d > r) continue
+        const nx = dx / r
+        const ny = dy / r
+        const l = -0.45 * nx - 0.85 * ny
+        let tone = l > 0.62 ? 4 : l > 0.2 ? 3 : l > -0.3 ? 2 : l > -0.7 ? 1 : 0
+        // A darker rim round the lower half, so each puff reads.
+        if (d > r - 1.2 && ny > 0.15) tone = Math.min(tone, 1)
+        // Shade along the base.
+        if (y > base - 2) tone = Math.min(tone, 1)
+        if (tone === 3 && dither(Math.abs(Math.round(pf.x + dx)) & 1023, Math.abs(y)) < (l - 0.2) * 0.4) tone = 4
+        const yy = wrap ? ((y % h) + h) % h : y
+        put(img, Math.round(pf.x + dx), yy, pal[tone] as RGB)
+      }
+    }
+  }
+}
+
+/* A tall strip of puffy clouds that wraps top to bottom (to scroll up):
+   `count` clouds from `small` to `big` wide; with `lane`, they keep to the
+   sides of the screen. */
+function puffStrip(h: number, seed: number, count: number, small: number, big: number, tones: Tones, lane: boolean): HTMLCanvasElement | null {
+  const c = canvas(W, h)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const img = g.createImageData(W, h)
+  for (let i = 0; i < count; i++) {
+    const width = small + hash(seed, i, 11) * (big - small)
+    let x = hash(seed, i, 13) * W
+    if (lane) {
+      // Off to one side or the other, poking only a little into the middle.
+      const side = i % 2 === 0 ? -1 : 1
+      x = W / 2 + side * (W / 2 - width * 0.15 - hash(seed, i, 17) * 22)
+    }
+    const base = ((i + hash(seed, i, 19) * 0.8) / count) * h
+    puffCloud(img, x, base, width, seed * 31 + i, tones, true)
+  }
+  if (lane) muteLane(img, 120, 0, h)
+  g.putImageData(img, 0, 0)
+  return c
+}
+
 /* The still part of stage 12: the planet's curve now flatter and higher, a
    thick band of glowing air along it, deep blue sky above with the last
    stars, and the surface below: ocean, swirls of cloud, land at the sides. */
@@ -180,9 +250,6 @@ function paintUpper(): HTMLCanvasElement | null {
   ])
   const horizon = (x: number) => 104 + Math.round(((x - 80) * (x - 80)) / 1100)
   const glow = ["#7ee0ff", "#3e9ae0", "#ff9a50", "#ffd080"].map(rgb)
-  const sea = ["#071a40", "#0c2858", "#123a78"].map(rgb) as RGB[]
-  const cloud = ["#e8eef8", "#aab8d0", "#6a7a98"].map(rgb) as RGB[]
-  const land = ["#2a5a38", "#3a6a40", "#6a5a38"].map(rgb) as RGB[]
   for (let x = 0; x < W; x++) {
     const hz = horizon(x)
     // The glowing air: a halo above the curve, then bright bands along it.
@@ -191,19 +258,26 @@ function paintUpper(): HTMLCanvasElement | null {
     put(img, x, hz + 1, glow[3] as RGB)
     put(img, x, hz + 2, glow[2] as RGB)
     for (let y = hz + 3; y < H; y++) {
-      // Foreshortened toward the horizon.
+      // Seen from high above: features squashed toward the horizon, bigger
+      // nearer the bottom of the screen.
       const depth = (y - hz) / (H - hz)
-      const nx = (x - 80) / (5 + depth * 13)
-      const ny = (y - hz) / (1.6 + depth * 6.5)
-      const n = fbm(nx + 40, ny + 9, 31, 256, 256)
-      const m = fbm(nx * 0.35 + 5, ny * 0.35 + 2, 77, 256, 256)
-      let col = sea[n < 0.44 ? 0 : n < 0.54 ? 1 : 2] as RGB
-      // Continents (more toward the sides), then cloud swirls over all.
-      const shore = m + Math.abs(x - 80) / 400
-      if (shore > 0.6) col = land[shore > 0.7 ? 2 : shore > 0.64 ? 1 : 0] as RGB
-      if (n > 0.6 + dither(x, y) * 0.05) col = cloud[n > 0.69 ? 0 : n > 0.64 ? 1 : 2] as RGB
-      // Haze near the horizon.
-      if (depth < 0.14 && dither(x, y) < 0.6 - depth * 4.2) col = rgb("#3a5ab0")
+      const u = (x - 80) / (22 + depth * 40)
+      const v = 1.6 / (0.14 + depth)
+      const e = fbm(u + 50, v, 31, 1 << 16, 1 << 16)
+      let col: RGB
+      if (e < 0.44) col = rgb("#0a2450")
+      else if (e < 0.5) col = rgb(dither(x, y) < (e - 0.44) * 12 ? "#1a4c8a" : "#12387a")
+      else if (e < 0.52) col = rgb("#c0b080")
+      else if (e < 0.6) col = rgb("#3e7a44")
+      else if (e < 0.67) col = rgb("#2a5a30")
+      else if (e < 0.73) col = rgb("#8a7a4c")
+      else col = rgb(e < 0.78 ? "#8a8a80" : "#d8dce4")
+      // Swirls of cloud over it all, streaked sideways by the winds.
+      const cl = fbm(u * 1.4 + 9, v * 2.6, 61, 1 << 16, 1 << 16)
+      if (cl > 0.6) col = rgb(cl > 0.66 ? "#f0f4fc" : "#c8d4ec")
+      else if (cl > 0.57 && dither(x, y) < (cl - 0.57) * 30) col = rgb("#c8d4ec")
+      // Haze, thick near the horizon.
+      if (dither(x, y) < 0.7 - depth * 3.2) col = rgb(depth < 0.08 ? "#5a7ac8" : "#3a5ab0")
       put(img, x, y, col)
     }
   }
@@ -237,6 +311,68 @@ function paintMid(): HTMLCanvasElement | null {
   return c
 }
 
+/* Stage 13's sea of clouds: rows of puffy clouds from the far horizon
+   (small, packed close, hazy) to right below the ship (big), over a deep
+   shadowed floor. Drawn into a canvas taller than the screen, so it can rise
+   through the stage. */
+function paintCloudSea(): HTMLCanvasElement | null {
+  const h = 150
+  const c = canvas(W, h)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const img = g.createImageData(W, h)
+  // The floor between the clouds: deep shade, lighter far off.
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < W; x++) put(img, x, y, rgb(y < 10 ? (dither(x, y) < 0.5 ? "#5a6c9c" : "#4a5a8a") : "#3a4878"))
+  }
+  const far: Tones = ["#4a5a8a", "#5e70a0", "#7486b4", "#8c9ec8", "#a4b4d8"]
+  const near: Tones = ["#3a4676", "#56669a", "#7a8cbc", "#a4b4dc", "#d4def4"]
+  let y = 6
+  let row = 0
+  while (y < h + 20) {
+    const k = Math.min(1, y / h)
+    const width = 10 + k * 46
+    const step = width * 0.62
+    const tones = k < 0.35 ? far : near
+    for (let x = -width / 2 + ((row * 17) % Math.round(step)); x < W + width / 2; x += step) {
+      puffCloud(img, x + (hash(row, Math.round(x), 3) - 0.5) * step * 0.4, y, width * (0.8 + hash(row, Math.round(x), 5) * 0.4), row * 97 + Math.round(x), tones, false)
+    }
+    y += 3 + k * 16
+    row++
+  }
+  muteLane(img, 175, 0, h)
+  g.putImageData(img, 0, 0)
+  return c
+}
+
+/* Stage 15's ceiling: the underside of the cloud layer overhead, its lower
+   edge hanging in rounded lumps. Wraps side to side, so it can drift. */
+function paintCeiling(): HTMLCanvasElement | null {
+  const h = 66
+  const c = canvas(W, h)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  // Lumps drawn as puffy clouds the right way up, then flipped over.
+  const up = g.createImageData(W, h)
+  const tones: Tones = ["#4a5670", "#66728e", "#8490aa", "#a0acc4", "#b4c0d6"]
+  for (let i = 0; i < 9; i++) {
+    const width = 22 + hash(i, 2, 71) * 18
+    const x = (i / 9) * W + hash(i, 4, 71) * 8
+    // Draw each lump at both ends too, so the edge wraps.
+    for (const shift of [-W, 0, W]) puffCloud(up, x + shift, h - 30 + Math.round(hash(i, 6, 71) * 6), width, 700 + i, tones, false)
+  }
+  const img = g.createImageData(W, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < W; x++) {
+      const o = ((h - 1 - y) * W + x) * 4
+      if ((up.data[o + 3] ?? 0) > 0) put(img, x, y, [up.data[o] ?? 0, up.data[o + 1] ?? 0, up.data[o + 2] ?? 0])
+      else if (y < 36) put(img, x, y, rgb(y < 30 || dither(x, y) < 0.5 ? "#8490aa" : "#7a86a0"))
+    }
+  }
+  g.putImageData(img, 0, 0)
+  return c
+}
+
 /* Stage 14: inside the clouds, a dim grey-blue murk (cloud masses, rain and
    lightning are drawn live over it). */
 function paintStorm(): HTMLCanvasElement | null {
@@ -254,9 +390,10 @@ function paintStorm(): HTMLCanvasElement | null {
 }
 
 /* Stage 15: below the clouds, looking straight down at the land far below,
-   hazy with distance: sea, shallows, beaches, grassland, forest and snowy
-   peaks. A strip that wraps top to bottom, so it can scroll as the ship
-   flies on over it. */
+   hazy with distance. A height map gives sea, shallows, beaches, farmland
+   in a patchwork of fields, forest, rock and snowy peaks, lit from the top
+   left by its slopes; rivers wind down to the sea. A strip that wraps top to
+   bottom, so it can scroll as the ship flies on over it. */
 function paintGround(): HTMLCanvasElement | null {
   const h = 192
   const c = canvas(W, h)
@@ -264,28 +401,67 @@ function paintGround(): HTMLCanvasElement | null {
   if (!c || !g) return null
   const img = g.createImageData(W, h)
   const haze = rgb("#3e5474")
-  const tones: [number, string][] = [
-    [0.4, "#0c2a4c"],
-    [0.47, "#14406a"],
-    [0.5, "#2a6a8a"],
-    [0.52, "#a89870"],
-    [0.6, "#3a6a3c"],
-    [0.7, "#2a5230"],
-    [0.78, "#5a5a50"],
-    [2, "#c8d0d8"],
-  ]
+  const cx = Math.round(W / 28) || 1
+  const cy = Math.round(h / 28)
+  // Land more toward the sides, sea down the middle.
+  const height = (x: number, y: number) => fbm(x / 28, y / 28, 87, cx, cy) * 0.8 + fbm(x / 9, y / 9, 41, cx * 3, cy * 3) * 0.2 + Math.abs(x - W / 2) / 240 - 0.06
+  const hex = (v: string) => rgb(v)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < W; x++) {
-      // Land more toward the sides, sea down the middle.
-      const n = fbm(x / 30, y / 30, 87, Math.round(W / 30) || 1, Math.round(h / 30)) + Math.abs(x - W / 2) / 260 - 0.05
-      const d = n + (dither(x, y) - 0.5) * 0.02
-      let col = rgb(tones.find(([at]) => d < at)?.[1] ?? "#c8d0d8")
+      const e = height(x, y)
+      // The slope toward the light: brighter facing up-left.
+      const slope = (height(x - 1, y - 1) - e) * 40
+      const river = Math.abs(fbm(x / 22, y / 22, 13, Math.round(W / 22) || 1, Math.round(h / 22)) - 0.5) < 0.016
+      let col: RGB
+      if (e < 0.4) col = hex(dither(x, y) < (e - 0.33) * 8 ? "#14406a" : "#0c2a4c")
+      else if (e < 0.47) col = hex(dither(x, y) < (e - 0.4) * 10 ? "#2a6a8a" : "#14406a")
+      else if (e < 0.5) col = hex("#2a6a8a")
+      else if (e < 0.52) col = hex("#b0a078")
+      else if (river && e < 0.72) col = hex("#2a6a8a")
+      else if (e < 0.57) {
+        // Farmland: a patchwork of fields with hedges between.
+        const fx = Math.floor(x / 10)
+        const fy = Math.floor(y / 7)
+        const edge = (x % 10 === 0 || y % 7 === 0) && dither(x, y) < 0.6
+        const shade = hash(fx, fy, 29)
+        col = edge ? hex("#3e6a3c") : hex(shade < 0.4 ? "#4a7a40" : shade < 0.75 ? "#548444" : "#6e8a4c")
+      } else if (e < 0.7) {
+        // Forest: dark green, dotted with tree tops.
+        col = hex(dither(x, y) < 0.3 ? "#3a6a38" : (x + y * 3) % 5 === 0 ? "#18361e" : "#244a28")
+      } else if (e < 0.8) col = hex(slope > 0.3 ? "#8a8a80" : slope < -0.3 ? "#4a4a48" : "#6a6a62")
+      else col = hex(slope < -0.3 ? "#a8b0bc" : "#e4e8f0")
+      // Slopes catch the light or fall into shade (on land).
+      if (e >= 0.52 && e < 0.8) {
+        const k = slope > 0.4 ? 1.14 : slope < -0.4 ? 0.82 : 1
+        col = col.map((v) => Math.min(255, v * k)) as RGB
+      }
       // Distance haze.
-      col = col.map((v, k) => v + ((haze[k] ?? 0) - v) * 0.38) as RGB
+      col = col.map((v, k) => v + ((haze[k] ?? 0) - v) * 0.32) as RGB
       put(img, x, y, col)
     }
   }
   muteLane(img, 110, 0, h)
+  g.putImageData(img, 0, 0)
+  return c
+}
+
+/* The same puffy clouds as a dark, dithered silhouette: their shadows
+   falling on the land below. */
+function shadowOf(strip: HTMLCanvasElement | null): HTMLCanvasElement | null {
+  if (!strip) return null
+  const c = canvas(strip.width, strip.height)
+  const g = c?.getContext("2d")
+  const sg = strip.getContext("2d")
+  if (!c || !g || !sg) return null
+  const src = sg.getImageData(0, 0, strip.width, strip.height)
+  const img = g.createImageData(strip.width, strip.height)
+  for (let y = 0; y < strip.height; y++) {
+    for (let x = 0; x < strip.width; x++) {
+      const o = (y * strip.width + x) * 4
+      if ((src.data[o + 3] ?? 0) === 0 || dither(x, y) < 0.62) continue
+      put(img, x, y, rgb("#1c2c48"))
+    }
+  }
   g.putImageData(img, 0, 0)
   return c
 }
@@ -302,6 +478,9 @@ type Scenes = {
   stormNear: HTMLCanvasElement | null
   ceiling: HTMLCanvasElement | null
   shreds: HTMLCanvasElement | null
+  cloudSea: HTMLCanvasElement | null
+  stormLit: HTMLCanvasElement | null
+  lowShade: HTMLCanvasElement | null
 }
 let scenes: Scenes | null = null
 
@@ -309,6 +488,9 @@ let scenes: Scenes | null = null
 // is drawn.
 function prepare(): Scenes {
   if (scenes) return scenes
+  const storm: Tones = ["#141a2a", "#1e2638", "#2c3650", "#3c4864", "#505e7e"]
+  const stormLit: Tones = ["#2a3450", "#4a5880", "#7a8cbc", "#b4c4ec", "#eef4ff"]
+  const low = puffStrip(192, 61, 6, 18, 34, ["#5a6888", "#7a88a8", "#a4b0cc", "#ccd6ea", "#f0f4fc"], true)
   scenes = {
     upper: paintUpper(),
     mid: paintMid(),
@@ -316,17 +498,22 @@ function prepare(): Scenes {
     ground: paintGround(),
     // Thin high wisps over the upper atmosphere.
     wisps: cloudStrip(192, 5, 0.18, ["#c8d4ec", "#8a9cc0", "#5a6a98"], 26, true),
-    // The sea of clouds under stage 13's sky (a wide band, lit from above).
-    sea: cloudStrip(96, 9, 0.62, ["#c8d4ea", "#8e9cbc", "#5e6c92"], 20, true),
-    // Puffs of cloud rising past at the sides.
-    puffs: cloudStrip(192, 21, 0.28, ["#c8d4ea", "#8e9cbc", "#5a6890"], 16, true),
-    // Inside the storm: far, dim cloud, and near, darker masses at the sides.
-    stormFar: cloudStrip(192, 33, 0.42, ["#4e5a74", "#3a465e", "#2a3448"], 22, true),
-    stormNear: cloudStrip(192, 44, 0.3, ["#7a86a0", "#505c74", "#323c52"], 14, true),
-    // Below the clouds: their dark underside overhead, and shreds rising past.
-    // (Lit enough that the dark Evil Clone, fought under it, stands out.)
-    ceiling: cloudStrip(64, 52, 0.7, ["#a4b0c8", "#7c88a2", "#5a6680"], 18, false),
-    shreds: cloudStrip(192, 61, 0.2, ["#a8b4cc", "#6e7a96", "#4a5670"], 12, true),
+    sea: null,
+    // The sea of clouds under stage 13's sky, rising toward the ship.
+    cloudSea: paintCloudSea(),
+    // Puffy clouds rising past at the sides.
+    puffs: puffStrip(192, 21, 5, 22, 40, ["#56669a", "#7a8cbc", "#a4b4dc", "#ccd8f0", "#f4f8ff"], true),
+    // Inside the storm: towering dark clouds at the sides (and the same
+    // clouds lit by lightning), and nearer cloud rushing past.
+    stormFar: puffStrip(192, 33, 5, 52, 84, storm, true),
+    stormLit: puffStrip(192, 33, 5, 52, 84, stormLit, true),
+    stormNear: puffStrip(192, 44, 6, 22, 40, ["#1a2234", "#283248", "#3a4660", "#4e5c7a", "#64749a"], true),
+    // Below the clouds: their underside overhead (lit enough that the dark
+    // Evil Clone, fought under it, stands out), low clouds passing below the
+    // ship with their shadows on the land, and shreds rising past.
+    ceiling: paintCeiling(),
+    shreds: low,
+    lowShade: shadowOf(low),
   }
   return scenes
 }
@@ -427,17 +614,8 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     if (s.mid) ctx.drawImage(s.mid, 0, 0)
     // The sea of clouds below rises toward the ship through the stage.
     const rise = Math.min(46, into * 0.9)
-    const top = Math.round(140 - rise)
-    ctx.fillStyle = "#5e6c92"
-    ctx.fillRect(0, top + 40, W, H)
-    if (s.sea) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(0, top, W, H - top)
-      ctx.clip()
-      scrollStrip(ctx, s.sea, t * 6, top)
-      ctx.restore()
-    }
+    const top = Math.round(132 - rise)
+    if (s.cloudSea) ctx.drawImage(s.cloudSea, 0, top)
     if (s.puffs) scrollStrip(ctx, s.puffs, t * 34)
     paintStreaks(ctx, t, 10, 7, 130, "#d8e4ff")
     paintFire(ctx, t, 0.35)
@@ -448,13 +626,19 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     // Lightning somewhere in the cloud now and then: the murk lights up.
     const flash = calm ? 0 : lightning(time)
     if (flash > 0) {
-      ctx.globalAlpha = flash * 0.5
-      ctx.fillStyle = "#b8c8f0"
+      ctx.globalAlpha = flash * 0.35
+      ctx.fillStyle = "#8898c8"
       ctx.fillRect(0, 16, W, H - 32)
       ctx.globalAlpha = 1
       paintBolt(ctx, time)
     }
-    if (s.stormFar) scrollStrip(ctx, s.stormFar, t * 28)
+    if (s.stormFar) scrollStrip(ctx, s.stormFar, t * 18)
+    // The towering clouds light up in a flash.
+    if (flash > 0 && s.stormLit) {
+      ctx.globalAlpha = flash
+      scrollStrip(ctx, s.stormLit, t * 18)
+      ctx.globalAlpha = 1
+    }
     if (s.stormNear) scrollStrip(ctx, s.stormNear, t * 70)
     // Rain, slanting past.
     ctx.fillStyle = "#6a7a98"
@@ -466,8 +650,15 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     }
     return
   }
-  // Below the clouds: the land far below, passing slowly.
+  // Below the clouds: the land far below, passing slowly, with the shadows
+  // of the low clouds passing over it.
   if (s.ground) scrollStrip(ctx, s.ground, t * 7)
+  if (s.lowShade) {
+    ctx.save()
+    ctx.translate(9, 0)
+    scrollStrip(ctx, s.lowShade, t * 30 - 14)
+    ctx.restore()
+  }
   // Once the Evil Clone is destroyed, the clouds overhead part from the
   // middle and sunlight pours through.
   const gap = partAt >= 0 ? Math.min(96, Math.max(0, time - partAt) * 34) : 0
@@ -475,26 +666,17 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
   if (s.ceiling) {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, 0, Math.max(0, W / 2 - gap), 44)
-    ctx.rect(W / 2 + gap, 0, Math.max(0, W / 2 - gap), 44)
+    ctx.rect(0, 0, Math.max(0, W / 2 - gap), 66)
+    ctx.rect(W / 2 + gap, 0, Math.max(0, W / 2 - gap), 66)
     ctx.clip()
-    scrollStrip(ctx, s.ceiling, t * 8, 0)
-    ctx.restore()
-    // The underside's ragged edge.
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 44, Math.max(0, W / 2 - gap), 8)
-    ctx.rect(W / 2 + gap, 44, Math.max(0, W / 2 - gap), 8)
-    ctx.clip()
-    ctx.fillStyle = "#5a6680"
-    for (let x = 0; x < W; x++) {
-      const d = Math.round(noise(x * 0.15 + t * 0.4, 2, 71, 4096, 64) * 6)
-      ctx.fillRect(x, 44, 1, d)
-    }
+    // Drifting slowly sideways.
+    const drift = Math.floor((t * 4) % W)
+    ctx.drawImage(s.ceiling, -drift, 0)
+    ctx.drawImage(s.ceiling, W - drift, 0)
     ctx.restore()
   }
   paintBursts(ctx, time)
-  if (s.shreds) scrollStrip(ctx, s.shreds, t * 46)
+  if (s.shreds) scrollStrip(ctx, s.shreds, t * 30)
   paintStreaks(ctx, t, 6, 6, 110, "#8a9ab8")
 }
 
