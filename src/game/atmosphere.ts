@@ -782,6 +782,12 @@ function paintSunlight(ctx: CanvasRenderingContext2D, time: number, gap: number)
   ctx.restore()
 }
 
+// Whether a lightning flash began between two moments (for its thunder).
+export function lightningStruck(before: number, now: number): boolean {
+  const cycle = 5.3
+  return Math.floor(now / cycle) !== Math.floor(before / cycle)
+}
+
 // How bright a lightning flash is now (0 most of the time).
 function lightning(time: number): number {
   const cycle = 5.3

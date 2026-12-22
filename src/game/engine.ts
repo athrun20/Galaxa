@@ -21,6 +21,7 @@ import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, 
 import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, CINDER, CINDER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
 import { holeDark } from "@/game/blackhole"
+import { lightningStruck } from "@/game/atmosphere"
 import { HOLE_EXIT, SWALLOW } from "./engine-parts/draw-world"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
@@ -1408,11 +1409,40 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop)
   }
 
+  /* World 3: how loud the wind roars as the ship dives into the planet:
+     loudest in the fire of entry, fading as it gets lower. */
+  windRoarLevel(): number {
+    if (this.envId !== "war") return 0
+    if (this.mode !== "playing" && this.mode !== "ready" && this.mode !== "down" && this.mode !== "bonus") return 0
+    return [0.3, 0.38, 0.24, 0.2, 0.12][clamp(this.stage - 11, 0, 4)] ?? 0
+  }
+
+  /* World 3's skies: thunder after each lightning flash in the storm (stage
+     14), and trails behind diving enemies: fire as they enter the air with
+     the ship (11 and 12), white vapour in the open sky (13 and 15), spray in
+     the rain (14). */
+  tickSkies(dt: number) {
+    if (this.envId !== "war") return
+    if (this.stage === 14 && (this.mode === "playing" || this.mode === "ready") && !this.reduced && lightningStruck(this.time - dt, this.time)) {
+      this.sfx.thunder(Math.random() * 0.6)
+    }
+    if (this.mode !== "playing" || this.reduced) return
+    const tint =
+      this.stage <= 12 ? ["#fff0a0", "#ffb040", "#ff6a20"] : this.stage === 14 ? ["#9ab0d0", "#c8d8f0"] : ["#f4f8ff", "#d8e4f4"]
+    for (const e of this.enemies) {
+      if (!e.alive || e.state !== "dive" || e.kind === "mega") continue
+      this.mote(e.x + (Math.random() - 0.5) * 3, e.y - 4, tint[Math.floor(Math.random() * tint.length)] ?? "#ffffff", 0.45)
+    }
+  }
+
   tick(dt: number) {
     // The sun's roar, or the black hole's deep hum (low and dark).
     const hum = this.holeHumLevel()
+    const wind = this.windRoarLevel()
     if (hum > 0) this.sfx.roar(hum, 0)
+    else if (wind > 0) this.sfx.roar(wind, 0.55)
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
+    this.tickSkies(dt)
     this.tickCheer(dt)
     if (this.mode === "playing") {
       this.stats.playSeconds += dt
@@ -4290,7 +4320,7 @@ export class Game {
     p.life = 0.7
   }
 
-  mote(x: number, y: number, color: string) {
+  mote(x: number, y: number, color: string, life = 0.2) {
     const p = this.allocParticle()
     if (!p) return
     p.alive = true
@@ -4301,8 +4331,8 @@ export class Game {
     p.py = y
     p.vx = (Math.random() - 0.5) * 10
     p.vy = -8
-    p.life = 0.2
-    p.max = 0.2
+    p.life = life
+    p.max = life
     p.color = color
     p.burst = color
     p.big = false
