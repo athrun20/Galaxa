@@ -98,34 +98,152 @@ function eggs(img: ImageData, cx: number, cy: number, n: number, seed: number): 
   }
 }
 
-/* 16: the jungle canopy, with a river winding down the middle. */
+// Darkens (k < 1) or lightens (k > 1) the pixel already there.
+function tone(img: ImageData, x: number, y: number, k: number): void {
+  const xx = Math.round(x)
+  if (xx < 0 || xx >= W) return
+  const o = (wrapY(y) * W + xx) * 4
+  for (let c = 0; c < 3; c++) img.data[o + c] = Math.min(255, (img.data[o + c] ?? 0) * k)
+}
+
+// A soft shadow on the ground: an ellipse darkened, its edge dithered.
+function shadow(img: ImageData, cx: number, cy: number, rx: number, ry: number, k = 0.55): void {
+  for (let y = -Math.ceil(ry); y <= Math.ceil(ry); y++) {
+    for (let x = -Math.ceil(rx); x <= Math.ceil(rx); x++) {
+      const d = (x * x) / (rx * rx) + (y * y) / (ry * ry)
+      if (d > 1 || (d > 0.7 && dither(Math.abs(Math.round(cx + x)) & 1023, Math.abs(Math.round(cy + y))) < (d - 0.7) / 0.3)) continue
+      tone(img, cx + x, cy + y, k)
+    }
+  }
+}
+
+// Speckles of leaf texture over a tree crown: lit clumps and dark gaps.
+function leafy(img: ImageData, cx: number, cy: number, r: number, seed: number, lit: RGB, dark: RGB): void {
+  for (let i = 0; i < r * 2.2; i++) {
+    const a = hash(seed, i, 41) * Math.PI * 2
+    const d = Math.sqrt(hash(seed, i, 43)) * r * 0.85
+    const x = Math.round(cx + Math.cos(a) * d)
+    const y = Math.round(cy + Math.sin(a) * d * 0.9)
+    // Lit clumps toward the top left, dark gaps toward the bottom right.
+    const litSide = Math.cos(a) * -0.5 + Math.sin(a) * -0.85 > 0
+    const c = litSide ? lit : dark
+    put(img, x, wrapY(y), c)
+    if (hash(seed, i, 47) > 0.5) put(img, x + 1, wrapY(y), c)
+  }
+}
+
+// A palm seen from above: fronds fanning out from the crown, lit on one
+// side.
+function palm(img: ImageData, cx: number, cy: number, r: number, seed: number): void {
+  shadow(img, cx + 4, cy + 5, r * 0.9, r * 0.7)
+  const n = 7
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + hash(seed, k, 3) * 0.4
+    for (let d = 1; d < r; d++) {
+      const bend = Math.sin((d / r) * 2.2) * 2
+      const x = cx + Math.cos(a) * d - Math.sin(a) * bend
+      const y = cy + Math.sin(a) * d + Math.cos(a) * bend
+      const lit = Math.cos(a) * -0.5 + Math.sin(a) * -0.85 > 0
+      put(img, Math.round(x), wrapY(y), rgb(d > r - 3 ? "#2e5a26" : lit ? "#6aa040" : "#3e7a30"))
+      // Leaflets either side of the stem.
+      if (d % 2 === 0 && d > 2 && d < r - 1) {
+        put(img, Math.round(x + Math.cos(a + 1.6) * 1.5), wrapY(y + Math.sin(a + 1.6) * 1.5), rgb(lit ? "#4e8a34" : "#2a5222"))
+        put(img, Math.round(x + Math.cos(a - 1.6) * 1.5), wrapY(y + Math.sin(a - 1.6) * 1.5), rgb(lit ? "#4e8a34" : "#2a5222"))
+      }
+    }
+  }
+  blob(img, cx, cy, 1.5, 1.5, rgb("#7a5a30"))
+}
+
+/* 16: the jungle canopy: a river winding down the middle between crowded
+   trees (round crowns and palms) casting shadows on the undergrowth; muddy
+   banks, rocks with foam, lily pads. */
 const riverX = (y: number) => W / 2 + Math.sin((y / STRIP) * Math.PI * 2) * 14 + Math.sin((y / STRIP) * Math.PI * 6) * 4
 
 function jungle(): Scene {
   return make((img, lights) => {
-    const floor = rgb("#0a1c10")
-    const water = ["#0a2030", "#0e2c40", "#163c54"].map(rgb) as RGB[]
-    const bank = rgb("#3a3020")
+    const water = ["#0a1e2e", "#0e2a3e", "#143850", "#1e4c66"].map(rgb) as RGB[]
     for (let y = 0; y < STRIP; y++) {
       const rx = riverX(y)
       for (let x = 0; x < W; x++) {
         const d = Math.abs(x - rx)
-        if (d < 15) put(img, x, y, water[d < 5 ? (dither(x, y) < 0.3 ? 2 : 1) : d < 11 ? 1 : 0] as RGB)
-        else if (d < 17) put(img, x, y, bank)
-        else put(img, x, y, floor)
+        const n = fbm(x / 6, y / 6, 101, 27, 32)
+        if (d < 13) {
+          // Deeper in the middle; lines of current.
+          let c = water[d < 4 ? 1 : d < 9 ? 1 : 0] as RGB
+          if (d > 9) c = water[2] as RGB
+          if ((y + Math.round(x * 0.3)) % 9 === 0 && d < 9 && dither(x, y) < 0.5) c = water[3] as RGB
+          put(img, x, y, c)
+        } else if (d < 16) {
+          // The muddy bank, sand where the water laps.
+          put(img, x, y, rgb(d < 14 ? (dither(x, y) < 0.5 ? "#6a5a3a" : "#5a4a30") : "#3a2e1e"))
+        } else {
+          // Undergrowth: ferns and dark leaves.
+          const c = n > 0.62 ? "#1e3a1a" : n > 0.5 ? "#16301a" : n > 0.38 ? "#102614" : "#0a1c10"
+          put(img, x, y, rgb(c))
+          if (n > 0.56 && dither(x, y) < 0.18) put(img, x, y, rgb("#2e5226"))
+        }
       }
     }
-    // Tree tops, crowding both banks (a few reach over the water).
+    // Rocks in the river, with foam on their upstream side.
+    for (let i = 0; i < 5; i++) {
+      const y = 18 + i * 38 + hash(i, 1, 103) * 10
+      const x = riverX(y) + (hash(i, 2, 103) - 0.5) * 14
+      egg(img, x, y, 2.5 + hash(i, 3, 103), 2, ["#1a1e22", "#3a4248", "#5a646a", "#8a949a"])
+      for (let k = -2; k <= 2; k++) put(img, Math.round(x + k), wrapY(y - 3 - Math.abs(k) * 0.5), rgb("#c8e0f0"))
+    }
+    // Lily pads near the banks.
+    for (let i = 0; i < 10; i++) {
+      const y = hash(i, 1, 107) * STRIP
+      const side = i % 2 === 0 ? -1 : 1
+      const x = riverX(y) + side * (8 + hash(i, 2, 107) * 3)
+      blob(img, x, y, 2, 1.5, rgb("#2e6a2a"))
+      put(img, Math.round(x), wrapY(y - 1), rgb("#4e8a3a"))
+      if (i % 3 === 0) put(img, Math.round(x + 1), wrapY(y), rgb("#f0b0d0"))
+    }
+    // A fallen log reaching out over the water.
+    for (let d = 0; d < 16; d++) {
+      const y = 96 + d * 0.4
+      const x = riverX(96) - 22 + d
+      put(img, x, wrapY(y), rgb("#5a3e24"))
+      put(img, x, wrapY(y + 1), rgb("#3a2614"))
+      if (d % 4 === 1) put(img, x, wrapY(y - 1), rgb("#4e8a3a"))
+    }
+    // Trees: their shadows first, then the crowns, round ones and palms.
     const greens: Tones = ["#06140a", "#12301a", "#1e4a24", "#30682e", "#4e8a3a"]
     const olive: Tones = ["#0c1408", "#22341a", "#3a5226", "#5a7230", "#82963e"]
-    for (let i = 0; i < 46; i++) {
+    const deep: Tones = ["#041008", "#0c2412", "#163a1c", "#245428", "#3a7030"]
+    const trees: { x: number; y: number; w: number; i: number; palm: boolean }[] = []
+    for (let i = 0; i < 52; i++) {
       const side = i % 2 === 0 ? -1 : 1
-      const y = (i / 46) * STRIP + hash(i, 1, 16) * 10
-      const width = 20 + hash(i, 2, 16) * 22
-      const x = riverX(y) + side * (20 + width * 0.35 + hash(i, 3, 16) * 40)
-      puffCloud(img, x, y + width * 0.3, width, 1600 + i, i % 5 === 0 ? olive : greens, true)
+      const y = (i / 52) * STRIP + hash(i, 1, 16) * 10
+      const width = 18 + hash(i, 2, 16) * 24
+      const x = riverX(y) + side * (20 + width * 0.35 + hash(i, 3, 16) * 42)
+      trees.push({ x, y, w: width, i, palm: i % 6 === 4 })
+    }
+    for (const t of trees) if (!t.palm) shadow(img, t.x + 5, t.y + t.w * 0.3 + 4, t.w * 0.48, t.w * 0.3)
+    for (const t of trees) {
+      if (t.palm) {
+        palm(img, t.x, t.y, 9 + t.w * 0.15, 1600 + t.i)
+        continue
+      }
+      const tones = t.i % 5 === 0 ? olive : t.i % 3 === 0 ? deep : greens
+      puffCloud(img, t.x, t.y + t.w * 0.3, t.w, 1600 + t.i, tones, true)
+      leafy(img, t.x, t.y, t.w * 0.36, 1600 + t.i, rgb(tones[4]), rgb(tones[1]))
       // Flowers on a few.
-      if (i % 7 === 3) for (let k = 0; k < 4; k++) put(img, Math.round(x + (hash(i, k, 7) - 0.5) * width * 0.5), wrapY(y + (hash(i, k, 9) - 0.5) * 8), rgb(k % 2 ? "#e85a8a" : "#f0c040"))
+      if (t.i % 7 === 3) for (let k = 0; k < 5; k++) put(img, Math.round(t.x + (hash(t.i, k, 7) - 0.5) * t.w * 0.5), wrapY(t.y + (hash(t.i, k, 9) - 0.5) * 8), rgb(k % 2 ? "#e85a8a" : "#f0c040"))
+    }
+    // Vines hanging across the edge of the water.
+    for (let i = 0; i < 4; i++) {
+      const y0 = 20 + i * 48
+      const side = i % 2 === 0 ? -1 : 1
+      const x0 = riverX(y0) + side * 18
+      for (let d = 0; d < 10; d++) {
+        const x = x0 - side * d * 0.7
+        const y = y0 + Math.sin(d * 0.6) * 2 + d * 0.3
+        put(img, Math.round(x), wrapY(y), rgb("#2e5a26"))
+        if (d % 3 === 2) put(img, Math.round(x), wrapY(y + 1), rgb("#4e8a3a"))
+      }
     }
     // Empty cocoons hanging by the river.
     for (const [y, side] of [
@@ -142,72 +260,155 @@ function jungle(): Scene {
   }, 150)
 }
 
-/* 17: ruins in the jungle: a stone causeway, temple platforms and pillars
-   on both sides, overgrown; webs and claw marks. */
-function ruins(): Scene {
-  return make((img) => {
-    const floor = rgb("#0c1a0e")
-    for (let y = 0; y < STRIP; y++) for (let x = 0; x < W; x++) put(img, x, y, floor)
-    // Trees between the ruins (darker, further down).
-    const greens: Tones = ["#06120a", "#0e2614", "#183c1e", "#265426", "#3a7030"]
-    for (let i = 0; i < 18; i++) {
-      const side = i % 2 === 0 ? -1 : 1
-      puffCloud(img, W / 2 + side * (52 + hash(i, 1, 17) * 30), (i / 18) * STRIP + 8, 18 + hash(i, 2, 17) * 14, 1700 + i, greens, true)
+// A carved stone: a block with a lit top-left edge and a dark bottom-right
+// one; `moss` greens some of it.
+function stoneBlock(img: ImageData, x0: number, y0: number, w: number, h: number, tones: [string, string, string, string], moss: number, seed: number): void {
+  const [dark, mid, face, lit] = tones.map(rgb) as [RGB, RGB, RGB, RGB]
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let c = y === 0 || x === 0 ? lit : y === h - 1 || x === w - 1 ? dark : hash(seed, Math.floor(x / 3) + Math.floor(y / 3) * 31, 5) > 0.7 ? mid : face
+      if (moss > 0 && fbm((x0 + x) / 5, (y0 + y) / 5, seed, 64, 64) > 0.68 - moss * 0.2) c = rgb(dither(x0 + x, y0 + y) < 0.5 ? "#3a5a2c" : "#4a6a30")
+      put(img, x0 + x, wrapY(y0 + y), c)
     }
-    // The causeway: big worn flagstones, cracked, moss in the joints.
-    const stone = ["#3a3832", "#45423a", "#4e4a40"].map(rgb) as RGB[]
+  }
+}
+
+/* 17: ruins in the jungle: a carved causeway with the Queen's emblem set in
+   it, stepped temple pyramids with stairs and dark shrines, standing and
+   fallen pillars, bug-idol statues, roots and vines over the stone. */
+function ruins(): Scene {
+  return make((img, lights) => {
+    // The jungle floor.
+    for (let y = 0; y < STRIP; y++) {
+      for (let x = 0; x < W; x++) {
+        const n = fbm(x / 6, y / 6, 109, 27, 32)
+        put(img, x, y, rgb(n > 0.6 ? "#1a321a" : n > 0.46 ? "#122614" : "#0c1a0e"))
+      }
+    }
+    // Trees between the ruins (further down, darker), with shadows.
+    const greens: Tones = ["#06120a", "#0e2614", "#183c1e", "#265426", "#3a7030"]
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 === 0 ? -1 : 1
+      const x = W / 2 + side * (58 + hash(i, 1, 17) * 26)
+      const y = (i / 16) * STRIP + 8
+      const w = 16 + hash(i, 2, 17) * 14
+      shadow(img, x + 4, y + w * 0.3 + 3, w * 0.45, w * 0.28)
+      puffCloud(img, x, y + w * 0.3, w, 1700 + i, greens, true)
+      leafy(img, x, y, w * 0.34, 1700 + i, rgb(greens[4]), rgb(greens[1]))
+    }
+    // The causeway: worn flagstones, a carved border each side.
+    const stone = ["#3a3832", "#43403a", "#4c483f"].map(rgb) as RGB[]
     for (let y = 0; y < STRIP; y++) {
       for (let x = 50; x < 110; x++) {
-        const fx = Math.floor((x - 50 + (Math.floor(y / 12) % 2) * 6) / 12)
-        const fy = Math.floor(y / 12)
-        const joint = (x - 50 + (Math.floor(y / 12) % 2) * 6) % 12 === 0 || y % 12 === 0
-        let c = joint ? rgb(dither(x, y) < 0.5 ? "#1e3418" : "#22241e") : (stone[Math.floor(hash(fx, fy, 23) * 3)] as RGB)
-        if (!joint && fbm(x / 8, y / 8, 29, 20, 24) > 0.62) c = rgb(dither(x, y) < 0.5 ? "#2e4a26" : "#3a5a2c")
+        const row = Math.floor(y / 12)
+        const fx = Math.floor((x - 50 + (row % 2) * 6) / 12)
+        const joint = (x - 50 + (row % 2) * 6) % 12 === 0 || y % 12 === 0
+        let c = joint ? rgb(dither(x, y) < 0.5 ? "#1e3418" : "#22241e") : (stone[Math.floor(hash(fx, row, 23) * 3)] as RGB)
+        if (!joint && fbm(x / 8, y / 8, 29, 20, 24) > 0.64) c = rgb(dither(x, y) < 0.5 ? "#2e4a26" : "#3a5a2c")
         put(img, x, y, c)
       }
-      // The causeway's edges.
-      put(img, 49, y, rgb("#1a1a16"))
-      put(img, 110, y, rgb("#1a1a16"))
+      // Borders: a raised band with a carved notch every few pixels.
+      for (const [bx, dir] of [
+        [50, 1],
+        [109, -1],
+      ] as const) {
+        put(img, bx, y, rgb("#6a6252"))
+        put(img, bx + dir, y, rgb(y % 6 === 0 ? "#2a2620" : "#58524a"))
+        put(img, bx + dir * 2, y, rgb("#2a2620"))
+        put(img, bx - dir, y, rgb("#1a1a16"))
+      }
     }
-    // Cracks.
-    for (let i = 0; i < 6; i++) {
-      let x = 56 + hash(i, 1, 31) * 48
+    // The Queen's emblem set into the causeway: a carved bug in a ring.
+    for (const cy of [48, 144]) {
+      const cx = W / 2
+      for (let a = 0; a < 40; a++) {
+        const ang = (a / 40) * Math.PI * 2
+        put(img, Math.round(cx + Math.cos(ang) * 13), wrapY(cy + Math.sin(ang) * 13), rgb(Math.sin(ang) < 0 ? "#6a6252" : "#24221c"))
+        put(img, Math.round(cx + Math.cos(ang) * 12), wrapY(cy + Math.sin(ang) * 12), rgb("#2a2620"))
+      }
+      const carve = rgb("#5e5848")
+      blob(img, cx, cy + 2, 3, 5, carve)
+      blob(img, cx, cy - 5, 2, 2, carve)
+      for (let k = -1; k <= 1; k++) {
+        line(img, cx - 2, cy + k * 3, cx - 7, cy + k * 3 - 2, carve)
+        line(img, cx + 2, cy + k * 3, cx + 7, cy + k * 3 - 2, carve)
+      }
+    }
+    // Cracks, and roots creeping over the stones.
+    for (let i = 0; i < 8; i++) {
+      let x = 54 + hash(i, 1, 31) * 52
       let y = hash(i, 2, 31) * STRIP
-      for (let k = 0; k < 10; k++) {
+      const root = i % 3 === 0
+      for (let k = 0; k < 12; k++) {
         const nx = x + (hash(i, k, 33) - 0.5) * 6
         const ny = y + 2 + hash(i, k, 35) * 3
-        line(img, x, y, nx, ny, rgb("#1e1c18"))
+        line(img, x, y, nx, ny, rgb(root ? "#4a3420" : "#1e1c18"))
+        if (root) line(img, x + 1, y, nx + 1, ny, rgb("#2a1e12"))
         x = nx
         y = ny
       }
     }
-    // Temple platforms: stepped squares, lit from the top left, mossy.
-    const steps = ["#5a544a", "#6a6456", "#7a7262", "#8a8270"].map(rgb) as RGB[]
-    for (const [cx, cy, size] of [
-      [22, 30, 34],
-      [140, 90, 36],
-      [18, 140, 30],
-      [142, 178, 28],
+    // Temple pyramids: stepped, stairs facing the causeway, a dark shrine on
+    // top, moss creeping up.
+    const steps: [string, string, string, string][] = [
+      ["#2a2620", "#4e483e", "#5a544a", "#6e6858"],
+      ["#2a2620", "#5a544a", "#66604f", "#7a7262"],
+      ["#2a2620", "#66604f", "#726a58", "#8a8270"],
+      ["#2a2620", "#726a58", "#7e7664", "#9a9280"],
+    ]
+    for (const [cx, cy, size, side] of [
+      [21, 34, 36, 1],
+      [139, 96, 38, -1],
+      [20, 150, 32, 1],
     ] as const) {
       for (let k = 0; k < 4; k++) {
-        const half = size / 2 - k * 4
-        for (let y = -half; y <= half; y++) {
-          for (let x = -half; x <= half; x++) {
-            const edgeLit = y === -half || x === -half
-            const edgeDark = y === half || x === half
-            let c = edgeLit ? (steps[Math.min(3, k + 1)] as RGB) : edgeDark ? rgb("#2e2a24") : (steps[k] as RGB)
-            if (!edgeLit && !edgeDark && fbm((cx + x) / 6, (cy + y) / 6, 41, 32, 32) > 0.6) c = rgb(dither(x & 255, y & 255) < 0.5 ? "#3a5a2c" : "#4a6a30")
-            put(img, Math.round(cx + x), wrapY(cy + y), c)
-          }
-        }
+        const half = Math.round(size / 2 - k * 4)
+        stoneBlock(img, cx - half, cy - half, half * 2, half * 2, steps[k] ?? steps[0], 0.3 - k * 0.08, 900 + k + cx)
       }
-      // Claw marks: three scratches across a step.
-      for (let k = 0; k < 3; k++) line(img, cx - 6 + k * 3, cy - 8, cx - 2 + k * 3, cy - 2, rgb("#1e1a16"))
+      // The stairs, down the side that faces the causeway.
+      for (let s2 = 0; s2 < 9; s2++) {
+        const x = cx + side * (size / 2 - s2 * 2)
+        for (let y = -3; y <= 3; y++) put(img, Math.round(x), wrapY(cy + y), rgb(s2 % 2 ? "#8a8270" : "#4e483e"))
+      }
+      // The shrine on top: a dark doorway.
+      stoneBlock(img, cx - 3, cy - 3, 7, 6, ["#1a1812", "#3a362e", "#3a362e", "#5a544a"], 0, 7)
+      blob(img, cx, cy, 1.5, 1.5, rgb("#050403"))
+      // Claw marks across a step.
+      for (let k = 0; k < 3; k++) line(img, cx - 9 + k * 3, cy - 12, cx - 5 + k * 3, cy - 6, rgb("#1e1a16"))
     }
-    // Pillars along the causeway: round tops, lit from the top left.
+    // Bug-idol statues on plinths, with braziers burning beside them.
+    for (const [cx, cy] of [
+      [142, 30],
+      [140, 160],
+    ] as const) {
+      stoneBlock(img, cx - 7, cy - 7, 14, 14, ["#24221c", "#4e483e", "#5a544a", "#7a7262"], 0.2, cx + cy)
+      const st: [string, string, string, string] = ["#1e1c18", "#5a5850", "#7a786c", "#a8a494"]
+      egg(img, cx, cy + 1, 3, 4, st)
+      egg(img, cx, cy - 4, 2, 2, st)
+      for (let k = -1; k <= 1; k++) {
+        line(img, cx - 3, cy + k * 2, cx - 6, cy + k * 2 - 1, rgb(st[2]))
+        line(img, cx + 3, cy + k * 2, cx + 6, cy + k * 2 - 1, rgb(st[2]))
+      }
+      blob(img, cx - 9, cy + 9, 2, 2, rgb("#2a2018"))
+      lights.push({ x: cx - 9, y: cy + 8, kind: "torch" })
+    }
+    // Pillars along the causeway: round tops with a carved ring; some
+    // broken, lying in rubble.
     for (let i = 0; i < 8; i++) {
       const y = (i / 8) * STRIP + 6
-      for (const x of [43, 117]) egg(img, x, y, 4.5, 4.5, ["#24221e", "#5a544a", "#7a7262", "#a49a84"])
+      for (const x of [43, 117]) {
+        if ((i + (x > 80 ? 1 : 0)) % 5 === 3) {
+          // Fallen: a drum on its side, and rubble.
+          for (let d = -6; d <= 6; d++) for (let w = -2; w <= 2; w++) put(img, x + d, wrapY(y + w), rgb(w < 0 ? "#8a8270" : w > 1 ? "#3a362e" : "#6a6456"))
+          for (let k = 0; k < 4; k++) blob(img, x + (hash(i, k, 37) - 0.5) * 14, y + 4 + hash(i, k, 39) * 4, 1, 1, rgb("#5a544a"))
+          continue
+        }
+        shadow(img, x + 3, y + 3, 5, 4)
+        egg(img, x, y, 4.5, 4.5, ["#24221e", "#5a544a", "#7a7262", "#a49a84"])
+        for (let a = 0; a < 20; a++) put(img, Math.round(x + Math.cos((a / 20) * Math.PI * 2) * 2.6), wrapY(y + Math.sin((a / 20) * Math.PI * 2) * 2.6), rgb("#5a544a"))
+        // Vines wound round a few.
+        if (i % 3 === 1) for (let a = 0; a < 6; a++) put(img, Math.round(x - 4 + a * 1.4), wrapY(y + Math.sin(a) * 3), rgb("#3a6a30"))
+      }
     }
     // Webs strung between some pillars.
     web(img, 43, 54, 9)
@@ -216,48 +417,77 @@ function ruins(): Scene {
   }, 120)
 }
 
-/* 18: the temple's tunnels: block walls with carved panels and torches, a
-   dark tiled floor between them, and doorways into darkness. */
+/* 18: the temple's tunnels: block walls (their tops, and their inner faces
+   dropping to the floor), pillars standing out from them, torches on the
+   faces, carved panels of the Queen with gold in her eyes; a mosaic floor,
+   bones, rubble and webs in the corners; doorways into darkness. */
 function tunnels(): Scene {
   return make((img, lights) => {
     const block = ["#3a3028", "#42362c", "#4a3e32"].map(rgb) as RGB[]
     const mortar = rgb("#1a140e")
-    const wall = (x: number) => (x < 36 ? 36 - x : x > W - 37 ? x - (W - 37) : -1)
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
-        const inWall = wall(x)
-        if (inWall >= 0) {
+        const fromL = x
+        const fromR = W - 1 - x
+        const top = fromL < 30 || fromR < 30
+        const face = !top && (fromL < 36 || fromR < 36)
+        if (top) {
           const bx = Math.floor((x + (Math.floor(y / 8) % 2) * 6) / 12)
           const by = Math.floor(y / 8)
           const m = (x + (Math.floor(y / 8) % 2) * 6) % 12 === 0 || y % 8 === 0
           let c = m ? mortar : (block[Math.floor(hash(bx, by, 51) * 3)] as RGB)
-          // The wall's top edge catches the torchlight.
-          if (inWall < 2) c = rgb(inWall === 0 ? "#6a5440" : "#54442e")
+          if (!m && hash(bx, by, 53) > 0.85 && dither(x, y) < 0.4) c = rgb("#2e4a26")
+          // The top's edge, lit.
+          if (fromL === 29 || fromR === 29) c = rgb("#7a644c")
           put(img, x, y, c)
+        } else if (face) {
+          // The inner face, dropping away into shadow; courses of stone.
+          const d = fromL < 36 ? fromL - 30 : fromR - 30
+          const shade = ["#5a4836", "#4a3a2a", "#3e3022", "#32261a", "#281e14", "#1e160e"][d] ?? "#1e160e"
+          put(img, x, y, rgb(y % 6 === 0 ? "#1a120c" : shade))
         } else {
-          // The floor: dark worn tiles.
-          const t = (x - 36) % 10 === 0 || y % 10 === 0
-          put(img, x, y, rgb(t ? "#0e0a08" : dither(x, y) < 0.15 ? "#1e1812" : "#181410"))
+          // The floor: worn tiles in a mosaic, a runner of dim gold
+          // diamonds down the middle, a border along each wall.
+          const fx = x - 36
+          const tile = fx % 8 === 0 || y % 8 === 0
+          const mid = Math.abs(x - W / 2)
+          const dy = ((y % 16) + 16) % 16
+          const diamond = mid + Math.abs(dy - 8) <= 4 && mid + Math.abs(dy - 8) >= 3
+          let c = tile ? "#0e0a08" : dither(x, y) < 0.12 ? "#1e1812" : "#181410"
+          if (diamond) c = "#3a2c18"
+          if (fx === 2 || W - 1 - x === 38) c = "#3a2c18"
+          put(img, x, y, rgb(c))
         }
       }
     }
-    // Shadow along the foot of each wall.
+    // Shadow along the foot of each face.
     for (let y = 0; y < STRIP; y++) {
       for (let k = 0; k < 3; k++) {
         if (dither(k, y) < 0.7 - k * 0.2) {
-          put(img, 37 + k, y, rgb("#060404"))
-          put(img, W - 38 - k, y, rgb("#060404"))
+          tone(img, 36 + k, y, 0.4)
+          tone(img, W - 37 - k, y, 0.4)
         }
       }
     }
-    // Carved panels: the Queen and her brood, worn into the stone.
+    // Pillars standing out from the walls into the corridor.
+    for (let i = 0; i < 4; i++) {
+      for (const [x0, y0] of [
+        [30, 8 + i * 48],
+        [W - 40, 32 + i * 48],
+      ] as const) {
+        stoneBlock(img, x0, y0, 10, 10, ["#1e160e", "#4a3e32", "#56483a", "#7a644c"], 0, x0 + y0)
+        // Its shadow on the floor.
+        for (let k = 0; k < 4; k++) for (let y = 0; y < 10; y++) if (dither(k, y) < 0.8 - k * 0.2) tone(img, x0 < 80 ? x0 + 10 + k : x0 - 1 - k, y0 + y + 2, 0.5)
+      }
+    }
+    // Carved panels on the wall tops: the Queen and her brood, her eyes set
+    // with gold.
     const carve = rgb("#6e5a44")
     const deep = rgb("#1e160e")
     for (let i = 0; i < 4; i++) {
       const y = 20 + i * 48
-      for (const x0 of [6, W - 30]) {
+      for (const x0 of [3, W - 27]) {
         for (let yy = 0; yy < 22; yy++) for (let xx = 0; xx < 24; xx++) put(img, x0 + xx, wrapY(y + yy), yy === 0 || xx === 0 ? deep : xx === 23 || yy === 21 ? carve : rgb("#2e2418"))
-        // A bug: body, head, legs (bigger for the Queen on every other).
         const big = i % 2 === 0
         const cx = x0 + 12
         const cy = y + 11
@@ -270,16 +500,38 @@ function tunnels(): Scene {
         if (big) {
           line(img, cx - 1, cy - 8, cx - 4, cy - 10, carve)
           line(img, cx + 1, cy - 8, cx + 4, cy - 10, carve)
+          put(img, cx - 1, wrapY(cy - 6), rgb("#f0c040"))
+          put(img, cx + 1, wrapY(cy - 6), rgb("#f0c040"))
         }
       }
     }
     // Doorways: gaps in the wall into darkness.
     for (const [x0, y0] of [
       [0, 2],
-      [W - 36, 98],
+      [W - 30, 98],
     ] as const) {
-      for (let yy = 0; yy < 14; yy++) for (let xx = 4; xx < 32; xx++) put(img, x0 + xx, wrapY(y0 + yy), rgb(yy === 0 ? "#6a5440" : "#050302"))
+      for (let yy = 0; yy < 14; yy++) for (let xx = 2; xx < 30; xx++) put(img, x0 + xx, wrapY(y0 + yy), rgb(yy === 0 ? "#7a644c" : "#050302"))
     }
+    // Bones, rubble and broken pots by the walls; webs in the corners.
+    const bone = rgb("#c8bca0")
+    for (let i = 0; i < 6; i++) {
+      const y = 12 + i * 32 + hash(i, 1, 57) * 10
+      const x = i % 2 === 0 ? 40 + hash(i, 2, 57) * 6 : W - 44 - hash(i, 2, 57) * 6
+      if (i % 3 === 0) {
+        // A skull and a bone.
+        blob(img, x, y, 2, 2, bone)
+        put(img, Math.round(x - 1), wrapY(y), rgb("#2a2018"))
+        put(img, Math.round(x + 1), wrapY(y), rgb("#2a2018"))
+        line(img, x + 3, y + 3, x + 7, y + 1, bone)
+      } else if (i % 3 === 1) {
+        for (let k = 0; k < 5; k++) blob(img, x + (hash(i, k, 59) - 0.5) * 8, y + (hash(i, k, 61) - 0.5) * 6, 1, 1, rgb(k % 2 ? "#4a3e32" : "#2e261e"))
+      } else {
+        egg(img, x, y, 2.5, 2.5, ["#1e120a", "#6a3a1e", "#8a5028", "#b06a34"])
+        put(img, Math.round(x + 3), wrapY(y + 2), rgb("#8a5028"))
+      }
+    }
+    web(img, 38, 20, 6)
+    web(img, W - 39, 140, 6)
     // Torches on the walls' inner faces.
     for (let i = 0; i < 4; i++) {
       lights.push({ x: 34, y: 44 + i * 48, kind: "torch" })
@@ -291,42 +543,63 @@ function tunnels(): Scene {
   }, 0)
 }
 
-/* 19: deep caves: rough rock walls closing in, glowing crystals and fungus,
-   still pools, eggs and webs. */
+/* 19: deep caves: rock walls in layers of stone, lit along their faces and
+   casting shadow on the floor; glowing crystals, big glowing mushrooms and
+   moss; rock mounds and pebbles; still pools; eggs and webs. */
 function caves(): Scene {
   return make((img, lights) => {
     const left = (y: number) => 26 + fbm(y / 22, 1, 61, 1, Math.round(STRIP / 22)) * 26
     const right = (y: number) => W - 26 - fbm(y / 22, 5, 63, 1, Math.round(STRIP / 22)) * 26
-    const rock = ["#16121c", "#221c2a", "#2e2638", "#3c3248"].map(rgb) as RGB[]
+    const layers = ["#1a1520", "#221c2a", "#2a2232", "#1e1826", "#2e2638"].map(rgb) as RGB[]
     for (let y = 0; y < STRIP; y++) {
       const l = left(y)
       const r = right(y)
       for (let x = 0; x < W; x++) {
         if (x < l || x > r) {
-          // Rock: lighter at its edge (the face), rough everywhere.
           const edge = x < l ? l - x : x - r
-          const n = fbm(x / 5, y / 5, 67, 32, Math.round(STRIP / 5))
-          const k = edge < 2 ? 3 : n > 0.6 ? 2 : n > 0.42 ? 1 : 0
-          put(img, x, y, rock[k] as RGB)
+          // Layers of stone, wavy, broken by cracks.
+          const band = Math.floor((x * 0.35 + y + fbm(x / 9, y / 9, 65, 18, Math.round(STRIP / 9)) * 14) / 5) % layers.length
+          let c = layers[band] as RGB
+          if (fbm(x / 4, y / 4, 67, 40, STRIP / 4) > 0.66) c = rgb("#3a3046")
+          // The face along the cave, lit, with a dark lip below it.
+          if (edge < 1.5) c = rgb("#6a5a80")
+          else if (edge < 3) c = rgb("#4a3e5a")
+          put(img, x, y, c)
         } else {
-          put(img, x, y, rgb(dither(x, y) < 0.08 ? "#14101a" : "#0a080e"))
+          const n = fbm(x / 5, y / 5, 69, 32, Math.round(STRIP / 5))
+          put(img, x, y, rgb(n > 0.62 ? "#181420" : n > 0.45 ? "#100c16" : "#0a080e"))
+          // Shadow cast by the walls on the floor nearest them.
+          const near = Math.min(x - l, r - x)
+          if (near < 4 && dither(x, y) < 0.8 - near * 0.2) put(img, x, y, rgb("#050308"))
+          if (dither(x, y) < 0.02) put(img, x, y, rgb("#3a3046"))
         }
       }
+    }
+    // Glowing moss on the walls.
+    for (let i = 0; i < 40; i++) {
+      const y = hash(i, 1, 71) * STRIP
+      const side = i % 2 === 0
+      const x = side ? left(y) - 2 - hash(i, 2, 71) * 6 : right(y) + 2 + hash(i, 2, 71) * 6
+      put(img, Math.round(x), wrapY(y), rgb(i % 3 ? "#3a8a5a" : "#6ae0a0"))
     }
     // Rock mounds rising from the floor, lit from the top left.
     for (let i = 0; i < 9; i++) {
       const y = (i / 9) * STRIP + hash(i, 1, 79) * 12
       const near = i % 2 === 0 ? left(y) + 6 + hash(i, 2, 79) * 8 : right(y) - 6 - hash(i, 2, 79) * 8
-      egg(img, near, y, 3 + hash(i, 3, 79) * 2, 3 + hash(i, 3, 79) * 2, ["#0a080e", "#221c2a", "#3c3248", "#5a4e6a"])
+      const r = 3 + hash(i, 3, 79) * 2
+      shadow(img, near + 2, y + 2, r, r * 0.8, 0.4)
+      egg(img, near, y, r, r, ["#0a080e", "#221c2a", "#3c3248", "#5a4e6a"])
     }
-    // Still pools on the floor.
+    // Still pools.
     for (const [cx, cy] of [
       [64, 60],
       [96, 150],
     ] as const) {
+      blob(img, cx, cy, 11, 5.5, rgb("#1a1624"))
       blob(img, cx, cy, 10, 5, rgb("#0a1a2a"))
       blob(img, cx - 2, cy - 1, 6, 2, rgb("#10283c"))
       put(img, cx - 4, wrapY(cy - 2), rgb("#4a7aa0"))
+      put(img, cx + 3, wrapY(cy + 1), rgb("#2a4a6a"))
       lights.push({ x: cx, y: cy, kind: "pool" })
     }
     // Crystals growing out of the walls.
@@ -334,12 +607,10 @@ function caves(): Scene {
       const y = (i / 7) * STRIP + 10
       const side = i % 2 === 0
       const x = side ? left(y) - 2 : right(y) + 2
-      const hue = i % 3 === 0 ? ["#3ee0ff", "#9ef0ff", "#1a7a9a"] : ["#b070ff", "#e0c0ff", "#5a2a9a"]
-      // A cluster of prisms fanning out of the rock: each two pixels wide,
-      // its upper face bright, tapering to a point.
-      for (let k = 0; k < 4; k++) {
-        const len = 7 + (k % 2) * 4 + hash(i, k, 77) * 3
-        const a = (side ? 0 : Math.PI) + (k - 1.5) * 0.45
+      const hue = i % 3 === 0 ? ["#3ee0ff", "#c8f8ff", "#1a7a9a"] : ["#b070ff", "#f0dcff", "#5a2a9a"]
+      for (let k = 0; k < 5; k++) {
+        const len = 7 + (k % 2) * 5 + hash(i, k, 77) * 4
+        const a = (side ? 0 : Math.PI) + (k - 2) * 0.38
         for (let d = 0; d < len; d++) {
           const px = Math.round(x + Math.cos(a) * d)
           const py = Math.round(y + Math.sin(a) * d)
@@ -351,12 +622,20 @@ function caves(): Scene {
       }
       lights.push({ x, y, kind: "crystal" })
     }
-    // Glowing fungus in patches along the walls.
+    // Big glowing mushrooms in clusters at the cave's edges: round caps
+    // with pale spots, seen from above.
     for (let i = 0; i < 6; i++) {
       const y = (i / 6) * STRIP + 34
       const side = i % 2 === 1
-      const x = side ? left(y) + 1 : right(y) - 1
-      for (let k = 0; k < 5; k++) blob(img, x + (hash(i, k, 71) - 0.5) * 6, y + (hash(i, k, 73) - 0.5) * 8, 1, 1, rgb(k % 2 ? "#9aff60" : "#5ac030"))
+      const x = side ? left(y) + 4 : right(y) - 4
+      const caps: [string, string, string, string] = i % 2 ? ["#1a3a2a", "#2a8a5a", "#4ad08a", "#9affc8"] : ["#2a1a3a", "#6a3aa0", "#a060e0", "#e0b0ff"]
+      for (let k = 0; k < 3; k++) {
+        const cx = x + (hash(i, k, 73) - 0.5) * 8
+        const cy = y + (hash(i, k, 75) - 0.5) * 10
+        const r = 2 + hash(i, k, 81) * 2.5
+        egg(img, cx, cy, r, r * 0.9, caps)
+        if (r > 3) put(img, Math.round(cx + 1), wrapY(cy + 1), rgb(caps[3]))
+      }
       lights.push({ x, y, kind: "fungus" })
     }
     // Eggs stuck to the walls, and webs across the gaps.
@@ -369,9 +648,11 @@ function caves(): Scene {
   }, 0)
 }
 
-/* 20: the Brood Queen's hive: living walls of veined flesh, rows of eggs
-   in their hollows, a floor of old wax cells, slime. A second copy has its
-   veins lit, laid over in time with the hive's pulse. */
+/* 20: the Brood Queen's hive: walls of honeycomb, its cells holding glowing
+   honey, pale larvae or nothing; a band of living, veined flesh where they
+   meet the floor; ribs of old chitin; rows of eggs; a floor of membrane
+   with veins and pools of slime. A second copy has its veins lit, laid over
+   in time with the hive's pulse. */
 function hive(): Scene {
   const left = (y: number) => 30 + Math.sin((y / STRIP) * Math.PI * 4) * 6 + fbm(y / 16, 1, 81, 1, Math.round(STRIP / 16)) * 10
   const right = (y: number) => W - 30 - Math.sin((y / STRIP) * Math.PI * 4 + 1) * 6 - fbm(y / 16, 3, 83, 1, Math.round(STRIP / 16)) * 10
@@ -390,26 +671,77 @@ function hive(): Scene {
         for (let x = 0; x < W; x++) {
           if (x < l || x > r) {
             const edge = x < l ? l - x : x - r
-            const n = fbm(x / 7, y / 7, 87, 23, Math.round(STRIP / 7))
-            let c = flesh[edge < 2 ? 3 : n > 0.58 ? 2 : n > 0.42 ? 1 : 0] as RGB
-            if (vein(x, y)) c = rgb(lit ? "#c84070" : "#5a1c30")
-            // Slime catching the light.
-            if (edge >= 2 && n > 0.7 && dither(x, y) < 0.3) c = rgb("#7ab05a")
+            let c: RGB
+            if (edge > 9) {
+              // Honeycomb: six-sided cells (the nearest of a staggered grid
+              // of centres, with a wall where two are nearly as near).
+              const row0 = Math.floor(y / 7)
+              let best = 1e9
+              let next = 1e9
+              let bc = 0
+              let br = 0
+              let bx = 0
+              let by = 0
+              for (let rr = row0 - 1; rr <= row0 + 1; rr++) {
+                const off = (((rr % 2) + 2) % 2) * 4
+                const c0 = Math.floor((x - off) / 8)
+                for (let cc = c0 - 1; cc <= c0 + 1; cc++) {
+                  const cx = cc * 8 + off + 4
+                  const cy = rr * 7 + 3.5
+                  const d = Math.hypot(x + 0.5 - cx, (y + 0.5 - cy) * 1.1)
+                  if (d < best) {
+                    next = best
+                    best = d
+                    bc = cc
+                    br = rr
+                    bx = x + 0.5 - cx
+                    by = y + 0.5 - cy
+                  } else if (d < next) next = d
+                }
+              }
+              const kind = hash(bc, ((br % 28) + 28) % 28, 87)
+              const litSide = bx + by < -1
+              if (next - best < 1.1) c = rgb("#2a1406")
+              else if (kind < 0.45) c = rgb(litSide ? (lit ? "#f0a838" : "#c07a1c") : lit ? "#b06818" : "#7a4810")
+              else if (kind < 0.68) c = rgb(litSide ? "#c8bc98" : "#8a7e60")
+              else c = rgb("#120604")
+                        } else {
+              const n = fbm(x / 7, y / 7, 87, 23, Math.round(STRIP / 7))
+              c = flesh[edge < 2 ? 3 : n > 0.58 ? 2 : n > 0.42 ? 1 : 0] as RGB
+              if (vein(x, y)) c = rgb(lit ? "#c84070" : "#5a1c30")
+              if (edge >= 2 && n > 0.7 && dither(x, y) < 0.3) c = rgb("#7ab05a")
+            }
             put(img, x, y, c)
           } else {
-            // Old wax cells on the floor, dim.
-            const row = Math.floor(y / 7)
-            const cx = (x + (row % 2) * 4) % 8
-            const wall = cx === 0 || y % 7 === 0
-            put(img, x, y, rgb(wall ? "#1e1010" : "#120808"))
+            // The floor: membrane, veined, darker toward the middle.
+            const near = Math.min(x - l, r - x)
+            let c = rgb(near < 3 ? "#1e0a12" : "#14060c")
+            if (vein(x + 40, y)) c = rgb(lit ? "#802848" : "#2e0c1a")
+            if (fbm(x / 6, y / 6, 89, 27, 32) > 0.72) c = rgb(dither(x, y) < 0.5 ? "#1e2a14" : "#2a3e1c")
+            put(img, x, y, c)
+          }
+        }
+      }
+      // Ribs of old chitin arching out from the walls.
+      for (let i = 0; i < 4; i++) {
+        const y = 30 + i * 48
+        for (const side of [-1, 1]) {
+          const x0 = side < 0 ? left(y) : right(y)
+          for (let d = 0; d < 9; d++) {
+            const x = x0 - side * d
+            const yy = y + Math.sin((d / 9) * Math.PI) * -4
+            put(img, Math.round(x), wrapY(yy), rgb("#c8b890"))
+            put(img, Math.round(x), wrapY(yy + 1), rgb("#6a5a40"))
           }
         }
       }
       // Rows of eggs in hollows along both walls.
       for (let i = 0; i < 6; i++) {
         const y = 14 + i * 32
-        eggs(img, left(y) - 6, y, 4, 200 + i)
-        eggs(img, right(y + 16) + 6, y + 16, 4, 300 + i)
+        shadow(img, left(y) - 4, y + 3, 7, 5, 0.5)
+        shadow(img, right(y + 16) + 8, y + 19, 7, 5, 0.5)
+        eggs(img, left(y) - 6, y, 5, 200 + i)
+        eggs(img, right(y + 16) + 6, y + 16, 5, 300 + i)
       }
     }, 0).strip
   return { strip: paint(false), lit: paint(true), lights }
