@@ -2,6 +2,7 @@ import type { Game } from "@/game/engine"
 import type { Bullet, Enemy, Spot } from "./shared"
 import { H, W, clamp, lerp } from "./shared"
 import { drawText } from "@/game/font"
+import { sectorFor } from "@/game/sectors"
 
 // Regular-stage extras: the mine layer enemy, and the surprise events that
 // can happen mid-stage (a bonus UFO, a meteor shower, an ambush from below,
@@ -102,7 +103,9 @@ export const eventMethods = {
     // Each event rolls its own chance; at most two happen in one stage.
     const rolled: ("ufo" | "shower" | "ambush" | "rescue")[] = []
     if (this.stage >= 3 && Math.random() < 0.45) rolled.push("ufo")
-    if (this.stage >= 5 && Math.random() < 0.5) rolled.push("shower")
+    // (No meteor showers in world 3: the ship is diving through the planet's
+    // air, and the rocks would look out of place.)
+    if (this.stage >= 5 && sectorFor(this.stage).env !== "war" && Math.random() < 0.5) rolled.push("shower")
     if (this.stage >= 6 && Math.random() < 0.3) rolled.push("ambush")
     if (this.stage >= 4 && Math.random() < 0.3) rolled.push("rescue")
     while (rolled.length > 2) rolled.splice(Math.floor(Math.random() * rolled.length), 1)
