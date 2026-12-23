@@ -98,18 +98,19 @@ export const frostLifeMethods = {
       c.y += GLACIER_SPEED * dt
     }
     this.iceCracks = this.iceCracks.filter((c) => c.t < 3 && c.y < H)
-    // Something passing under the frozen sea (before the boss comes).
+    // The Leviathan frozen in the ice (before the boss comes): now and then
+    // it twitches, an eye flickers, a faint groan (levithaw.ts draws it).
     if (n === 25 && live && !this.enemies.some((e) => e.alive && e.kind === "mega")) {
       if (this.leviShadowT >= 0) {
         this.leviShadowT += dt
-        if (this.leviShadowT > SHADOW_TIME) this.leviShadowT = -1
+        if (this.leviShadowT > 0.6) this.leviShadowT = -1
       } else {
         this.shadowNext -= dt
         if (this.shadowNext <= 0) {
-          this.shadowNext = 9 + Math.random() * 5
+          this.shadowNext = 6 + Math.random() * 5
           this.leviShadowT = 0
-          this.leviShadowDir = Math.random() < 0.5 ? 1 : -1
           this.sfx.leviGroan()
+          this.bump(0.12)
         }
       }
     } else if (n !== 25) {
@@ -199,7 +200,7 @@ export const frostLifeMethods = {
       }
       ctx.globalAlpha = 1
     }
-    if (n === 25 && this.leviShadowT >= 0) {
+    if (n === 25 && this.leviShadowT >= 0 && !this.leviThaws()) {
       // A vast shape gliding under the ice: a long body in segments, a fin.
       const k = this.leviShadowT / SHADOW_TIME
       const head = this.leviShadowDir > 0 ? -60 + k * (W + 180) : W + 60 - k * (W + 180)

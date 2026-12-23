@@ -56,6 +56,7 @@ export const drawPlayMethods = {
     this.drawDust(ctx)
     this.drawDepths(ctx)
     this.drawColdLife(ctx)
+    this.drawFrozenLevi(ctx)
     this.drawCoreGlow(ctx)
     this.drawGravitySurge(ctx)
     this.drawShreds(ctx)
@@ -180,6 +181,8 @@ export const drawPlayMethods = {
           this.drawBroodArrive(ctx, e)
         } else if (e.kind === "mega" && e.pattern === 3) {
           this.drawBroodQueen(ctx, e.x, e.y, e.open, e.hurt > 0.14 || this.bossFlash > 0, this.bossPose === "attack" || this.bossWind > 0, this.broodWear(e))
+        } else if (e.kind === "mega" && e.pattern === 4 && this.leviLocked()) {
+          /* still in the ice (drawn under the swarm, levithaw.ts) */
         } else if (e.kind === "mega" && e.pattern === 4) {
           const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
           this.drawLeviathan(ctx, e.x, e.y, {

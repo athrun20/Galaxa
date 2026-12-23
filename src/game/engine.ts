@@ -55,6 +55,7 @@ import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./e
 import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
+import { type LeviThawMethods, leviThawMethods } from "./engine-parts/levithaw"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -274,6 +275,7 @@ export class Game {
   // World 5: the power source's heat as it cools (1 hot, 0 cool; -1 when
   // not in the Frost Sector), and how long its readout has shown.
   coreHeat = -1
+  heatStage = -1
   // World 5's life and dangers (frostlife.ts): falling ice, cracks racing
   // over the glacier, gusts, the shadow under the sea, shooting stars, and
   // when each comes next.
@@ -5188,6 +5190,7 @@ export interface Game
     EscapeMethods,
     FrostCoreMethods,
     FrostLifeMethods,
+    LeviThawMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5206,4 +5209,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
