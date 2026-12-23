@@ -493,6 +493,7 @@ export const wavesMethods = {
   },
 
   sampleEnter(this: Game, e: Enemy, u: number, slotX: number, slotY: number): { x: number; y: number } {
+    if (this.crawlsOut(e)) return this.sampleCrawl(e, u, slotX, slotY)
     if (this.enterStyle === "vee") return this.sampleVee(e, u, slotX, slotY)
     if (this.enterStyle === "cross") return this.sampleCross(e, u, slotX, slotY)
     if (this.enterStyle === "pincer") return this.samplePincer(e, u, slotX, slotY)

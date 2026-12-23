@@ -1183,7 +1183,7 @@ function paintMist(ctx: CanvasRenderingContext2D, time: number): void {
 }
 
 /* Paints one stage's scene at a moment. */
-export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1, ship: { x: number; y: number } | null = null, flare = 0): void {
+export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1, ship: { x: number; y: number } | null = null, flare = 0, drain = 0): void {
   const s = prepare()
   const n = Math.max(16, Math.min(20, stage)) as 16 | 17 | 18 | 19 | 20
   const scene = s[n]
@@ -1208,7 +1208,7 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
   if (!calm) paintLife(ctx, n, time, off)
   if (n === 16 && !calm) paintMist(ctx, time)
   // The hive's heart: the power source, deep inside (stage 20).
-  if (n === 20) paintCore(ctx, time, calm, flare)
+  if (n === 20) paintCore(ctx, time, calm, flare, drain)
   // Underground (tunnels and caves), darkness closes in: only what is near
   // the ship, a torch or a glowing crystal can be seen.
   if (n === 18 || n === 19) paintDark(ctx, n, scene.lights, off, time, calm, ship)
@@ -1270,11 +1270,13 @@ function paintDark(ctx: CanvasRenderingContext2D, n: number, lights: Light[], of
 
 /* The power source: a great crystal at the hive's heart, deep inside,
    pulsing with light, veins of its glow reaching out. `flare` (0 to 1): the
-   Brood Queen beaten, its power free, it blazes. */
-function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, flare: number): void {
+   Brood Queen beaten, its power free, it blazes. `drain`: the Queen is
+   drawing on it, and it dims and flickers. */
+function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, flare: number, drain = 0): void {
   const x = W / 2
   const y = 34
-  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 2.1)
+  const flicker = drain > 0 && !calm ? (Math.sin(time * 37) > 0.3 ? 0.15 : 0.45) : 1
+  const pulse = (calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 2.1)) * (drain > 0 ? flicker : 1)
   const base = ctx.globalAlpha
   const halo = glow("120, 255, 200", 40)
   if (halo) {
@@ -1314,7 +1316,7 @@ const FADE = 2.2
 
 /* Paints world 4 for this moment: the stage's own scene, fading from the
    last stage's when the ship flows from one into the next. */
-export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, ship: { x: number; y: number } | null = null, flare = 0): void {
+export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, ship: { x: number; y: number } | null = null, flare = 0, drain = 0): void {
   if (stage !== shownStage) {
     fadeFrom = shownStage >= 16 && shownStage < stage && !calm ? shownStage : -1
     fadeAt = time
@@ -1322,10 +1324,10 @@ export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   const fade = fadeFrom >= 0 ? (time - fadeAt) / FADE : 1
   if (fade < 1) {
-    paintUnderworldStage(ctx, fadeFrom, time, calm, 1, ship, flare)
-    paintUnderworldStage(ctx, stage, time, calm, Math.max(0, fade), ship, flare)
+    paintUnderworldStage(ctx, fadeFrom, time, calm, 1, ship, flare, drain)
+    paintUnderworldStage(ctx, stage, time, calm, Math.max(0, fade), ship, flare, drain)
     return
   }
   fadeFrom = -1
-  paintUnderworldStage(ctx, stage, time, calm, 1, ship, flare)
+  paintUnderworldStage(ctx, stage, time, calm, 1, ship, flare, drain)
 }
