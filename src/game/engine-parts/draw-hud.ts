@@ -6,11 +6,27 @@ import { sectorFor } from "@/game/sectors"
 
 // Score bar, banners, the warp card, game over and ending screens.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
+// How far down the power source is on each stage of world 4.
+const DEPTH_KM: Record<number, string> = { 16: "5.0", 17: "3.8", 18: "2.5", 19: "1.2", 20: "0" }
+
 export const drawHudMethods = {
   drawTitleHud(this: Game, ctx: CanvasRenderingContext2D): void {
     drawText(ctx, "GALAXA", W / 2 + 1, 8, "#ff2bd6", "center", 4)
     drawText(ctx, "GALAXA", W / 2, 7, "#7ef6ff", "center", 4)
     drawText(ctx, "SPACE ATTACK", W / 2, 30, "#ffb000", "center")
+  },
+
+  /* World 4: as each stage flows in, how far down the power source still
+     is, shrinking to nothing in the hive. Small, under the score bar,
+     blinking at first. */
+  drawDepth(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.depthT < 0 || this.mode !== "playing") return
+    const km = DEPTH_KM[this.stage]
+    if (km === undefined) return
+    if (this.depthT < 1 && Math.floor(this.depthT * 8) % 2 === 1) return
+    if (this.depthT > 2.8 && Math.floor(this.depthT * 12) % 2 === 1) return
+    drawText(ctx, km === "0" ? "POWER SOURCE REACHED" : "POWER SOURCE", W / 2, 19, "#ffd060", "center")
+    drawText(ctx, `DEPTH ${km} KM`, W / 2, 27, "#7ee0ff", "center")
   },
 
   drawHud(this: Game, ctx: CanvasRenderingContext2D): void {
@@ -28,6 +44,7 @@ export const drawHudMethods = {
     for (let i = 0; i < ships; i++) {
       ctx.drawImage(this.sprites.player, 4 + i * 10, 180, 8, 5)
     }
+    this.drawDepth(ctx)
     // The stage number blinks for a moment when one stage flows into the next.
     const blink = this.stageFlashT > 0 && Math.floor(this.stageFlashT * 8) % 2 === 0
     drawText(ctx, `STAGE ${String(this.stage).padStart(2, "0")}`, W - 2, 182, blink ? "#3ee0ff" : "#f4f4f4", "right")
@@ -224,8 +241,8 @@ export const drawHudMethods = {
         this.ink(ctx, "DESCENT", W / 2, 36, "#ffb060")
         this.ink(ctx, "INTO THE PLANET", W / 2, 48, "#f4f4f4")
       } else {
-        this.ink(ctx, "TOUCHDOWN", W / 2, 36, "#f4f4f4")
-        this.ink(ctx, this.pendingStage != null ? sectorFor(this.pendingStage).title : "", W / 2, 48, "#7ee0ff")
+        this.ink(ctx, "POWER SOURCE", W / 2, 36, "#ffd060")
+        this.ink(ctx, `DEPTH ${DEPTH_KM[16]} KM`, W / 2, 48, "#7ee0ff")
       }
       return
     }
