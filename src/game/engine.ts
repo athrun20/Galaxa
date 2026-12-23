@@ -62,6 +62,9 @@ export type { Mode, Hud } from "./engine-parts/shared"
 const FLOW_BREATH = 0.7
 const STAGE_FLASH = 1.2
 
+// How long the depth to the power source shows as a world 4 stage begins.
+const DEPTH_SHOW = 3.2
+
 // The longest a cleared stage waits for rocks still flying (seconds).
 const CLEAR_HOLD = 3
 
@@ -323,6 +326,9 @@ export class Game {
   // and from which side; and enemies' wrecks being pulled into the hole.
   holeGrow = 1
   holeShiftX = 0
+  // World 4: seconds since the depth to the power source was last shown (-1
+  // when not showing).
+  depthT = -1
   // The black hole flaring as the Void roars (1 and more: full, fading).
   holeFlare = 0
   // How long the stage has waited, its enemies all gone, for rocks to pass.
@@ -1443,6 +1449,10 @@ export class Game {
     else if (wind > 0) this.sfx.roar(wind, 0.55)
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickSkies(dt)
+    if (this.depthT >= 0) {
+      this.depthT += dt
+      if (this.depthT > DEPTH_SHOW) this.depthT = -1
+    }
     this.tickCheer(dt)
     if (this.mode === "playing") {
       this.stats.playSeconds += dt
@@ -3990,6 +4000,8 @@ export class Game {
     this.wavesCleared = 0
     this.loadEnvironmentForStage(this.stage)
     this.prize = null
+    // World 4: how far down the power source still is (see drawDepth).
+    if (this.envId === "grave") this.depthT = 0
     // The CORE's flyby (stage 3) comes first, instead of the swarm.
     if (this.wantsFlyby()) this.startFlyby()
     else this.spawnWave()
