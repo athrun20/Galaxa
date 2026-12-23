@@ -53,6 +53,7 @@ import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/fi
 import { type Dust, type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
 import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./engine-parts/depths"
 import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
+import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -269,6 +270,10 @@ export class Game {
   // World 4's end, racing up out of the planet: how far the scenery has
   // rushed by, and when the ground next shakes.
   escPush = 0
+  // World 5: the power source's heat as it cools (1 hot, 0 cool; -1 when
+  // not in the Frost Sector), and how long its readout has shown.
+  coreHeat = -1
+  heatT = -1
   escRumble = 0
   bqSiphonBroke = -9
   // Her arrival (how far her wings have unfolded) and death (torn wings
@@ -1473,6 +1478,7 @@ export class Game {
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickSkies(dt)
     this.tickDepths(dt)
+    this.tickFrostCore(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
@@ -3990,6 +3996,7 @@ export class Game {
     this.hyperdriveCompleted = false
     this.pendingStage = null
     this.loadEnvironmentForStage(this.stage)
+    if (this.envId === "frost") this.heatT = 0
   }
 
   /* Whether the next stage follows straight on, with no stop: every stage
@@ -4033,6 +4040,8 @@ export class Game {
     this.prize = null
     // World 4: how far down the power source still is (see drawDepth).
     if (this.envId === "grave") this.depthT = 0
+    // World 5: how far the power source has cooled (see frostcore.ts).
+    if (this.envId === "frost") this.heatT = 0
     // The CORE's flyby (stage 3) comes first, instead of the swarm.
     if (this.wantsFlyby()) this.startFlyby()
     else this.spawnWave()
@@ -5155,6 +5164,7 @@ export interface Game
     GravityMethods,
     DepthsMethods,
     EscapeMethods,
+    FrostCoreMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5173,4 +5183,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

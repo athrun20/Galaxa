@@ -45,6 +45,7 @@ export const drawHudMethods = {
       ctx.drawImage(this.sprites.player, 4 + i * 10, 180, 8, 5)
     }
     this.drawDepth(ctx)
+    this.drawHeatReadout(ctx)
     // The stage number blinks for a moment when one stage flows into the next.
     const blink = this.stageFlashT > 0 && Math.floor(this.stageFlashT * 8) % 2 === 0
     drawText(ctx, `STAGE ${String(this.stage).padStart(2, "0")}`, W - 2, 182, blink ? "#3ee0ff" : "#f4f4f4", "right")
@@ -112,11 +113,18 @@ export const drawHudMethods = {
       const info = sectorFor(this.stage + 1)
       drawText(ctx, "ARRIVED", W / 2, 78, "#f4f4f4", "center")
       drawText(ctx, info.title, W / 2, 92, "#3ee0ff", "center")
+      // Into the cold with the power source still overheating.
+      if (this.stage === 20 && !this.reduced) {
+        const blink = Math.floor(this.time * 8) % 2 === 0
+        this.ink(ctx, "CORE OVERHEATING", W / 2, 112, blink ? "#ff4040" : "#a02828")
+      }
     } else if (this.mode === "playing" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega" && e.open && e.pattern !== 4 && e.pattern !== 3 && !(e.pattern === 1 && this.stage === 10))
       if (mega) this.ink(ctx, "CORE EXPOSED", W / 2, mega.pattern === 7 ? 124 : 150, "#ffb000")
     } else if (this.mode === "victory") {
       this.drawVictory(ctx)
+    } else if (this.mode === "finale" && this.drawFrostFinale(ctx)) {
+      /* world 5's end (frostcore.ts) */
     } else if (this.mode === "finale" && this.finaleT < (this.escaping() ? 0.9 : 1.4)) {
       drawText(ctx, "DESTROYED", W / 2, 72, "#f4f4f4", "center")
     } else if (this.mode === "warp") {
@@ -259,10 +267,17 @@ export const drawHudMethods = {
       return
     }
     // Leaving the planet with the core, for the Frost Sector to cool it.
-    if (this.stage === 20 && !this.reduced) {
+    // And from the Frost Sector, cooled but low on power, to the Magma Rift.
+    if ((this.stage === 20 || this.stage === 25) && !this.reduced) {
       if (t < 1.6) {
-        this.ink(ctx, "HYPERDRIVE ONLINE", W / 2, 36, "#3ee0ff")
-        this.ink(ctx, "COURSE SET", W / 2, 48, "#f4f4f4")
+        if (this.stage === 25) {
+          this.ink(ctx, "SCANNING", W / 2, 24, "#3ee0ff")
+          this.ink(ctx, "HEAT SOURCE FOUND", W / 2, 36, "#ffb060")
+          this.ink(ctx, "MAGMA RIFT", W / 2, 48, "#ff7040")
+        } else {
+          this.ink(ctx, "HYPERDRIVE ONLINE", W / 2, 36, "#3ee0ff")
+          this.ink(ctx, "COURSE SET", W / 2, 48, "#f4f4f4")
+        }
       } else if (t < 2) this.drawCharge(ctx, t)
       else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {
         const fade = clamp(Math.min((t - 2.9) / 0.3, (4.25 - t) / 0.3), 0, 1)
