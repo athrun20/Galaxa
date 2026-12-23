@@ -1425,6 +1425,99 @@ export class Sfx {
     }
   }
 
+  // World 5's sounds. The aurora: a soft, high, glassy chord.
+  auroraChime() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const base = [1318, 1568, 1976, 2349][Math.floor(Math.random() * 4)] ?? 1568
+    try {
+      this.voice("sine", base, base, t, 1.4, 0.018, 0.4)
+      this.voice("sine", base * 1.5, base * 1.5, t + 0.15, 1.2, 0.012, 0.4)
+      this.voice("triangle", base * 2, base * 2, t + 0.3, 0.9, 0.006, 0.3)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Chunks of ice knocking together in the rings: a bright clink or two.
+  iceClink() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = 2200 + Math.random() * 1400
+    try {
+      this.voice("triangle", f, f * 0.96, t, 0.12, 0.03, 0.002)
+      if (Math.random() < 0.6) this.voice("triangle", f * 1.27, f * 1.2, t + 0.07 + Math.random() * 0.08, 0.1, 0.02, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The glacier creaking as it splits: a groaning grind and a crack.
+  iceCreak() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 70 + Math.random() * 30, 48, t, 0.5, 0.025, 0.1)
+      this.noiseBand(t, 0.45, 0.04, 380, 160, 6, "bandpass", 0.08)
+      this.noiseBand(t + 0.42, 0.06, 0.07, 3000, 1500, 1, "highpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A blizzard gust coming: a rising whistle of wind.
+  gustWhistle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.6, 0.09, 500, 1600, 8, "bandpass", 0.5)
+      this.noiseBand(t + 0.2, 1.4, 0.05, 900, 2400, 12, "bandpass", 0.5)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Ice cracking overhead before it falls: a sharp splitting crack.
+  iceSplit() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.05, 0.08, 4000, 2000, 1, "highpass", 0.001)
+      this.noiseBand(t + 0.09, 0.04, 0.05, 3500, 1800, 1, "highpass", 0.001)
+      this.voice("square", 1800, 600, t, 0.06, 0.012, 0.001)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Falling ice shattering: a crash and a scatter of tinkling bits.
+  icefallCrash() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.22, 0.12, 5000, 1500, 0.8, "highpass", 0.002)
+      for (let i = 0; i < 5; i++) {
+        const f = 2400 + Math.random() * 2600
+        this.voice("triangle", f, f * 0.9, t + 0.04 + i * 0.05 + Math.random() * 0.03, 0.08, 0.018, 0.002)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Something huge under the frozen sea: a long, deep groan.
+  leviGroan() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 62, 38, t, 2.2, 0.05, 0.6)
+      this.voice("sine", 46, 30, t + 0.3, 2.0, 0.07, 0.5)
+      this.noiseBand(t, 2.0, 0.03, 220, 90, 3, "lowpass", 0.6)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The hive's heartbeat: a low, wet double thump. `level` 0 to 1.
   hiveBeat(level = 1) {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

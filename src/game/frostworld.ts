@@ -419,9 +419,16 @@ function paintSnow(ctx: CanvasRenderingContext2D, time: number, count: number, d
 
 /* 24's storm: sheets of snow driven sideways, fog drifting in bands, and a
    gust every few seconds when it thickens and races. */
+export const GUST_EVERY = 7
 export function blizzardGust(time: number): number {
-  const p = time % 7
+  const p = time % GUST_EVERY
   return p < 1.6 ? Math.sin((p / 1.6) * Math.PI) : 0
+}
+
+// Which way the wind blows in each gust (1 to the right, -1 to the left).
+export function gustDir(time: number): number {
+  const n = Math.floor(time / GUST_EVERY)
+  return hash(n, 3, 271) < 0.5 ? -1 : 1
 }
 
 function paintStorm(ctx: CanvasRenderingContext2D, time: number): void {
@@ -439,7 +446,8 @@ function paintStorm(ctx: CanvasRenderingContext2D, time: number): void {
   const n = 46 + Math.round(gust * 30)
   for (let i = 0; i < n; i++) {
     const speed = 90 + (i % 5) * 30 + gust * 120
-    const x = ((time * speed + i * 53) % (W + 30)) - 15
+    const run = ((time * speed + i * 53) % (W + 30)) - 15
+    const x = gustDir(time) > 0 ? run : W - run
     const y = (i * 37 + time * (14 + (i % 3) * 6)) % H
     const len = 2 + (i % 3) + Math.round(gust * 4)
     ctx.globalAlpha = 0.35 + (i % 4) * 0.15

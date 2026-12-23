@@ -55,6 +55,7 @@ export const drawPlayMethods = {
     this.drawSunDive(ctx)
     this.drawDust(ctx)
     this.drawDepths(ctx)
+    this.drawColdLife(ctx)
     this.drawCoreGlow(ctx)
     this.drawGravitySurge(ctx)
     this.drawShreds(ctx)
