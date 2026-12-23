@@ -117,7 +117,7 @@ export const drawHudMethods = {
       if (mega) this.ink(ctx, "CORE EXPOSED", W / 2, mega.pattern === 7 ? 124 : 150, "#ffb000")
     } else if (this.mode === "victory") {
       this.drawVictory(ctx)
-    } else if (this.mode === "finale" && this.finaleT < 1.4) {
+    } else if (this.mode === "finale" && this.finaleT < (this.escaping() ? 0.9 : 1.4)) {
       drawText(ctx, "DESTROYED", W / 2, 72, "#f4f4f4", "center")
     } else if (this.mode === "warp") {
       this.drawWarpCard(ctx)
@@ -255,6 +255,20 @@ export const drawHudMethods = {
         this.ink(ctx, "WARNING", W / 2, 24, blink ? "#ff4040" : "#6a2020")
         this.ink(ctx, "LOST CONTROL", W / 2, 36, "#f4f4f4")
         this.ink(ctx, "SUCKED IN", W / 2, 48, "#ffb000")
+      }
+      return
+    }
+    // Leaving the planet with the core, for the Frost Sector to cool it.
+    if (this.stage === 20 && !this.reduced) {
+      if (t < 1.6) {
+        this.ink(ctx, "HYPERDRIVE ONLINE", W / 2, 36, "#3ee0ff")
+        this.ink(ctx, "COURSE SET", W / 2, 48, "#f4f4f4")
+      } else if (t < 2) this.drawCharge(ctx, t)
+      else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {
+        const fade = clamp(Math.min((t - 2.9) / 0.3, (4.25 - t) / 0.3), 0, 1)
+        ctx.globalAlpha = fade
+        this.ink(ctx, sectorFor(this.pendingStage).title, W / 2, 132, "#3ee0ff")
+        ctx.globalAlpha = 1
       }
       return
     }

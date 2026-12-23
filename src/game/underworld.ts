@@ -1183,12 +1183,13 @@ function paintMist(ctx: CanvasRenderingContext2D, time: number): void {
 }
 
 /* Paints one stage's scene at a moment. */
-export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1, ship: { x: number; y: number } | null = null, flare = 0, drain = 0): void {
+export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: number, time: number, calm: boolean, alpha = 1, ship: { x: number; y: number } | null = null, flare = 0, drain = 0, push = 0): void {
   const s = prepare()
   const n = Math.max(16, Math.min(20, stage)) as 16 | 17 | 18 | 19 | 20
   const scene = s[n]
   const t = calm ? 0 : time
-  const off = t * (SPEED[n] ?? 10)
+  // (`push`: extra distance, the ship racing back up through it.)
+  const off = t * (SPEED[n] ?? 10) + push
   ctx.imageSmoothingEnabled = false
   ctx.globalAlpha = alpha
   if (!scene.strip) {
@@ -1208,7 +1209,7 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
   if (!calm) paintLife(ctx, n, time, off)
   if (n === 16 && !calm) paintMist(ctx, time)
   // The hive's heart: the power source, deep inside (stage 20).
-  if (n === 20) paintCore(ctx, time, calm, flare, drain)
+  if (n === 20 && !coreTaken) paintCore(ctx, time, calm, flare, drain)
   // Underground (tunnels and caves), darkness closes in: only what is near
   // the ship, a torch or a glowing crystal can be seen.
   if (n === 18 || n === 19) paintDark(ctx, n, scene.lights, off, time, calm, ship)
@@ -1272,16 +1273,14 @@ function paintDark(ctx: CanvasRenderingContext2D, n: number, lights: Light[], of
    pulsing with light, veins of its glow reaching out. `flare` (0 to 1): the
    Brood Queen beaten, its power free, it blazes. `drain`: the Queen is
    drawing on it, and it dims and flickers. */
-function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, flare: number, drain = 0): void {
-  const x = W / 2
-  const y = 34
+function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, flare: number, drain = 0, x = W / 2, y = 34, size = 1): void {
   const flicker = drain > 0 && !calm ? (Math.sin(time * 37) > 0.3 ? 0.15 : 0.45) : 1
   const pulse = (calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 2.1)) * (drain > 0 ? flicker : 1)
   const base = ctx.globalAlpha
   const halo = glow("120, 255, 200", 40)
   if (halo) {
     ctx.globalAlpha = base * (0.35 + pulse * 0.25 + flare * 0.4)
-    const r = 30 + pulse * 6 + flare * 30
+    const r = (30 + pulse * 6 + flare * 30) * size
     ctx.drawImage(halo, x - r, y - r, r * 2, r * 2)
     ctx.globalAlpha = base
   }
@@ -1289,24 +1288,36 @@ function paintCore(ctx: CanvasRenderingContext2D, time: number, calm: boolean, f
   ctx.fillStyle = flare > 0 ? "#e8fff4" : "#7affc8"
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + (calm ? 0 : time * 0.3)
-    const len = 14 + pulse * 6 + flare * 30
-    for (let d = 8; d < len; d += 2) {
+    const len = (14 + pulse * 6 + flare * 30) * size
+    for (let d = 8 * size; d < len; d += 2) {
       if ((d + k) % 4 === 0) continue
       ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.8), 1, 1)
     }
   }
   // The crystal itself: a tall diamond, its facets lit from the top left.
   const faces = ["#1a6a5a", "#3ac8a0", "#9affe0", "#e8fff8"]
-  for (let yy = -9; yy <= 9; yy++) {
-    const w = Math.round(5 * (1 - Math.abs(yy) / 9.5))
+  const tall = Math.max(1, Math.round(9 * size))
+  for (let yy = -tall; yy <= tall; yy++) {
+    const w = Math.round(5 * size * (1 - Math.abs(yy) / (tall + 0.5)))
     for (let xx = -w; xx <= w; xx++) {
       const f = xx < 0 ? (yy < 0 ? 3 : 1) : yy < 0 ? 2 : 0
       ctx.fillStyle = faces[Math.min(3, f + (pulse > 0.8 || flare > 0 ? 1 : 0))] ?? "#e8fff8"
-      ctx.fillRect(x + xx, y + yy, 1, 1)
+      ctx.fillRect(Math.round(x + xx), Math.round(y + yy), 1, 1)
     }
   }
   ctx.fillStyle = "#ffffff"
-  ctx.fillRect(x - 2, y - 5, 1, 2)
+  ctx.fillRect(Math.round(x - 2 * size), Math.round(y - 5 * size), 1, 2)
+}
+
+// The power source anywhere, at any size (the ship pulling it in).
+export function paintCoreAt(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number, flare: number): void {
+  paintCore(ctx, time, false, flare, 0, x, y, size)
+}
+
+// Once the ship has taken the power source, the hive's heart is empty.
+let coreTaken = false
+export function setCoreTaken(taken: boolean): void {
+  coreTaken = taken
 }
 
 let shownStage = -1

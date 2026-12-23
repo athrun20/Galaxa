@@ -52,6 +52,7 @@ import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
 import { type Dust, type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
 import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./engine-parts/depths"
+import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -265,6 +266,10 @@ export class Game {
   bqSiphonTop = 0
   // Seconds until a wall egg pushes out of the hive in her fight.
   wallEggNext = 6
+  // World 4's end, racing up out of the planet: how far the scenery has
+  // rushed by, and when the ground next shakes.
+  escPush = 0
+  escRumble = 0
   bqSiphonBroke = -9
   // Her arrival (how far her wings have unfolded) and death (torn wings
   // fluttering away, and the fall clock last frame).
@@ -3636,6 +3641,8 @@ export class Game {
       this.finaleN = 0
       this.finaleMorph = false
       this.prize = null
+      this.escPush = 0
+      this.escRumble = 0
       this.mode = "finale"
       this.go("MISSION_COMPLETE")
       this.sfx.explode(true)
@@ -3667,6 +3674,11 @@ export class Game {
   }
 
   tickFinale(dt: number) {
+    // World 4 ends with the escape up out of the planet instead (escape.ts).
+    if (this.stage === 20 && this.envId === "grave" && !this.reduced) {
+      this.tickEscape(dt)
+      return
+    }
     this.finaleT += dt
     if (this.reduced) {
       if (!this.prize && this.finaleT > 0.3) this.becomePrize(W / 2, 56)
@@ -5142,6 +5154,7 @@ export interface Game
     FirstsMethods,
     GravityMethods,
     DepthsMethods,
+    EscapeMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5160,4 +5173,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

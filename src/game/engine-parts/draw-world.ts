@@ -119,6 +119,8 @@ export const drawWorldMethods = {
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()
     // World 4: down into the planet, deeper each stage (see underworld.ts).
     if (this.envId === "grave") {
+      // World 4's end: racing up and out of the planet (escape.ts).
+      if (this.drawEscapeWorld(ctx)) return true
       // (The power source blazes once the Brood Queen is beaten.)
       // (and flares a moment when you break her link to it).
       const won = this.stage === 20 && (this.mode === "finale" || this.mode === "warp")
