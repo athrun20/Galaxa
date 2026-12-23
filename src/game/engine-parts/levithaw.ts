@@ -9,8 +9,8 @@ import { H, W, clamp } from "./shared"
    glows orange, cracks fork up through it, meltwater runs, the eye opens;
    light blazes out through the cracks, and the iceberg explodes, its
    pieces flying out over the screen and tumbling away, as the Leviathan
-   roars free. Where it lay, the sea is broken open: dark water with bits of
-   ice bobbing in it, through the fight. (With reduced motion it swims in as
+   roars free. Where it lay, the sea is broken open for a moment: dark water
+   with bits of ice bobbing in it, drifting down and fading. (With reduced motion it swims in as
    before.) */
 
 // Its arrival when it thaws, in seconds: the surge, the melt, the light
@@ -34,6 +34,8 @@ const EYE_Y = REST_Y - 5
 // Its pieces: how big they are, and how long they fly.
 const SHARD = 8
 const SHARD_LIFE = 2.2
+// How long the open water lasts where it broke out before it's gone.
+const HOLE_LIFE = 3.5
 
 export type ThawShard = { sx: number; sy: number; size: number; x: number; y: number; vx: number; vy: number; a: number; spin: number; t: number }
 
@@ -229,9 +231,9 @@ export const leviThawMethods = {
     }
     if (melt > 0) {
       // The heat glowing up into the ice from below.
-      const g = ctx.createLinearGradient(0, BOTTOM, 0, 10)
-      g.addColorStop(0, `rgba(255, 140, 60, ${0.5 * melt})`)
-      g.addColorStop(0.6, `rgba(255, 110, 60, ${0.14 * melt})`)
+      // (Only low down, so the ice stays icy as it cracks.)
+      const g = ctx.createLinearGradient(0, BOTTOM, 0, BOTTOM - 40)
+      g.addColorStop(0, `rgba(255, 140, 60, ${0.35 * melt * (1 - blaze)})`)
       g.addColorStop(1, "rgba(255, 110, 60, 0)")
       ctx.fillStyle = g
       ctx.fillRect(0, 0, W, BOTTOM + 2)
@@ -254,9 +256,9 @@ export const leviThawMethods = {
               x += Math.cos(a)
               y += Math.sin(a)
               if (y < 8) break
-              ctx.fillStyle = blaze > 0 ? "#fff8ec" : "rgba(255, 210, 150, 0.9)"
+              ctx.fillStyle = blaze > 0 ? "#ffffff" : "#e8f8ff"
               ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
-              ctx.fillStyle = `rgba(255, 150, 80, ${0.35 + blaze * 0.4})`
+              ctx.fillStyle = `rgba(120, 220, 255, ${0.4 + blaze * 0.4})`
               ctx.fillRect(Math.round(x) + 1, Math.round(y), 1, 1)
               if (blaze > 0) ctx.fillRect(Math.round(x) - 1, Math.round(y), 1, 1)
             }
@@ -266,7 +268,7 @@ export const leviThawMethods = {
       }
       // The light blazing white through it just before it goes.
       if (blaze > 0) {
-        ctx.fillStyle = `rgba(255, 248, 236, ${blaze * 0.45})`
+        ctx.fillStyle = `rgba(226, 246, 255, ${blaze * 0.45})`
         ctx.fillRect(0, 0, W, BOTTOM + 2)
       }
     }
@@ -316,7 +318,7 @@ export const leviThawMethods = {
   drawFrozenLevi(this: Game, ctx: CanvasRenderingContext2D): void {
     if (!this.leviathan || !this.leviThaws()) return
     if (!this.leviLocked()) {
-      if (this.leviFreed && this.wave === "boss") this.drawBrokenSea(ctx)
+      if (this.leviFreed && this.wave === "boss" && this.mode === "playing" && this.thawBurstAt >= 0 && this.time - this.thawBurstAt < HOLE_LIFE) this.drawBrokenSea(ctx)
       return
     }
     if (!still || !icy) {
@@ -347,7 +349,11 @@ export const leviThawMethods = {
   // Where it broke out: dark open water in the ice, broken edges, bits of
   // ice bobbing, light rippling on it.
   drawBrokenSea(this: Game, ctx: CanvasRenderingContext2D): void {
+    // It drifts down with the sea and freezes over again, fading.
+    const age = this.time - this.thawBurstAt
     ctx.save()
+    ctx.globalAlpha = clamp((HOLE_LIFE - age) / 1.5, 0, 1)
+    ctx.translate(0, Math.round(age * 5))
     bergPath(ctx, 0.82)
     ctx.clip()
     const g = ctx.createRadialGradient(CX, CY, 6, CX, CY, 80)
@@ -374,6 +380,8 @@ export const leviThawMethods = {
     ctx.restore()
     // The broken edge.
     ctx.save()
+    ctx.globalAlpha = clamp((HOLE_LIFE - age) / 1.5, 0, 1)
+    ctx.translate(0, Math.round(age * 5))
     bergPath(ctx, 0.82)
     ctx.strokeStyle = "rgba(200, 236, 255, 0.7)"
     ctx.stroke()
