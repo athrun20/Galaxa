@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import { drawText } from "@/game/font"
 import { W, clamp } from "./shared"
+import { paintEdgeFrost } from "@/game/frostworld"
 
 /* World 5's story: cooling the power source.
    The core the ship took from the planet (world 4's end) runs too hot, so
@@ -61,6 +62,30 @@ export const frostCoreMethods = {
     glow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
     ctx.fillStyle = glow
     ctx.fillRect(x - size, y - size, size * 2, size * 2)
+    // Still hot: steam rising off the ship as the cold hits it.
+    if (h > 0.55 && !this.reduced) {
+      const strength = (h - 0.55) / 0.45
+      for (let i = 0; i < 8; i++) {
+        const life = (this.time * 0.9 + i * 0.125) % 1
+        const sx = x + Math.sin(i * 2.3 + this.time * 2) * 4 + (i % 2 ? 3 : -3) * life
+        const sy = y - 4 - life * 18
+        ctx.globalAlpha = (1 - life) * 0.45 * strength
+        ctx.fillStyle = "#e4eef6"
+        const s = 1 + Math.round(life * 2)
+        ctx.fillRect(Math.round(sx), Math.round(sy), s, s)
+      }
+      ctx.globalAlpha = 1
+    }
+  },
+
+  /* Frost creeping in on the screen's edges as the core cools: none while
+     it's overheating, thick by the boss stage. (Not while the Leviathan is
+     here: it brings its own frost and shatters it.) */
+  drawEdgeFrost(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.coreHeat < 0 || this.reduced) return
+    if (this.stage === 25 && this.wave === "boss") return
+    if (this.mode !== "playing" && this.mode !== "ready" && this.mode !== "bonus" && this.mode !== "down") return
+    paintEdgeFrost(ctx, clamp((0.95 - this.coreHeat) / 0.75, 0, 1))
   },
 
   // At the start of a frost stage: the core's heat, as a word and a bar.
