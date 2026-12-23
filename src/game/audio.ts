@@ -1386,6 +1386,105 @@ export class Sfx {
     }
   }
 
+  // World 4's sounds of the places. An insect's quick chirps (jungle).
+  chirp() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = 3200 + Math.random() * 1600
+    try {
+      for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) this.voice("square", f, f * 0.96, t + i * 0.07, 0.035, 0.012, 0.004)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A bird calling somewhere in the trees: two falling whistles.
+  birdCall() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = 1500 + Math.random() * 900
+    try {
+      this.voice("sine", f * 1.3, f, t, 0.16, 0.03, 0.01)
+      this.voice("sine", f * 1.2, f * 0.85, t + 0.2, 0.2, 0.025, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A drop of water falling into a pool, echoing (more in the caves).
+  drip(cave = false) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = 900 + Math.random() * 700
+    try {
+      this.voice("sine", f * 1.8, f, t, 0.08, 0.05, 0.002)
+      this.voice("sine", f * 1.8, f, t + 0.18, 0.08, 0.018, 0.002)
+      if (cave) this.voice("sine", f * 1.8, f, t + 0.38, 0.08, 0.008, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The hive's heartbeat: a low, wet double thump. `level` 0 to 1.
+  hiveBeat(level = 1) {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 90, 52, t, 0.18, 0.09 * level, 0.01)
+      this.noiseBand(t, 0.12, 0.05 * level, 260, 140, 1, "lowpass", 0.01)
+      this.voice("sine", 80, 46, t + 0.22, 0.16, 0.07 * level, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A dart trap arming: a dry tick-tick.
+  dartArm() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 3; i++) this.noiseBand(t + i * 0.18, 0.02, 0.07, 3000, 2600, 2, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A dart shooting out: a sharp whoosh.
+  dartFire() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.18, 0.12, 1800, 4200, 1.4, "bandpass", 0.005)
+      this.voice("square", 420, 180, t, 0.06, 0.02, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Rock cracking loose overhead (a falling rock's warning).
+  rockCrack() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.25, 0.1, 900, 400, 1.2, "bandpass", 0.005)
+      this.noiseBand(t + 0.3, 0.2, 0.06, 1200, 500, 1.2, "bandpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The rock crashing down.
+  rockCrash() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.5, 0.3, 500, 90, 1, "lowpass", 0.005)
+      this.voice("sine", 120, 50, t, 0.3, 0.1, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Thunder after a lightning flash in the storm (world 3): a sharp crack,
   // then a long rumble rolling away. `far` (0 to 1) makes it softer and
   // later, as from further off.
