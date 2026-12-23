@@ -54,6 +54,7 @@ import { type Dust, type GravityMethods, gravityMethods, type Shred, type Sling 
 import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./engine-parts/depths"
 import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
+import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -273,6 +274,21 @@ export class Game {
   // World 5: the power source's heat as it cools (1 hot, 0 cool; -1 when
   // not in the Frost Sector), and how long its readout has shown.
   coreHeat = -1
+  // World 5's life and dangers (frostlife.ts): falling ice, cracks racing
+  // over the glacier, gusts, the shadow under the sea, shooting stars, and
+  // when each comes next.
+  icefalls: Icefall[] = []
+  iceNext = 3
+  iceCracks: IceCrack[] = []
+  crackNext = 2
+  gustWarned = -1
+  leviShadowT = -1
+  leviShadowDir = 1
+  shadowNext = 4
+  starT = -1
+  starNext = 2
+  starFrom = { x: 0, y: 0 }
+  frostAmb = 1
   heatT = -1
   escRumble = 0
   bqSiphonBroke = -9
@@ -1472,13 +1488,16 @@ export class Game {
     const hum = this.holeHumLevel()
     const wind = this.windRoarLevel()
     const deep = this.depthsHumLevel()
+    const cold = this.frostWindLevel()
     if (hum > 0) this.sfx.roar(hum, 0)
     else if (wind > 0) this.sfx.roar(wind, 0.55)
+    else if (cold > 0) this.sfx.roar(cold, 0.4)
     else if (deep > 0) this.sfx.roar(deep, 0.2)
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickSkies(dt)
     this.tickDepths(dt)
     this.tickFrostCore(dt)
+    this.tickFrostLife(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
@@ -5168,6 +5187,7 @@ export interface Game
     DepthsMethods,
     EscapeMethods,
     FrostCoreMethods,
+    FrostLifeMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5186,4 +5206,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

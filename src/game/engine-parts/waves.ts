@@ -101,9 +101,10 @@ export const wavesMethods = {
     if (motion === "snake") return { style: "spiral", pass: false, spots: this.snakeSpots() }
     if (beat === 0) return { style: this.guardStyle(env), pass: false, spots: this.guardSpots(env) }
     if (beat === 2 || beat === 3) return { style: this.shapeStyle(env, beat), pass: false, spots: this.shapeSpots(env, beat) }
-    // (Worlds 3 and 4: the last stage before the boss is a full formation,
-    // not a fly-by: it runs straight into the boss stage.)
-    const pass = beat === 4 && env !== "sun" && env !== "magma" && env !== "war" && env !== "grave"
+    // (Worlds 3, 4 and 5: the last stage before the boss is a full
+    // formation, not a fly-by: it runs straight into the boss stage, and the
+    // blizzard needs time to blow.)
+    const pass = beat === 4 && env !== "sun" && env !== "magma" && env !== "war" && env !== "grave" && env !== "frost"
     const style: EnterStyle = pass ? "pass" : env === "magma" ? "rise" : env === "sun" ? "loop" : env === "rocks" || env === "frost" || env === "war" ? "pincer" : "column"
     const spot = (col: number, row: number, kind: Kind) => ({ col, row, kind })
     if (env === "magma" && beat === 1) {
