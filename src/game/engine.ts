@@ -55,7 +55,7 @@ import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./e
 import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
-import { type LeviThawMethods, leviThawMethods } from "./engine-parts/levithaw"
+import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -276,6 +276,11 @@ export class Game {
   // not in the Frost Sector), and how long its readout has shown.
   coreHeat = -1
   heatStage = -1
+  // Stage 25: the Leviathan's iceberg bursting (levithaw.ts): its flying
+  // pieces, when it burst, and whether it's out (the sea broken open).
+  thawShards: ThawShard[] = []
+  thawBurstAt = -1
+  leviFreed = false
   // World 5's life and dangers (frostlife.ts): falling ice, cracks racing
   // over the glacier, gusts, the shadow under the sea, shooting stars, and
   // when each comes next.

@@ -2,23 +2,40 @@ import type { Game } from "@/game/engine"
 import { H, W, clamp } from "./shared"
 
 /* Stage 25: the Leviathan, frozen.
-   All through the stage it lies sealed in a huge block of ice under the
-   frozen sea, still, eyes shut, now and then twitching. When the swarm is
-   beaten the power source surges one last time (WARNING / CORE SURGE): the
-   ship glows red-hot, steams, and sends out waves of heat. The heat reaches
-   the ice: it glows orange, cracks spread, meltwater runs, the eye opens,
-   and the ice bursts as it roars free and the fight begins. (With reduced
-   motion it swims in as before.) */
+   All through the stage it lies sealed in an iceberg under the frozen sea,
+   still, eyes shut, now and then twitching. When the swarm is beaten the
+   power source surges one last time (WARNING / CORE SURGE): the ship glows
+   red-hot, steams, and sends out waves of heat. The heat reaches the ice: it
+   glows orange, cracks fork up through it, meltwater runs, the eye opens;
+   light blazes out through the cracks, and the iceberg explodes, its
+   pieces flying out over the screen and tumbling away, as the Leviathan
+   roars free. Where it lay, the sea is broken open: dark water with bits of
+   ice bobbing in it, through the fight. (With reduced motion it swims in as
+   before.) */
 
-// Its arrival when it thaws, in seconds: the surge, the melt, the burst.
-export const THAW = { melt: 1.4, burst: 4.4, end: 5.6 }
-// Where it rests (as in leviathan.ts), and the block of ice round it.
+// Its arrival when it thaws, in seconds: the surge, the melt, the light
+// blazing through the cracks, the burst.
+export const THAW = { melt: 1.4, blaze: 3.8, burst: 4.4, end: 5.8 }
+// Where it rests (as in leviathan.ts).
 const REST_X = 112
 const REST_Y = 48
-const BLOCK = { x0: 14, y0: 16, x1: W - 2, y1: 104 }
+// The iceberg round it: a rough, cut outline.
+const BERG: [number, number][] = [
+  [18, 22], [40, 13], [70, 16], [96, 11], [128, 15], [152, 24], [158, 50], [154, 78],
+  [146, 100], [118, 106], [86, 102], [58, 107], [30, 100], [12, 82], [8, 52],
+]
+const BOTTOM = 107
+// The middle of the burst (the Leviathan's chest).
+const CX = REST_X - 30
+const CY = REST_Y + 14
 // Its eye, on screen, as it lies there.
 const EYE_X = REST_X - 15
 const EYE_Y = REST_Y - 5
+// Its pieces: how big they are, and how long they fly.
+const SHARD = 8
+const SHARD_LIFE = 2.2
+
+export type ThawShard = { sx: number; sy: number; size: number; x: number; y: number; vx: number; vy: number; a: number; spin: number; t: number }
 
 // A fixed random number from 0 to 1 for a pair of numbers.
 function pseudo(a: number, b: number): number {
@@ -26,9 +43,21 @@ function pseudo(a: number, b: number): number {
   return v - Math.floor(v)
 }
 
-// It drawn still once, and an icy copy of it.
+function bergPath(ctx: CanvasRenderingContext2D, scale = 1): void {
+  ctx.beginPath()
+  BERG.forEach(([x, y], i) => {
+    const px = CX + (x - CX) * scale
+    const py = CY + (y - CY) * scale
+    if (i === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  })
+  ctx.closePath()
+}
+
+// It drawn still once, an icy copy of it, and the iceberg as it bursts.
 let still: HTMLCanvasElement | null = null
 let icy: HTMLCanvasElement | null = null
+let burstArt: HTMLCanvasElement | null = null
 function blank(): HTMLCanvasElement {
   const c = document.createElement("canvas")
   c.width = W
@@ -62,31 +91,234 @@ export const leviThawMethods = {
     if (crossed(0.02) || (t > 0 && t <= dt)) {
       this.sfx.warning()
       this.sfx.charge()
+      this.leviFreed = false
     }
     if (crossed(THAW.melt)) this.sfx.leviRumble(THAW.burst - THAW.melt)
-    for (const at of [2.1, 2.9, 3.6, 4.1]) if (crossed(at)) this.sfx.leviCrackle()
-    if (crossed(3.2)) this.sfx.leviGroan()
-    if (t > THAW.melt && t < THAW.burst) this.bump(0.02 + this.leviMelt() * 0.06)
-    // Meltwater and steam off the block.
+    for (const at of [2.1, 2.9, 3.4, 3.9, 4.15]) if (crossed(at)) this.sfx.leviCrackle()
+    if (crossed(3.0)) this.sfx.leviGroan()
+    if (crossed(THAW.blaze)) this.sfx.charge()
+    if (t > THAW.melt && t < THAW.burst) this.bump(0.02 + this.leviMelt() * 0.08 + (t > THAW.blaze ? 0.12 : 0))
+    // Meltwater and steam off the iceberg.
     if (t > THAW.melt && t < THAW.burst && Math.random() < dt * 30 * this.leviMelt()) {
-      this.mote(BLOCK.x0 + 20 + Math.random() * (BLOCK.x1 - BLOCK.x0 - 30), BLOCK.y1 - 2, Math.random() < 0.5 ? "#9ee7ff" : "#e4f6ff", 0.6)
+      this.mote(24 + Math.random() * 120, BOTTOM - 4, Math.random() < 0.5 ? "#9ee7ff" : "#e4f6ff", 0.6)
     }
-    if (crossed(THAW.burst)) {
-      // The ice bursts.
-      this.sfx.icefallCrash()
-      this.bossFlash = 0.2
-      for (let i = 0; i < 26; i++) {
-        const x = BLOCK.x0 + Math.random() * (BLOCK.x1 - BLOCK.x0)
-        const y = BLOCK.y0 + Math.random() * (BLOCK.y1 - BLOCK.y0)
-        this.burst(x, y, i % 3 ? "#d8f4ff" : "#ffffff", 4)
+    if (crossed(THAW.burst)) this.burstBerg()
+  },
+
+  /* The iceberg explodes: it's cut into pieces that fly out from its middle,
+     spinning, and tumble away; a white flash, rings of force, a cloud of
+     frost, the ground shaking. */
+  burstBerg(this: Game): void {
+    this.leviFreed = true
+    this.thawBurstAt = this.time
+    this.sfx.icefallCrash()
+    this.sfx.leviShatterSound()
+    this.sfx.explode(true)
+    this.bump(1)
+    this.hitstop = Math.max(this.hitstop, 0.16)
+    this.bossFlash = 0.25
+    this.thawShards = []
+    burstArt = burstArt ?? blank()
+    const g = burstArt.getContext("2d")
+    if (!g) return
+    g.clearRect(0, 0, W, H)
+    this.paintBerg(g, 1, 1, 0, true)
+    const data = g.getImageData(0, 0, W, H).data
+    for (let sy = 8; sy < BOTTOM + 4; sy += SHARD) {
+      for (let sx = 0; sx < W; sx += SHARD) {
+        let solid = 0
+        for (let y = sy; y < sy + SHARD; y += 2) for (let x = sx; x < sx + SHARD; x += 2) if ((data[(y * W + x) * 4 + 3] ?? 0) > 40) solid++
+        if (solid < 4) continue
+        // Some pieces stay together as bigger chunks.
+        const big = pseudo(sx, sy) > 0.8 && sx + SHARD * 2 <= W
+        const size = big ? SHARD * 2 : SHARD
+        if (big && (sx / SHARD) % 2 === 1) continue
+        const mx = sx + size / 2
+        const my = sy + size / 2
+        const a = Math.atan2(my - CY, mx - CX)
+        const d = Math.hypot(mx - CX, my - CY)
+        const speed = (60 + Math.random() * 140) * (big ? 0.7 : 1) * (0.6 + Math.min(1, d / 60) * 0.6)
+        this.thawShards.push({ sx, sy, size, x: mx, y: my, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 40 - Math.random() * 40, a: 0, spin: (Math.random() - 0.5) * (big ? 6 : 14), t: Math.random() * -0.06 })
       }
+    }
+    for (let i = 0; i < 4; i++) {
+      this.burst(CX + (Math.random() - 0.5) * 60, CY + (Math.random() - 0.5) * 40, "#ffffff", 10)
+      this.burst(CX + (Math.random() - 0.5) * 80, CY + (Math.random() - 0.5) * 50, "#9ee7ff", 10)
     }
   },
 
-  /* The frozen Leviathan in its block of ice, under the swarm (dim), and
-     the surge and melt over it as it thaws. */
+  // The iceberg's pieces flying (every frame, through the fight's start).
+  tickThawShards(this: Game, dt: number): void {
+    if (!this.thawShards.length) return
+    for (const p of this.thawShards) {
+      p.t += dt
+      if (p.t < 0) continue
+      p.vy += 150 * dt
+      p.vx *= 1 - dt * 0.6
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.a += p.spin * dt
+    }
+    this.thawShards = this.thawShards.filter((p) => p.t < SHARD_LIFE && p.y < H + 20)
+    if (!this.leviThaws()) this.thawShards = []
+  },
+
+  /* The iceberg itself, drawn into `ctx`: the Leviathan inside (icy, dim),
+     the ice's tint, cut faces, sheen, trapped bubbles, its edge, and as it
+     melts the orange glow, forking cracks and the light blazing through.
+     `show`: how strongly (dim under the swarm). */
+  paintBerg(this: Game, ctx: CanvasRenderingContext2D, show: number, meltNow: number, jx: number, still_ = false): void {
+    let melt = meltNow
+    if (!still || !icy) return
+    const t = this.leviArrive
+    // (`still_`: just the ice, plain, for the pieces it bursts into.)
+    if (still_) melt = 0
+    const blaze = !still_ && t >= THAW.blaze ? clamp((t - THAW.blaze) / (THAW.burst - THAW.blaze), 0, 1) : 0
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    ctx.translate(jx, 0)
+    bergPath(ctx)
+    ctx.save()
+    ctx.clip()
+    // Inside: the dark water behind it, then it, frozen.
+    if (still_) {
+      const ice = ctx.createLinearGradient(0, 10, W, BOTTOM)
+      ice.addColorStop(0, "rgba(214, 240, 255, 0.85)")
+      ice.addColorStop(0.5, "rgba(120, 186, 236, 0.75)")
+      ice.addColorStop(1, "rgba(60, 120, 190, 0.8)")
+      ctx.fillStyle = ice
+      ctx.fillRect(0, 0, W, BOTTOM + 2)
+    } else {
+      ctx.fillStyle = `rgba(8, 24, 52, ${0.35 * show})`
+      ctx.fillRect(0, 0, W, BOTTOM + 2)
+      ctx.globalAlpha = show * (0.45 + melt * 0.55)
+      ctx.drawImage(still, 0, 0)
+      ctx.globalAlpha = show * (1 - melt * 0.8)
+      ctx.drawImage(icy, 0, 0)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = `rgba(170, 225, 252, ${0.14 * show})`
+      ctx.fillRect(0, 0, W, BOTTOM + 2)
+    }
+    // Cut faces: soft lines from a point inside to each corner, and broad
+    // diagonal sheens.
+    ctx.strokeStyle = `rgba(230, 248, 255, ${(still_ ? 0.6 : 0.16) * show})`
+    for (const [x, y] of BERG) {
+      ctx.beginPath()
+      ctx.moveTo(CX + 6, CY - 8)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+    for (let k = 0; k < 4; k++) {
+      ctx.fillStyle = `rgba(240, 250, 255, ${0.09 * show})`
+      ctx.beginPath()
+      const x = 20 + k * 38
+      ctx.moveTo(x, 10)
+      ctx.lineTo(x + 10, 10)
+      ctx.lineTo(x + 58, BOTTOM)
+      ctx.lineTo(x + 48, BOTTOM)
+      ctx.closePath()
+      ctx.fill()
+    }
+    // Bubbles trapped in the ice.
+    for (let i = 0; i < 26; i++) {
+      const bx = 14 + pseudo(i, 1) * 140
+      const by = 18 + pseudo(i, 2) * 84
+      ctx.fillStyle = `rgba(220, 244, 255, ${0.35 * show})`
+      ctx.fillRect(Math.round(bx), Math.round(by), 1, 1)
+      if (i % 4 === 0) ctx.fillRect(Math.round(bx) + 1, Math.round(by) - 1, 1, 1)
+    }
+    if (melt > 0) {
+      // The heat glowing up into the ice from below.
+      const g = ctx.createLinearGradient(0, BOTTOM, 0, 10)
+      g.addColorStop(0, `rgba(255, 140, 60, ${0.5 * melt})`)
+      g.addColorStop(0.6, `rgba(255, 110, 60, ${0.14 * melt})`)
+      g.addColorStop(1, "rgba(255, 110, 60, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, BOTTOM + 2)
+      // Cracks forking up through it, more as it melts; at the end, they
+      // race all over it.
+      const cracks = 1 + Math.floor(melt * 7) + Math.floor(blaze * 6)
+      for (let c = 0; c < cracks; c++) {
+        const grow = clamp(melt * 1.5 - c * 0.1, 0, 1) + blaze
+        const paths: [number, number, number, number][] = [[18 + ((c * 41) % 128), BOTTOM - 4, -Math.PI / 2 + (pseudo(c, 1) - 0.5) * 0.9, 1]]
+        let budget = Math.round(grow * 70)
+        while (paths.length && budget > 0) {
+          const [sx, sy, ang, depth] = paths.shift()!
+          let x = sx
+          let y = sy
+          let a = ang
+          for (let seg = 0; seg < 6 && budget > 0; seg++) {
+            a += (pseudo(c * 7 + seg, depth) - 0.5) * 1.1
+            const len = 3 + Math.floor(pseudo(seg, c + depth) * 5)
+            for (let i = 0; i < len && budget > 0; i++, budget--) {
+              x += Math.cos(a)
+              y += Math.sin(a)
+              if (y < 8) break
+              ctx.fillStyle = blaze > 0 ? "#fff8ec" : "rgba(255, 210, 150, 0.9)"
+              ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+              ctx.fillStyle = `rgba(255, 150, 80, ${0.35 + blaze * 0.4})`
+              ctx.fillRect(Math.round(x) + 1, Math.round(y), 1, 1)
+              if (blaze > 0) ctx.fillRect(Math.round(x) - 1, Math.round(y), 1, 1)
+            }
+            if (depth < 3 && pseudo(seg + 3, c * depth) > 0.6) paths.push([x, y, a + (pseudo(seg, c) > 0.5 ? 0.9 : -0.9), depth + 1])
+          }
+        }
+      }
+      // The light blazing white through it just before it goes.
+      if (blaze > 0) {
+        ctx.fillStyle = `rgba(255, 248, 236, ${blaze * 0.45})`
+        ctx.fillRect(0, 0, W, BOTTOM + 2)
+      }
+    }
+    ctx.restore()
+    // Its edge: bright where it faces the light (top left), the bottom glowing
+    // orange as it melts.
+    for (let i = 0; i < BERG.length; i++) {
+      const [ax, ay] = BERG[i]!
+      const [bx, by] = BERG[(i + 1) % BERG.length]!
+      const nx = by - ay
+      const ny = -(bx - ax)
+      const lit = (-nx - ny) / Math.hypot(nx, ny)
+      const bottom = ay > 80 && by > 80
+      ctx.strokeStyle = bottom && melt > 0 ? `rgba(255, ${Math.round(200 - melt * 80)}, 120, ${0.6 + melt * 0.4})` : `rgba(${lit > 0 ? "236, 250, 255" : "120, 180, 225"}, ${(0.45 + Math.max(0, lit) * 0.4) * show})`
+      ctx.beginPath()
+      ctx.moveTo(ax + 0.5, ay + 0.5)
+      ctx.lineTo(bx + 0.5, by + 0.5)
+      ctx.stroke()
+    }
+    if (!still_ && melt > 0) {
+      // Drips of meltwater falling from its underside.
+      for (let d = 0; d < 10; d++) {
+        const p = (this.time * (0.8 + (d % 3) * 0.3) + d * 0.37) % 1
+        if (p > melt + 0.2) continue
+        ctx.fillStyle = "#9ee7ff"
+        ctx.fillRect(30 + d * 12, Math.round(BOTTOM - 2 + p * 30), 1, 2)
+      }
+    }
+    // Its eye: a cold flicker now and then while frozen, opening as it
+    // thaws.
+    const flicker = t < 0 && this.leviShadowT >= 0 && this.leviShadowT < 0.5 && Math.floor(this.leviShadowT * 14) % 2 === 0
+    if (melt > 0.75 || flicker) {
+      const glow = melt > 0.75 ? clamp((melt - 0.75) / 0.25, 0, 1) : 0.5
+      ctx.globalAlpha = glow
+      ctx.fillStyle = "#9ee7ff"
+      ctx.fillRect(EYE_X - 2, EYE_Y - 1, 6, 4)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(EYE_X, EYE_Y, 2, 2)
+      ctx.globalAlpha = 1
+    }
+    ctx.restore()
+  },
+
+  /* Under the swarm: the frozen Leviathan in its iceberg (dim), the surge
+     and melt as it thaws; and after it's out, the sea broken open where it
+     lay. */
   drawFrozenLevi(this: Game, ctx: CanvasRenderingContext2D): void {
-    if (!this.leviLocked() || !this.leviathan) return
+    if (!this.leviathan || !this.leviThaws()) return
+    if (!this.leviLocked()) {
+      if (this.leviFreed && this.wave === "boss") this.drawBrokenSea(ctx)
+      return
+    }
     if (!still || !icy) {
       still = blank()
       icy = blank()
@@ -106,97 +338,98 @@ export const leviThawMethods = {
     const melt = this.leviMelt()
     const t = this.leviArrive
     const surging = t >= 0
-    // Dim under the swarm; clearer as the fight comes.
-    const show = surging ? 0.75 + melt * 0.25 : 0.5
+    const show = surging ? 0.75 + melt * 0.25 : 0.55
+    const jx = melt > 0.5 ? Math.round(Math.sin(this.time * 50) * (melt - 0.5) * 4) : 0
+    this.paintBerg(ctx, show, melt, jx)
+    if (surging && t < THAW.burst) this.drawCoreSurge(ctx, t)
+  },
+
+  // Where it broke out: dark open water in the ice, broken edges, bits of
+  // ice bobbing, light rippling on it.
+  drawBrokenSea(this: Game, ctx: CanvasRenderingContext2D): void {
     ctx.save()
-    ctx.imageSmoothingEnabled = false
-    const jx = melt > 0.6 ? Math.round(Math.sin(this.time * 50) * (melt - 0.6) * 4) : 0
-    ctx.globalAlpha = show * (0.45 + melt * 0.55)
-    ctx.drawImage(still, jx, 0)
-    ctx.globalAlpha = show * (1 - melt * 0.8)
-    ctx.drawImage(icy, jx, 0)
-    ctx.globalAlpha = 1
-    // The block: a pale, faceted edge, sheen streaks, its underside lit
-    // orange by the heat as it melts.
-    const { x0, y0, x1, y1 } = BLOCK
-    const a = show * (1 - melt * 0.4)
-    ctx.fillStyle = `rgba(170, 220, 250, ${0.1 * a})`
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0)
-    for (let x = x0; x < x1; x++) {
-      const top = y0 + Math.round(Math.abs(Math.sin(x * 0.21)) * 3)
-      const bottom = y1 - Math.round(Math.abs(Math.sin(x * 0.17 + 1)) * 4) - (melt > 0 ? Math.round(Math.abs(Math.sin(x * 0.6 + this.time)) * melt * 3) : 0)
-      ctx.fillStyle = `rgba(230, 248, 255, ${0.55 * a})`
-      ctx.fillRect(x, top, 1, 1)
-      ctx.fillStyle = melt > 0 ? `rgba(255, ${Math.round(200 - melt * 80)}, 120, ${0.5 + melt * 0.4})` : `rgba(140, 200, 240, ${0.45 * a})`
-      ctx.fillRect(x, bottom, 1, 1)
+    bergPath(ctx, 0.82)
+    ctx.clip()
+    const g = ctx.createRadialGradient(CX, CY, 6, CX, CY, 80)
+    g.addColorStop(0, "rgba(1, 4, 12, 0.85)")
+    g.addColorStop(1, "rgba(4, 14, 32, 0.7)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+    for (let i = 0; i < 8; i++) {
+      const y = 20 + i * 11 + Math.sin(this.time * 1.2 + i) * 2
+      ctx.fillStyle = "rgba(90, 160, 220, 0.12)"
+      ctx.fillRect(Math.round(20 + ((i * 29 + this.time * 6) % 120)), Math.round(y), 10 + (i % 3) * 4, 1)
     }
-    for (let y = y0; y < y1; y++) {
-      const l = x0 + Math.round(Math.abs(Math.sin(y * 0.23)) * 3)
-      ctx.fillStyle = `rgba(230, 248, 255, ${0.45 * a})`
-      ctx.fillRect(l, y, 1, 1)
-    }
-    for (let s = 0; s < 4; s++) {
-      ctx.fillStyle = `rgba(240, 250, 255, ${0.12 * a})`
-      for (let k = 0; k < 40; k++) ctx.fillRect(x0 + 10 + s * 34 + k, y0 + 4 + k * 1.6, 2, 1)
-    }
-    if (melt > 0) {
-      // The heat glowing up into the ice from below.
-      const g = ctx.createLinearGradient(0, y1, 0, y0)
-      g.addColorStop(0, `rgba(255, 140, 60, ${0.45 * melt})`)
-      g.addColorStop(0.6, `rgba(255, 110, 60, ${0.12 * melt})`)
-      g.addColorStop(1, "rgba(255, 110, 60, 0)")
-      ctx.fillStyle = g
-      ctx.fillRect(x0, y0, x1 - x0, y1 - y0)
-      // Cracks spreading up through the ice from below: jagged runs that
-      // fork as they go, longer as it melts.
-      const cracks = 1 + Math.floor(melt * 7)
-      for (let c = 0; c < cracks; c++) {
-        const grow = clamp(melt * 1.5 - c * 0.1, 0, 1)
-        const paths: [number, number, number, number][] = [[x0 + 14 + ((c * 41) % (x1 - x0 - 28)), y1 - 2, -Math.PI / 2 + (pseudo(c, 1) - 0.5) * 0.8, 1]]
-        let budget = Math.round(grow * 70)
-        while (paths.length && budget > 0) {
-          const [sx, sy, ang, depth] = paths.shift()!
-          let x = sx
-          let y = sy
-          let a = ang
-          for (let seg = 0; seg < 6 && budget > 0; seg++) {
-            a += (pseudo(c * 7 + seg, depth) - 0.5) * 1.1
-            const len = 3 + Math.floor(pseudo(seg, c + depth) * 5)
-            for (let i = 0; i < len && budget > 0; i++, budget--) {
-              x += Math.cos(a)
-              y += Math.sin(a)
-              if (y < y0 || x < x0 || x > x1) break
-              ctx.fillStyle = "rgba(255, 210, 150, 0.9)"
-              ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
-              ctx.fillStyle = "rgba(255, 150, 80, 0.35)"
-              ctx.fillRect(Math.round(x) + 1, Math.round(y), 1, 1)
-            }
-            if (depth < 3 && pseudo(seg + 3, c * depth) > 0.6) paths.push([x, y, a + (pseudo(seg, c) > 0.5 ? 0.9 : -0.9), depth + 1])
-          }
-        }
-      }
-      // Drips of meltwater falling from its edge.
-      for (let d = 0; d < 10; d++) {
-        const p = (this.time * (0.8 + (d % 3) * 0.3) + d * 0.37) % 1
-        if (p > melt + 0.2) continue
-        ctx.fillStyle = "#9ee7ff"
-        ctx.fillRect(x0 + 8 + d * 14, Math.round(y1 + p * 30), 1, 2)
-      }
-    }
-    // Its eye: shut, a cold flicker now and then while frozen, opening as
-    // it thaws.
-    const flicker = !surging && this.leviShadowT >= 0 && this.leviShadowT < 0.5 && Math.floor(this.leviShadowT * 14) % 2 === 0
-    if (melt > 0.75 || flicker) {
-      const glow = melt > 0.75 ? clamp((melt - 0.75) / 0.25, 0, 1) : 0.5
-      ctx.globalAlpha = glow
-      ctx.fillStyle = "#9ee7ff"
-      ctx.fillRect(EYE_X - 2, EYE_Y - 1, 6, 4)
-      ctx.fillStyle = "#ffffff"
-      ctx.fillRect(EYE_X, EYE_Y, 2, 2)
-      ctx.globalAlpha = 1
+    for (let i = 0; i < 14; i++) {
+      const x = 20 + pseudo(i, 4) * 124 + Math.sin(this.time * 0.7 + i) * 1.5
+      const y = 22 + pseudo(i, 5) * 76 + Math.sin(this.time * 1.3 + i * 2) * 1
+      const s = 2 + Math.floor(pseudo(i, 6) * 4)
+      ctx.fillStyle = "#3a6a9a"
+      ctx.fillRect(Math.round(x), Math.round(y) + 1, s, 1)
+      ctx.fillStyle = "#a8d8f4"
+      ctx.fillRect(Math.round(x), Math.round(y), s, 1)
+      ctx.fillStyle = "#e4f6ff"
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
     }
     ctx.restore()
-    if (surging && t < THAW.burst) this.drawCoreSurge(ctx, t)
+    // The broken edge.
+    ctx.save()
+    bergPath(ctx, 0.82)
+    ctx.strokeStyle = "rgba(200, 236, 255, 0.7)"
+    ctx.stroke()
+    ctx.restore()
+  },
+
+  /* In front of everything: the iceberg's pieces flying, the flash, rings of
+     force and a cloud of frost. */
+  drawThawFx(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.thawBurstAt < 0 || !this.leviThaws()) return
+    const f = this.time - this.thawBurstAt
+    if (f > SHARD_LIFE + 0.2) return
+    // Frost cloud.
+    if (f < 1.2) {
+      const r = 20 + f * 120
+      const g = ctx.createRadialGradient(CX, CY, 4, CX, CY, r)
+      g.addColorStop(0, `rgba(240, 250, 255, ${0.5 * (1 - f / 1.2)})`)
+      g.addColorStop(1, "rgba(240, 250, 255, 0)")
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, H)
+    }
+    // Rings of force.
+    for (let k = 0; k < 3; k++) {
+      const p = f - k * 0.12
+      if (p < 0 || p > 0.6) continue
+      const r = 10 + p * 260
+      ctx.strokeStyle = `rgba(216, 244, 255, ${(1 - p / 0.6) * 0.9})`
+      ctx.lineWidth = 3 - k
+      ctx.beginPath()
+      ctx.ellipse(CX, CY, r, r * 0.7, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.lineWidth = 1
+    // The pieces.
+    if (burstArt) {
+      ctx.save()
+      ctx.imageSmoothingEnabled = false
+      for (const p of this.thawShards) {
+        if (p.t < 0) continue
+        ctx.globalAlpha = clamp((SHARD_LIFE - p.t) / 0.6, 0, 1)
+        ctx.save()
+        ctx.translate(Math.round(p.x), Math.round(p.y))
+        ctx.rotate(p.a)
+        ctx.drawImage(burstArt, p.sx, p.sy, p.size, p.size, -p.size / 2, -p.size / 2, p.size, p.size)
+        // A bright edge on each piece.
+        ctx.fillStyle = "rgba(240, 250, 255, 0.8)"
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, 1)
+        ctx.restore()
+      }
+      ctx.restore()
+    }
+    // The flash.
+    if (f < 0.22) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * (1 - f / 0.22)})`
+      ctx.fillRect(0, 16, W, H - 32)
+    }
   },
 
   // The surge: the ship red-hot, heat rippling out from it and rising to
@@ -218,7 +451,7 @@ export const leviThawMethods = {
         const sx = x + (s - 1) * 6
         for (let k = 0; k < 60; k += 2) {
           const yy = y - 10 - k
-          if (yy < BLOCK.y1) break
+          if (yy < BOTTOM) break
           ctx.fillStyle = `rgba(255, 170, 90, ${0.28 * (1 - k / 60)})`
           ctx.fillRect(Math.round(sx + Math.sin(this.time * 9 + k * 0.3 + s) * 2), Math.round(yy), 1, 1)
         }
