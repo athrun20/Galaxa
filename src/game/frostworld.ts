@@ -587,7 +587,7 @@ function paintGlints(ctx: CanvasRenderingContext2D, glints: Glint[], off: number
 
 // 21: the aurora rippling over the ice planet, in curtains of green and
 // teal, and a little snow.
-function paintAurora(ctx: CanvasRenderingContext2D, time: number): void {
+export function paintAurora(ctx: CanvasRenderingContext2D, time: number, strength = 1): void {
   for (let r = 0; r < 3; r++) {
     const baseY = 26 + r * 14
     for (let x = 0; x < W; x += 2) {
@@ -595,7 +595,7 @@ function paintAurora(ctx: CanvasRenderingContext2D, time: number): void {
       const glow = 0.5 + 0.5 * Math.sin(x * 0.07 + time * 1.3 + r * 2.1)
       const len = 6 + Math.round(glow * 10)
       for (let k = 0; k < len; k++) {
-        ctx.globalAlpha = (1 - k / len) * (0.14 + glow * 0.22)
+        ctx.globalAlpha = Math.min(1, (1 - k / len) * (0.14 + glow * 0.22) * strength)
         ctx.fillStyle = r === 1 ? "#7ae8ff" : "#6affb0"
         ctx.fillRect(x, Math.round(y + k), 2, 1)
       }

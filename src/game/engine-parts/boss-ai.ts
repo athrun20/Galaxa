@@ -298,9 +298,11 @@ export const bossAiMethods = {
   bossMenu(this: Game, pattern: number, tier: number): BossMove[] {
     if (pattern === 4) {
       const learn: BossMove[] = ["ice", "center", "reposition", "sweep"]
-      const mid: BossMove[] = ["ice", "feint", "reposition", "center", "cross"]
-      const end: BossMove[] = ["ice", "dive", "feint", "reposition", "center"]
+      const mid: BossMove[] = ["ice", "feint", "reposition", "center", "cross", "tailslam"]
+      const end: BossMove[] = ["ice", "dive", "feint", "reposition", "center", "submerge", "tailslam"]
       const bag = tier >= 3 ? end : tier === 2 ? mid : learn
+      // In its frozen sea it also dives under the floes and bursts up.
+      if (this.stage === 25 && tier >= 2) bag.push("submerge")
       return [...bag, "ice", "shard", "glacier", "breath"]
     }
     if (pattern === 6) {
@@ -544,7 +546,7 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, siphon: 3.4, copy: 4.2, ghosts: 4.8, ram: 3.6, plunge: PLUNGE }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, siphon: 3.4, submerge: 4.2, tailslam: 3.4, copy: 4.2, ghosts: 4.8, ram: 3.6, plunge: PLUNGE }
       this.bossActDur = table[this.bossAct] * pace
       // The plunge keeps its full length, so each flare keeps its full warning.
       if (this.bossAct === "plunge") this.bossActDur = PLUNGE
@@ -613,6 +615,8 @@ export const bossAiMethods = {
     else if (this.bossAct === "glacier" && e.pattern === 4) this.runGlacier(e, k)
     else if (this.bossAct === "breath" && e.pattern === 4) this.runFrostBreath(e, k)
     else if (this.bossAct === "surge" && e.pattern === 4) this.runFrozenSurge(e, k)
+    else if (this.bossAct === "submerge" && e.pattern === 4) this.runSubmerge(e, k)
+    else if (this.bossAct === "tailslam" && e.pattern === 4) this.runTailSlam(e, k)
     else if (this.bossAct === "glaze") this.runGlaze(e, k)
     else this.runSweep(e, k, tier)
     if (e.pattern === 6 && this.twinWeapon === "lance" && this.bossAct !== "beam" && this.bossAct !== "cross" && this.bossAct !== "feint" && this.bossAct !== "copy" && this.bossAct !== "ghosts" && this.bossAct !== "ram" && this.bossAct !== "hover") {

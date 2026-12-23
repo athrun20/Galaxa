@@ -57,6 +57,8 @@ export const drawPlayMethods = {
     this.drawDepths(ctx)
     this.drawColdLife(ctx)
     this.drawFrozenLevi(ctx)
+    this.drawLeviIce(ctx)
+    this.drawFrostEnd(ctx)
     this.drawCoreGlow(ctx)
     this.drawGravitySurge(ctx)
     this.drawShreds(ctx)
@@ -185,14 +187,16 @@ export const drawPlayMethods = {
           /* still in the ice (drawn under the swarm, levithaw.ts) */
         } else if (e.kind === "mega" && e.pattern === 4) {
           const ratio = e.hpMax > 0 ? e.hp / e.hpMax : 1
-          this.drawLeviathan(ctx, e.x, e.y, {
+          const flags = {
             // Only the first moment of each hit flashes, so steady fire doesn't strobe.
             hurt: e.hurt > 0.15 || this.bossFlash > 0,
             open: e.open,
             jaw: this.bossPose === "attack" || this.bossWind > 0,
             cracks: ratio <= 0.3,
             shatter: 0,
-          })
+          }
+          // (Under the ice, it's drawn dimmed: leviice.ts.)
+          if (!this.drawLeviSubmerged(ctx, e, flags)) this.drawLeviathan(ctx, e.x, e.y, flags)
         } else if (e.kind === "mega" && e.pattern === 5 && this.phoenix) {
           const k = this.bossActDur > 0 ? clamp(1 - this.bossActT / this.bossActDur, 0, 1) : 0
           const pw = this.phoenix.width

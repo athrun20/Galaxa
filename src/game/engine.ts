@@ -56,6 +56,7 @@ import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
 import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
+import { type LeviIceMethods, leviIceMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -281,6 +282,17 @@ export class Game {
   thawShards: ThawShard[] = []
   thawBurstAt = -1
   leviFreed = false
+  // The Leviathan's fight in the ice (leviice.ts): how far it's sunk under
+  // the floes, where and when it comes up, where and when its tail slammed
+  // down, how far the walls of ice have closed in, and its own layer to draw
+  // it dimmed under the ice.
+  leviUnder = 0
+  leviEmergeX = 80
+  leviEmergeAt = -9
+  leviSlamAt = -9
+  leviSlamX = 80
+  leviSqueeze = 0
+  leviLayer: HTMLCanvasElement | null = null
   // World 5's life and dangers (frostlife.ts): falling ice, cracks racing
   // over the glacier, gusts, the shadow under the sea, shooting stars, and
   // when each comes next.
@@ -1817,7 +1829,8 @@ export class Game {
     }
     const half = this.player.dual ? 18 : this.weapon === "pulse" || this.weapon === "lance" ? 8 : 10
     this.player.x += this.windPush(dt) + this.gravityPush(dt)
-    this.player.x = clamp(this.player.x, half, W - half)
+    const wall = this.leviWall()
+    this.player.x = clamp(this.player.x, half + wall, W - half - wall)
     this.vx = (this.player.x - prev) / dt
     if (this.fireCd > 0) this.fireCd -= dt
     const fire = canFire && (this.autoFire || this.down("Space") || this.down("KeyZ") || this.down("KeyJ") || this.touchF || this.padFire)
@@ -2578,6 +2591,7 @@ export class Game {
         continue
       }
       if (this.shootEgg(b)) continue
+      if (this.shootFloe(b)) continue
       if (this.shootEvents(b)) continue
       if (this.shootGhost(b)) continue
       for (const e of this.enemies) {
@@ -3709,6 +3723,11 @@ export class Game {
     // World 4 ends with the escape up out of the planet instead (escape.ts).
     if (this.stage === 20 && this.envId === "grave" && !this.reduced) {
       this.tickEscape(dt)
+      return
+    }
+    // World 5 ends with the core settling and the sea freezing over (leviice.ts).
+    if (this.frostEnding()) {
+      this.tickFrostEnd(dt)
       return
     }
     this.finaleT += dt
@@ -5196,6 +5215,7 @@ export interface Game
     FrostCoreMethods,
     FrostLifeMethods,
     LeviThawMethods,
+    LeviIceMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5214,4 +5234,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, leviIceMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
