@@ -4,6 +4,7 @@ import { sectorFor } from "@/game/sectors"
 import { paintSolarScene } from "@/game/solar-scene"
 import { paintAtmosphere } from "@/game/atmosphere"
 import { paintUnderworld, paintUnderworldStage } from "@/game/underworld"
+import { paintFrost } from "@/game/frostworld"
 import { paintEntryLife, paintHoleLife, paintMagmaLife, paintSurfaceLife } from "@/game/worlds"
 
 // Backgrounds: world plates, stars, the title screen and warp/landing scenery.
@@ -126,6 +127,11 @@ export const drawWorldMethods = {
       const won = this.stage === 20 && (this.mode === "finale" || this.mode === "warp")
       const snapped = this.time - this.bqSiphonBroke < 0.6 ? 0.6 * (1 - (this.time - this.bqSiphonBroke) / 0.6) : 0
       paintUnderworld(ctx, this.stage, this.time, this.reduced, this.player.alive ? this.player : null, won ? 1 : snapped, this.bqSiphon)
+      return true
+    }
+    // World 5: deeper into the cold each stage (see frostworld.ts).
+    if (this.envId === "frost") {
+      paintFrost(ctx, this.stage, this.time, this.reduced, this.plates.get("frost") ?? null)
       return true
     }
     // World 3: the dive into the planet, deeper each stage (see atmosphere.ts).

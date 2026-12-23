@@ -4789,7 +4789,10 @@ export class Game {
       else if (this.mode === "intro") this.drawIntro(ctx)
       else if (this.mode === "ending") this.drawEndingScene(ctx)
       else if (this.mode === "victory") this.drawEnding(ctx)
-      else this.drawPlayWorld(ctx)
+      else {
+        this.drawPlayWorld(ctx)
+        this.drawEdgeFrost(ctx)
+      }
       if (this.holeExitT >= 0) this.drawHoleExit(ctx)
     } finally {
       ctx.restore()
