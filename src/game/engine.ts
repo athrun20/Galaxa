@@ -258,6 +258,14 @@ export class Game {
   // formed), and the column her dive is locked onto.
   bqPools: { x: number; t: number }[] = []
   bqDiveX = 80
+  // The Brood Queen drawing on the power core: 1 while her link to it holds
+  // (healing her), her health when it began, and when it was last broken.
+  bqSiphon = 0
+  bqSiphonHp = 0
+  bqSiphonTop = 0
+  // Seconds until a wall egg pushes out of the hive in her fight.
+  wallEggNext = 6
+  bqSiphonBroke = -9
   // Her arrival (how far her wings have unfolded) and death (torn wings
   // fluttering away, and the fall clock last frame).
   bqUnfold = 1

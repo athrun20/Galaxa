@@ -20,6 +20,20 @@ const COCOON_Y = 60
 export const BROOD_FALL = 3.2
 const TEAR = 0.9
 const FALL_PULL = 120
+// Her siphon (phase 2+): when the link to the power core takes hold and
+// lets go, how fast it heals her (a share of her life a second), how much
+// she may heal at most in one go, and how much harm breaks the link.
+const SIPHON_ON = 0.22
+const SIPHON_OFF = 0.9
+const SIPHON_HEAL = 0.035
+const SIPHON_MOST = 0.08
+const SIPHON_BREAK = 0.05
+// Where the power core is (see underworld.ts).
+const CORE_X = W / 2
+const CORE_Y = 34
+// Where she hangs while she drinks, low enough that the link shows.
+const SIPHON_Y = 90
+
 // Seconds from an egg being laid to it hatching into a drone.
 const EGG_HATCH = 3.0
 // Acid pools on the floor: how long they last, how long before they burn
@@ -178,6 +192,59 @@ export const broodMethods = {
     e.open = k > 0.66
   },
 
+  /* The siphon (phase 2+): she flies up beneath the power core and reaches
+     a link of its light down into herself, healing while it holds. Enough
+     damage while it holds breaks it: it snaps, she reels, and the core
+     flares free. */
+  runBroodSiphon(this: Game, e: Enemy, k: number): void {
+    this.bossPose = "attack"
+    if (k < SIPHON_ON) {
+      const d = k / SIPHON_ON
+      const s = d * d * (3 - 2 * d)
+      e.x = lerp(this.bossFromX, CORE_X, s)
+      e.y = lerp(clamp(this.bossFromY, 32, 100), SIPHON_Y, s)
+      this.bossWind = Math.max(this.bossWind, 0.5)
+      this.bqSiphon = 0
+      return
+    }
+    if (!e.shotA) {
+      e.shotA = true
+      this.bqSiphonHp = e.hp
+      this.bqSiphonTop = e.hp
+      this.bqSiphon = 1
+      this.sfx.bqScreech()
+    }
+    e.x = CORE_X + Math.sin(this.time * 3) * 2
+    e.y = SIPHON_Y + Math.sin(this.time * 5) * 1.5
+    // Open to harm while she drinks (hits count double).
+    e.open = this.bqSiphon === 1 && k < SIPHON_OFF
+    if (this.bqSiphon === 1 && k < SIPHON_OFF) {
+      // Broken by enough harm while it holds.
+      if (this.bqSiphonTop - e.hp >= e.hpMax * SIPHON_BREAK) {
+        this.bqSiphon = 0
+        this.bqSiphonBroke = this.time
+        e.open = false
+        this.sfx.ccGlitch(0.4)
+        this.bump(0.45)
+        this.burst(e.x, e.y - 16, "#9affe0", 10)
+        this.burst(CORE_X, CORE_Y, "#e8fff8", 8)
+        return
+      }
+      // Healing, at most so much in one go (and never past her phase).
+      const cap = Math.min(e.hpMax, this.bqSiphonHp + e.hpMax * SIPHON_MOST)
+      const tier = this.bossPhase(e)
+      const before = e.hp
+      e.hp = Math.min(cap, e.hp + (e.hpMax * SIPHON_HEAL) / 60)
+      if (this.bossPhase(e) < tier) e.hp = before
+      this.bqSiphonTop = Math.max(this.bqSiphonTop, e.hp)
+      if (!this.reduced && Math.random() < 0.6) this.mote(e.x + (Math.random() - 0.5) * 24, e.y - 10 + (Math.random() - 0.5) * 20, Math.random() < 0.5 ? "#9affe0" : "#3ac8a0")
+      return
+    }
+    // Let go (or broken): she drops back, shaking off the light.
+    this.bqSiphon = 0
+    if (this.time - this.bqSiphonBroke < 1) e.x += Math.sin(this.time * 40) * 1.5
+  },
+
   // Every frame of her fight: acid pools burning out or burning the player,
   // and ichor dripping from her wounds.
   tickBrood(this: Game, e: Enemy, dt: number): void {
@@ -248,6 +315,41 @@ export const broodMethods = {
     const e = this.enemies.find((q) => this.isBrood(q) && q.alive)
     if (!e) return
     const t = this.time
+    // The siphon: a crackling link of the core's light reaching down into
+    // her, motes of it running along it.
+    if (this.bqSiphon === 1) {
+      const x0 = CORE_X
+      const y0 = CORE_Y + 9
+      const x1 = e.x
+      const y1 = e.y - 16
+      const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0)))
+      for (let i = 0; i <= n; i++) {
+        const f = i / n
+        const wob = Math.sin(f * 9 + t * 30) * 1.5 * Math.sin(f * Math.PI)
+        const x = Math.round(x0 + (x1 - x0) * f + wob)
+        const y = Math.round(y0 + (y1 - y0) * f)
+        ctx.fillStyle = "rgba(90, 255, 200, 0.22)"
+        ctx.fillRect(x - 3, y, 7, 1)
+        ctx.fillStyle = "#3ac8a0"
+        ctx.fillRect(x - 1, y, 3, 1)
+        ctx.fillStyle = (i + Math.floor(t * 40)) % 6 < 2 ? "#ffffff" : "#9affe0"
+        ctx.fillRect(x, y, 1, 1)
+      }
+      // Where it pours into her: a bright, flickering knot of light.
+      const r = 2 + (Math.floor(t * 20) % 2)
+      ctx.fillStyle = "rgba(154, 255, 224, 0.4)"
+      ctx.fillRect(Math.round(x1) - r - 1, Math.round(y1) - r - 1, r * 2 + 3, r * 2 + 3)
+      ctx.fillStyle = "#e8fff8"
+      ctx.fillRect(Math.round(x1) - 1, Math.round(y1) - 1, 3, 3)
+    } else if (t - this.bqSiphonBroke < 0.3) {
+      // Just snapped: broken ends flicking away.
+      ctx.fillStyle = "#e8fff8"
+      const spread = (t - this.bqSiphonBroke) * 60
+      for (let i = 0; i < 10; i++) {
+        const f = i / 9
+        ctx.fillRect(Math.round(CORE_X + (Math.random() - 0.5) * (4 + spread)), Math.round(CORE_Y + 10 + f * (e.y - 26 - CORE_Y)), 1, 2)
+      }
+    }
     const floor = Math.round(this.player.y) + 2
     // Acid pools: a bubbling green puddle on the floor, faint while it
     // forms, with fumes curling up off it once it burns.

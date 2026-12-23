@@ -120,8 +120,10 @@ export const drawWorldMethods = {
     // World 4: down into the planet, deeper each stage (see underworld.ts).
     if (this.envId === "grave") {
       // (The power source blazes once the Brood Queen is beaten.)
-      const flare = this.stage === 20 && (this.mode === "finale" || this.mode === "warp") ? 1 : 0
-      paintUnderworld(ctx, this.stage, this.time, this.reduced, this.player.alive ? this.player : null, flare)
+      // (and flares a moment when you break her link to it).
+      const won = this.stage === 20 && (this.mode === "finale" || this.mode === "warp")
+      const snapped = this.time - this.bqSiphonBroke < 0.6 ? 0.6 * (1 - (this.time - this.bqSiphonBroke) / 0.6) : 0
+      paintUnderworld(ctx, this.stage, this.time, this.reduced, this.player.alive ? this.player : null, won ? 1 : snapped, this.bqSiphon)
       return true
     }
     // World 3: the dive into the planet, deeper each stage (see atmosphere.ts).

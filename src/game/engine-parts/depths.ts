@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { W, clamp } from "./shared"
+import { type Enemy, W, clamp, easeInOut, lerp } from "./shared"
 
 /* World 4's sounds and dangers, down in the planet.
    Sound: a quiet bed for each place (the shared roar, low), and now and
@@ -10,7 +10,10 @@ import { W, clamp } from "./shared"
      18, the tunnels: dart traps. A slot in a wall glows and ticks, then a
          dart shoots straight across the corridor.
      19, the caves: falling rock. A shadow grows on the floor where it will
-         land, ringed in red, then it crashes down there. */
+         land, ringed in red, then it crashes down there.
+   Bugs from the rock: in the caves, half the swarm crawls out of cracks in
+   the walls instead of flying in. In the hive, in the Brood Queen's fight
+   (phase 2 on), eggs in the walls push out and hatch too. */
 
 export type Dart = { x: number; y: number; dir: number; t: number }
 export type Rockfall = { x: number; y: number; t: number }
@@ -25,6 +28,11 @@ const DART_SPEED = 150
 const ROCK_WARN = 1.3
 const ROCK_LIE = 1.2
 const ROCK_HIT = 8
+// How long a bug's crack glows in the wall before it breaks out, the share
+// of its way in spent crawling out of the rock, and the hive's wall eggs.
+const CRACK_WARN = 0.8
+const CRAWL = 0.22
+const WALL_EGG_GAP = [9, 13]
 
 export const depthsMethods = {
   // How loud the quiet bed of sound is in world 4 (the shared roar).
@@ -34,11 +42,70 @@ export const depthsMethods = {
     return [0.06, 0.12, 0.07, 0.07, 0.1][clamp(this.stage - 16, 0, 4)] ?? 0
   },
 
+  // Whether this bug crawls out of a cave wall to join the swarm.
+  crawlsOut(this: Game, e: Enemy): boolean {
+    return this.stage === 19 && this.envId === "grave" && e.kind !== "mega" && e.id % 2 === 0 && !e.onePass
+  },
+
+  // Where its crack is: low in the wall's rock, on its side of the cave.
+  crackAt(this: Game, e: Enemy): { x: number; y: number; dir: number } {
+    const dir = e.diveSide < 0 ? -1 : 1
+    const y = 34 + ((e.id * 37) % 96)
+    return { x: dir < 0 ? 14 : W - 15, y, dir }
+  },
+
+  // Its way in: it shoulders out of the rock in jerks, then flies to its spot.
+  sampleCrawl(this: Game, e: Enemy, u: number, slotX: number, slotY: number): { x: number; y: number } {
+    const c = this.crackAt(e)
+    const out = c.x - c.dir * 10
+    if (u < CRAWL) {
+      const k = u / CRAWL
+      const step = Math.floor(k * 4) / 4 + easeInOut((k * 4) % 1) / 4
+      return { x: lerp(c.x, out, step), y: c.y + Math.sin(k * 20) * 0.8 }
+    }
+    const k = easeInOut((u - CRAWL) / (1 - CRAWL))
+    const arc = Math.sin(k * Math.PI) * 10
+    return { x: lerp(out, slotX, k), y: lerp(c.y, slotY, k) - arc }
+  },
+
   tickDepths(this: Game, dt: number): void {
     if (this.envId !== "grave") {
       this.darts = []
       this.rockfalls = []
       return
+    }
+    // Rubble as a bug breaks out of the cave wall.
+    if (this.stage === 19 && !this.reduced) {
+      for (const e of this.enemies) {
+        if (!e.alive || e.state !== "enter" || !this.crawlsOut(e) || e.t > CRAWL) continue
+        if (Math.random() < 0.35) {
+          const c = this.crackAt(e)
+          this.mote(c.x - c.dir * 3, c.y + (Math.random() - 0.5) * 6, Math.random() < 0.5 ? "#5a4a5e" : "#8a7a86", 0.35)
+        }
+      }
+    }
+    // The hive's wall eggs, pushing out in the Brood Queen's fight.
+    if (this.stage === 20 && this.wave === "boss" && this.mode === "playing" && this.bossFall <= 0 && this.player.alive) {
+      const q = this.enemies.find((m) => this.isBrood(m) && m.alive)
+      if (q && this.bossPhase(q) >= 2) {
+        this.wallEggNext -= dt
+        if (this.wallEggNext <= 0) {
+          const [lo, hi] = WALL_EGG_GAP
+          this.wallEggNext = (lo ?? 9) + Math.random() * ((hi ?? 13) - (lo ?? 9))
+          const left = Math.random() < 0.5
+          const x = left ? 12 : W - 12
+          const y = 44 + Math.random() * 60
+          const egg = this.armTagged(x, y, left ? 18 : -18, 6, "egg")
+          if (egg) {
+            egg.arc = this.time + 3.4
+            egg.wide = y + 4
+          }
+          this.burst(x, y, "#e8f0c0", 5)
+          this.sfx.bqLay()
+        }
+      }
+    } else {
+      this.wallEggNext = 6
     }
     const live = this.mode === "playing"
     // The sounds of the place.
@@ -121,6 +188,27 @@ export const depthsMethods = {
   },
 
   drawDepths(this: Game, ctx: CanvasRenderingContext2D): void {
+    // Cracks in the cave walls glowing just before a bug breaks out.
+    if (this.stage === 19 && this.envId === "grave") {
+      for (const e of this.enemies) {
+        if (!e.alive || !this.crawlsOut(e)) continue
+        const soon = e.state === "wait" && e.enterDelay < CRACK_WARN
+        const going = e.state === "enter" && e.t < CRAWL
+        if (!soon && !going) continue
+        const c = this.crackAt(e)
+        const g = going ? 1 : 1 - e.enterDelay / CRACK_WARN
+        const len = Math.round(2 + g * 6)
+        ctx.fillStyle = going ? "#ffb060" : Math.floor(this.time * 10) % 2 === 0 ? "#c86030" : "#6a2a18"
+        for (let i = 0; i < len; i++) {
+          const zig = (i % 3) - 1
+          ctx.fillRect(Math.round(c.x + zig), Math.round(c.y - len / 2 + i), 1, 1)
+        }
+        if (g > 0.5) {
+          ctx.fillStyle = "rgba(255, 150, 70, 0.25)"
+          ctx.fillRect(Math.round(c.x - 2), Math.round(c.y - len / 2 - 1), 5, len + 2)
+        }
+      }
+    }
     for (const d of this.darts) {
       if (d.t < DART_WARN) {
         // The slot in the wall, glowing, blinking faster as it's about to

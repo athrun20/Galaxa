@@ -434,9 +434,9 @@ export const bossAiMethods = {
       // Phase 2 brings her eggs and acid pools, phase 3 her dive.
       const script: BossMove[] =
         tier >= 3
-          ? ["dive", "acid", "lay", "sting", "dive", "swarm"]
+          ? ["dive", "acid", "siphon", "lay", "sting", "dive", "swarm"]
           : tier >= 2
-            ? ["lay", "acid", "sting", "sweep"]
+            ? ["lay", "acid", "siphon", "sting", "sweep"]
             : ["acid", "sting", "sweep"]
       // Each phase starts its script from the top (the step counters are shared with the Void).
       if (tier !== this.vdTier) {
@@ -544,7 +544,7 @@ export const bossAiMethods = {
         if (this.bossAct === "hover") pace *= tier >= 3 ? 0.35 : 0.5
         else if (this.bossAct === "flare" || this.bossAct === "barrage" || this.bossAct === "nova") pace *= tier >= 3 ? 0.7 : 0.88
       }
-      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, copy: 4.2, ghosts: 4.8, ram: 3.6, plunge: PLUNGE }
+      const table: Record<BossMove, number> = { sweep: 2.48, center: 2.38, dive: 2.5, cross: 2.28, reposition: 1.62, feint: 2.38, flare: 2.68, nova: 2.9, ice: 2.72, glaze: 2.8, rift: 2.84, cannons: 2.8, barrage: 2.7, overload: 3.05, hover: 2.7, drones: 2.55, meteor: 2.7, beam: 2.85, acid: 2.45, sting: 2.65, swarm: 2.75, solar: 4.6, ring: 6.4, swoop: 5.2, shard: 3.05, glacier: 4.8, breath: 4.6, surge: 5.4, slam: 3.1, eyes: 3.6, burst: 2.9, firebreath: 4.2, rain: 5.2, bay: 3.0, well: 4.4, lash: 3.4, lay: 3.0, siphon: 3.4, copy: 4.2, ghosts: 4.8, ram: 3.6, plunge: PLUNGE }
       this.bossActDur = table[this.bossAct] * pace
       // The plunge keeps its full length, so each flare keeps its full warning.
       if (this.bossAct === "plunge") this.bossActDur = PLUNGE
@@ -581,6 +581,7 @@ export const bossAiMethods = {
     else if (e.pattern === 3 && this.bossAct === "swarm") this.runBroodSwarm(e, k)
     else if (e.pattern === 3 && this.bossAct === "sweep") this.runBroodRest(e, k)
     else if (e.pattern === 3 && this.bossAct === "lay") this.runBroodLay(e, k)
+    else if (e.pattern === 3 && this.bossAct === "siphon") this.runBroodSiphon(e, k)
     else if (e.pattern === 3 && this.bossAct === "dive") this.runBroodDive(e, k)
     else if (this.bossAct === "center") this.runCenter(e, k, tier)
     else if (this.bossAct === "dive") {
