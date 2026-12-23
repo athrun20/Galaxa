@@ -7,10 +7,10 @@ import { type RGB, canvas, dither, fbm, hash, muteLane, put, rgb, scrollStrip } 
          aurora rippling over it and glints on its ice.
      22: the ice rings: flying along the planet's frozen rings, boulders of
          ice on both sides, the planet's edge beside them.
-     23: skimming the surface: low over a glacier at dusk, blue crevasses,
-         frozen lakes, ridges and rocks.
-     24: the blizzard: snow blowing sideways over a dim ice field, seracs
-         looming out of the white, gusts thickening it.
+     23: skimming the surface: low over a glacier at sunrise, gold and blue
+         snow, crevasses, frozen lakes mirroring the sky, ridges of rock.
+     24: the blizzard: snow blowing sideways over a dim ice field, spires of
+         ice, and the ghosts of huge dead things showing between gusts.
      25: the Leviathan's lair: a frozen sea broken into floes, black water
          between them, something huge under the ice.
    Each place is a strip painted once in hard pixels that wraps top to
@@ -21,7 +21,7 @@ const STRIP = 192
 const wrapY = (y: number) => ((Math.round(y) % STRIP) + STRIP) % STRIP
 
 type Glint = { x: number; y: number }
-type Scene = { strip: HTMLCanvasElement | null; back: HTMLCanvasElement | null; glints: Glint[] }
+type Scene = { strip: HTMLCanvasElement | null; back: HTMLCanvasElement | null; glints: Glint[]; ghost: HTMLCanvasElement | null }
 
 function make(paint: (img: ImageData, glints: Glint[]) => void, lane: number, opaque = true): { strip: HTMLCanvasElement | null; glints: Glint[] } {
   const c = canvas(W, STRIP)
@@ -44,30 +44,50 @@ function band(tones: RGB[], v: number, x: number, y: number): RGB {
   return tones[Math.max(0, Math.min(tones.length - 1, Math.floor(f)))] ?? tones[0]!
 }
 
-// A boulder of ice: a lumpy round shape lit from the top left, dark rim,
-// bright highlight.
-function iceRock(img: ImageData, cx: number, cy: number, r: number, seed: number, wrap = true): void {
-  const tones = ["#0e2446", "#1e4a80", "#3a78b0", "#7ab4e0", "#c8ecff"].map(rgb)
-  const R = Math.ceil(r * 1.3)
+// A chunk of ice (or frozen rock) with flat, cut faces: a few corners at
+// random distances, each face shaded by which way it turns to the light
+// (from the top left), a flat top, a bright edge where it catches the
+// light, a dark one where it turns away.
+function facetRock(img: ImageData, cx: number, cy: number, r: number, seed: number, wrap = true, rock = false): void {
+  const tones = rock ? ["#121016", "#26222c", "#423c48", "#66606c", "#8e8894"].map(rgb) : ["#0c2244", "#1c4478", "#3874ac", "#78b4e0", "#d4f0ff"].map(rgb)
+  const cap = ["#9ac8e8", "#d4f0ff"].map(rgb)
+  const corners = 5 + Math.floor(hash(seed, 1, 281) * 4)
+  const rad = Array.from({ length: corners }, (_, k) => r * (0.62 + hash(seed, k, 282) * 0.5))
+  const spin = hash(seed, 2, 283) * Math.PI * 2
+  const edgeAt = (a: number) => {
+    const f = (((a - spin) / (Math.PI * 2)) % 1 + 1) % 1 * corners
+    const k0 = Math.floor(f) % corners
+    const k1 = (k0 + 1) % corners
+    return (rad[k0] ?? r) + ((rad[k1] ?? r) - (rad[k0] ?? r)) * (f - Math.floor(f))
+  }
+  const inside = (x: number, y: number) => Math.hypot(x, y) <= edgeAt(Math.atan2(y, x))
+  const R = Math.ceil(r * 1.2)
   for (let y = -R; y <= R; y++) {
     for (let x = -R; x <= R; x++) {
+      if (!inside(x, y)) continue
       const a = Math.atan2(y, x)
-      const edge = r * (0.8 + 0.35 * fbm((a + Math.PI) * 1.3, seed * 0.37, seed, 9, 99))
-      const d = Math.hypot(x, y)
-      if (d > edge) continue
-      const lit = (-0.6 * x - 0.8 * y) / edge
-      const facet = Math.floor((a + Math.PI) / 1.1 + seed) % 2 === 0 ? 0.12 : 0
-      let v = 0.45 + lit * 0.45 + facet
-      if (d > edge - 1.2) v = 0.05
+      const d = Math.hypot(x, y) / edgeAt(a)
+      // Which face: its middle direction against the light.
+      const f = Math.floor((((a - spin) / (Math.PI * 2)) % 1 + 1) % 1 * corners)
+      const mid = spin + ((f + 0.5) / corners) * Math.PI * 2
+      const lit = -(Math.cos(mid) * 0.7 + Math.sin(mid) * 0.7)
+      const v = d < 0.42 ? 0.68 : 0.45 + lit * 0.4
+      let c = band(tones, v, x + 64 + seed, y + 64)
+      if (rock && d < 0.5 && fbm((x + seed) / 2, y / 2, 284, 99, 99) > 0.45) c = band(cap, 0.3 + lit * 0.4, x, y)
+      if (!inside(x + 1, y + 1)) c = tones[0]!
+      else if (!inside(x - 1, y - 1)) c = rock ? tones[4]! : rgb("#ffffff")
       const py = wrap ? wrapY(cy + y) : Math.round(cy + y)
-      put(img, Math.round(cx + x), py, band(tones, v, x + 64, y + 64))
+      put(img, Math.round(cx + x), py, c)
     }
   }
 }
 
 // A crevasse: a crack in the ice, widest in the middle and closing to a
-// point at each end, a snowy lip on its lit side, deep blue inside.
-function crevasse(img: ImageData, x0: number, y0: number, len: number, angle: number, w: number, seed: number, deep: RGB, wall: RGB, lip: RGB): void {
+// point at each end. Inside, layers of blue: a sunlit lip and pale wall on
+// one side, deepening to navy, the far wall in shadow.
+function crevasse(img: ImageData, x0: number, y0: number, len: number, angle: number, w: number, seed: number): void {
+  const layers = ["#f6d8bc", "#a8d8f4", "#5c9ad0", "#2a5c9c", "#123468", "#06142e"].map(rgb)
+  const shade = rgb("#1c3062")
   let x = x0
   let y = y0
   let a = angle
@@ -79,36 +99,45 @@ function crevasse(img: ImageData, x0: number, y0: number, len: number, angle: nu
     if (width <= 0) continue
     const xi = Math.round(x)
     const yi = wrapY(y)
-    put(img, xi - 1, yi, lip)
-    for (let k = 0; k < width; k++) put(img, xi + k, yi, k === 0 && width > 1 ? wall : k === width - 1 && width > 2 ? wall : deep)
-    put(img, xi + width, yi, mix(wall, lip, 0.35))
+    put(img, xi - 1, yi, layers[0]!)
+    for (let k = 0; k < width; k++) {
+      const depth = width === 1 ? 4 : Math.min(5, 1 + Math.round((k / (width - 1)) * 4))
+      put(img, xi + k, yi, layers[depth]!)
+    }
+    put(img, xi + width, yi, shade)
+    put(img, xi + width + 1, yi, mix(shade, rgb("#5a6aa0"), 0.5))
   }
 }
 
-/* 22: the ice rings. A fixed back (space and the planet's edge) and a
-   strip of the rings over it: dust bands and boulders of ice, thick at the
-   sides, thin in the gap down the middle. */
+/* 22: the ice rings. A fixed back (space and the planet, banded, with a
+   bright rim) and a strip of the rings over it: lanes of dust in blue,
+   gold and lilac, brighter on the sunlit side, and cut chunks of ice and
+   frozen rock, thick at the sides, thin in the gap down the middle. */
 function rings(): Scene {
   const back = canvas(W, H)
   const bg = back?.getContext("2d")
   if (back && bg) {
     const img = bg.createImageData(W, H)
     const sky = rgb("#030816")
+    const body = ["#081630", "#14305a", "#265684", "#4a86b4", "#8ac0e0", "#d0ecfa"].map(rgb)
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         let c = sky
         if (hash(x, y, 221) > 0.994) c = hash(x, y, 222) > 0.5 ? rgb("#d6f4ff") : rgb("#6a90c0")
-        // The planet's edge, off to the right, lit from the left.
-        const dx = x - (W + 60)
+        // The planet, off to the right, lit from the left: bands of cloud,
+        // swirls of storm, a soft edge of air.
+        const dx = x - (W + 56)
         const dy = y - 70
-        const d = Math.hypot(dx, dy)
-        if (d < 120) {
-          const lit = Math.max(0, -dx / 120)
-          const bands = fbm(x / 60, y / 9, 223, 8, 99)
-          const tones = ["#0a1a33", "#1a3a66", "#3a6a9a", "#7aa8d0", "#c0e0f4"].map(rgb)
-          c = band(tones, lit * 0.8 + bands * 0.3 - (d > 117 ? 0.2 : 0), x, y)
-          if (d > 118) c = rgb("#8ac8f0")
-        }
+        const d = Math.hypot(dx, dy) / 122
+        if (d < 1) {
+          const lit = Math.max(0, -dx / 122) * Math.sqrt(1 - d * d) + 0.1
+          const bands = 0.5 + 0.5 * Math.sin(y * 0.22 + fbm(x / 20, y / 10, 223, 99, 99) * 4)
+          const storm = fbm(x / 8, y / 5, 224, 99, 99)
+          let v = lit * 0.75 + bands * 0.18
+          if (storm > 0.62) v += 0.22
+          c = band(body, v, x, y)
+          if (d > 0.975) c = mix(c, rgb("#a8e0ff"), 0.7)
+        } else if (d < 1.03) c = mix(sky, rgb("#4a8ac0"), (1.03 - d) / 0.03 * 0.6)
         put(img, x, y, c)
       }
     }
@@ -116,186 +145,244 @@ function rings(): Scene {
   }
   const { strip, glints } = make(
     (img, glints) => {
-      const dust = ["#1a3050", "#2e4e78", "#4a74a0", "#7aa0c8"].map(rgb)
+      const lanes = [
+        ["#16263e", "#28446a", "#426896", "#7096c0"],
+        ["#2a2620", "#4a4232", "#766a4c", "#a89a72"],
+        ["#221c32", "#3a3054", "#5c5080", "#8a7cb0"],
+      ].map((l) => l.map(rgb))
       for (let y = 0; y < STRIP; y++) {
         for (let x = 0; x < W; x++) {
-          // Thick at the sides, a gap down the middle; bands along the rings.
           const side = Math.min(1, Math.abs(x - W / 2) / 70)
-          // Ringlets: lanes of dust along the rings, some thick, some faint.
-          const lanes = 0.5 + 0.5 * Math.sin(x * 0.8 + fbm(x / 7, 0, 224, 23, 1) * 9)
-          const dens = side * side * (0.35 + 0.45 * lanes) + fbm(x / 3, y / 10, 225, 54, 19) * 0.3
+          const wav = x + fbm(x / 7, y / 24, 224, 23, 8) * 8
+          const lane = Math.floor(wav / 7)
+          const ringlet = 0.5 + 0.5 * Math.sin(wav * 0.9)
+          const dens = side * side * (0.35 + 0.45 * ringlet) + fbm(x / 3, y / 8, 225, 54, 24) * 0.3
           if (dens + dither(x, y) * 0.3 < 0.5) continue
-          put(img, x, y, band(dust, (dens - 0.45) * 1.6, x, y))
+          const tones = lanes[((lane % 3) + 3) % 3]!
+          // The sun's side (left) brighter.
+          const sun = x < W / 2 ? 0.18 : -0.05
+          put(img, x, y, band(tones, (dens - 0.45) * 1.6 + sun, x, y))
         }
       }
-      for (let i = 0; i < 46; i++) {
+      for (let i = 0; i < 40; i++) {
         const left = i % 2 === 0
         const x = left ? 4 + hash(i, 1, 226) * 38 : W - 4 - hash(i, 1, 226) * 38
         const y = hash(i, 2, 226) * STRIP
         const r = 2 + hash(i, 3, 226) * (i % 5 === 0 ? 7 : 4)
-        iceRock(img, x, y, r, i + 1)
-        if (r > 4) glints.push({ x: Math.round(x - r * 0.3), y: wrapY(y - r * 0.4) })
+        facetRock(img, x, y, r, i + 1, true, i % 4 === 1)
+        if (r > 4 && i % 4 !== 1) glints.push({ x: Math.round(x - r * 0.4), y: wrapY(y - r * 0.4) })
       }
-      for (let i = 0; i < 5; i++) iceRock(img, 50 + hash(i, 4, 227) * 60, hash(i, 5, 227) * STRIP, 1 + hash(i, 6, 227), i + 60)
+      for (let i = 0; i < 5; i++) facetRock(img, 50 + hash(i, 4, 227) * 60, hash(i, 5, 227) * STRIP, 1.5 + hash(i, 6, 227), i + 60)
     },
     120,
     false,
   )
-  return { strip, back, glints }
+  return { strip, back, glints, ghost: null }
 }
 
-/* 23: skimming a glacier at dusk: snow in blue shade, crevasses, frozen
-   lakes, ridges and dark rocks poking through. */
+/* 23: skimming a glacier at sunrise: the sun low on the left, so every
+   rise in the snow is gold on one side and blue on the other, wind ripples,
+   crevasses with layered blue walls, frozen lakes mirroring the pink sky,
+   and ridges of dark rock casting long shadows. */
 function glacier(): Scene {
   const { strip, glints } = make((img, glints) => {
-    const snow = ["#2a4a70", "#3e6890", "#5a86ac", "#7aa4c8", "#a0c4e0"].map(rgb)
+    const snow = ["#1a2c5c", "#2c4480", "#4a62a0", "#7a84b8", "#b2a4c4", "#e2bab4", "#f8d6b4"].map(rgb)
+    const hgt = (x: number, y: number) => fbm(x / 30, y / 24, 231, 99, 8) * 1.2 + fbm(x / 12, y / 12, 232, 99, 16) * 0.15
+    const shade = new Float32Array(W * STRIP)
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
-        const drift = fbm(x / 26, y / 18, 231, 7, 11)
-        const ripple = fbm(x / 6, y / 3, 232, 27, 64) * 0.2
-        put(img, x, y, band(snow, drift * 0.85 + ripple, x, y))
+        // Light from the low sun on the left: slopes facing it glow.
+        const slope = hgt(x - 1, y - 0.5) - hgt(x + 1, y + 0.5)
+        const ripple = Math.sin(x * 0.45 + y * 0.8 + fbm(x / 14, y / 16, 233, 99, 12) * 6) * 0.04
+        const v = 0.42 + slope * 2.4 + ripple + (1 - x / W) * 0.14
+        shade[y * W + x] = v
+        put(img, x, y, band(snow, v, x, y))
       }
     }
-    // Frozen lakes: smooth dark ice, cracked, with a snowy rim.
-    const lakes = [
-      [24, 40, 14, 22],
-      [130, 120, 16, 26],
-      [36, 160, 10, 14],
-    ]
-    const lakeTones = ["#0e2a4a", "#16385e", "#1e4a76", "#2e6090"].map(rgb)
-    for (const [cx, cy, rx, ry] of lakes) {
-      for (let y = -ry - 2; y <= ry + 2; y++) {
-        for (let x = -rx - 2; x <= rx + 2; x++) {
-          const d = (x * x) / (rx * rx) + (y * y) / (ry * ry)
-          if (d > 1.25) continue
-          const py = wrapY((cy ?? 0) + y)
-          if (d > 1) put(img, (cx ?? 0) + x, py, rgb("#b0d4ec"))
-          else put(img, (cx ?? 0) + x, py, band(lakeTones, 0.9 - d * 0.6 + (x < 0 && y < 0 ? 0.15 : 0), x + 99, y + 99))
+    // Rock ridges: their long shadows first (down and to the right, away
+    // from the sun), then the rock: dark, its sunlit edge warm.
+    const rocks: [number, number, number][] = []
+    for (let i = 0; i < 5; i++) {
+      const left = i % 2 === 0
+      const x0 = left ? 6 + hash(i, 1, 239) * 18 : W - 26 + hash(i, 1, 239) * 18
+      const y0 = hash(i, 2, 239) * STRIP
+      const n = 3 + Math.floor(hash(i, 3, 239) * 4)
+      for (let k = 0; k < n; k++) rocks.push([x0 + (hash(i, k, 250) - 0.5) * 8, y0 + k * 3.5 + hash(i, k, 251) * 3, 1.5 + hash(i, k, 240) * 3.5])
+    }
+    for (const [cx, cy, r] of rocks) {
+      for (let s = 1; s < 9; s++) {
+        for (let yy = -r; yy <= r; yy++) {
+          for (let xx = -r; xx <= r; xx++) {
+            if (xx * xx + yy * yy > r * r) continue
+            const px = Math.round(cx + xx + s * 1.2)
+            const py = wrapY(cy + yy + s * 0.7)
+            if (px < 0 || px >= W) continue
+            put(img, px, py, band(snow, (shade[py * W + px] ?? 0.5) - 0.32, px, py))
+          }
         }
       }
-      for (let k = 0; k < 5; k++) {
-        let x = (cx ?? 0) + (hash(k, cx ?? 0, 233) - 0.5) * (rx ?? 0)
-        let y = (cy ?? 0) + (hash(k, cy ?? 0, 234) - 0.5) * (ry ?? 0)
+    }
+    for (const [cx, cy, r] of rocks) {
+      for (let yy = -r; yy <= r; yy++) {
+        for (let xx = -r; xx <= r; xx++) {
+          const e = r * (0.75 + 0.35 * hash(Math.round(xx + cx), Math.round(yy), 241))
+          if (Math.hypot(xx, yy) > e) continue
+          let c = rgb(xx + yy < -r * 0.6 ? "#c89070" : xx + yy < 0 ? "#4a3a44" : "#221a24")
+          if (yy < -r * 0.4 && hash(Math.round(cx + xx), Math.round(cy + yy), 242) > 0.5) c = rgb("#f0d0c0")
+          put(img, Math.round(cx + xx), wrapY(cy + yy), c)
+        }
+      }
+    }
+    // Frozen lakes, mirroring the dawn: pink at the top to violet to deep
+    // blue, a streak of sun across them, cracks, a sunlit snowy rim.
+    const lakes = [
+      [24, 44, 18, 11],
+      [134, 124, 18, 13],
+      [30, 160, 12, 8],
+    ]
+    const sky = ["#1c2a5a", "#3a3a7a", "#6a4a8a", "#a46a96", "#d89aa4", "#f4c4b0"].map(rgb)
+    for (const [cx = 0, cy = 0, rx = 1, ry = 1] of lakes) {
+      for (let y = -ry - 2; y <= ry + 2; y++) {
+        for (let x = -rx - 2; x <= rx + 2; x++) {
+          const a = Math.atan2(y, x)
+          const shore = 1 + (fbm(a * 1.5 + 9, cx, 259, 99, 99) - 0.5) * 0.6
+          const d = ((x * x) / (rx * rx) + (y * y) / (ry * ry)) / (shore * shore)
+          if (d > 1.3) continue
+          const py = wrapY(cy + y)
+          if (d > 1) {
+            put(img, cx + x, py, rgb(x < 0 ? "#f6d4bc" : "#6a7ab0"))
+            continue
+          }
+          let c = band(sky, 0.85 - (y + ry) / (ry * 2) * 0.9, x + 99, y + 99)
+          if (Math.abs(y + ry * 0.15) < 1 && Math.abs(x) < rx * 0.7) c = rgb("#fff0d8")
+          put(img, cx + x, py, c)
+        }
+      }
+      for (let k = 0; k < 4; k++) {
+        let x = cx + (hash(k, cx, 233) - 0.5) * rx
+        let y = cy + (hash(k, cy, 234) - 0.5) * ry
         let a = hash(k, 7, 235) * Math.PI * 2
         for (let s = 0; s < 14; s++) {
           a += (hash(k, s, 236) - 0.5) * 0.9
           x += Math.cos(a)
           y += Math.sin(a)
-          const d = ((x - (cx ?? 0)) / (rx ?? 1)) ** 2 + ((y - (cy ?? 0)) / (ry ?? 1)) ** 2
-          if (d > 0.95) break
-          put(img, Math.round(x), wrapY(y), rgb("#6aa0cc"))
+          if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 0.92) break
+          put(img, Math.round(x), wrapY(y), rgb("#e8d8f0"))
         }
       }
-      glints.push({ x: (cx ?? 0) - Math.round((rx ?? 0) * 0.4), y: wrapY((cy ?? 0) - (ry ?? 0) * 0.5) })
+      glints.push({ x: cx - Math.round(rx * 0.3), y: wrapY(cy - ry * 0.15) })
     }
-    // Crevasses, deep blue, running with the ice.
-    const deep = rgb("#040c1c")
-    const wall = rgb("#12306a")
-    const lip = rgb("#c4e2f6")
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 18; i++) {
       const left = i % 2 === 0
       const x = left ? 4 + hash(i, 1, 238) * 40 : W - 4 - hash(i, 1, 238) * 40
-      const y = hash(i, 2, 238) * STRIP
-      const len = 16 + hash(i, 3, 238) * 40
-      const angle = (left ? 1 : -1) * (0.25 + hash(i, 4, 238) * 0.5)
-      crevasse(img, x, y, len, angle, i % 4 === 0 ? 4 : i % 2 ? 2 : 3, i + 1, deep, wall, lip)
+      crevasse(img, x, hash(i, 2, 238) * STRIP, 16 + hash(i, 3, 238) * 38, (left ? 1 : -1) * (0.25 + hash(i, 4, 238) * 0.5), i % 4 === 0 ? 5 : i % 2 ? 3 : 4, i + 1)
     }
-    // Pressure ridges: short rows of bumps, lit on top, shaded under.
-    for (let i = 0; i < 18; i++) {
-      const x0 = hash(i, 1, 238) * W
-      const y0 = hash(i, 2, 238) * STRIP
-      for (let k = 0; k < 6; k++) {
-        const x = Math.round(x0 + k * 3)
-        put(img, x, wrapY(y0 + k * 0.5), rgb("#b8dcf0"))
-        put(img, x + 1, wrapY(y0 + k * 0.5), rgb("#b8dcf0"))
-        put(img, x, wrapY(y0 + 1 + k * 0.5), rgb("#2a4a70"))
-        put(img, x + 1, wrapY(y0 + 1 + k * 0.5), rgb("#2a4a70"))
-      }
+    for (let i = 0; i < 26; i++) {
+      const x = Math.round(hash(i, 8, 240) * W)
+      const y = Math.round(hash(i, 9, 240) * STRIP)
+      if ((shade[y * W + x] ?? 0) > 0.55) glints.push({ x, y })
     }
-    // Dark rocks poking through the ice, with snow on top.
-    for (let i = 0; i < 6; i++) {
-      const cx = i % 2 === 0 ? 6 + hash(i, 3, 239) * 22 : W - 6 - hash(i, 3, 239) * 22
-      const cy = hash(i, 4, 239) * STRIP
-      const r = 4 + hash(i, 5, 239) * 4
-      for (let yy = -r * 1.4; yy <= r * 1.4; yy++) {
-        for (let xx = -r; xx <= r; xx++) {
-          const edge = r * (0.6 + 0.5 * fbm(xx / 3, yy / 3, 300 + i, 9, 9))
-          if (Math.hypot(xx, yy / 1.4) > edge) continue
-          const snowy = fbm((cx + xx) / 3, (cy + yy) / 3, 310 + i, 60, 70) > 0.55 && yy < 0
-          const c = snowy ? rgb("#c8e4f4") : xx + yy * 0.5 > 0 ? rgb("#161a24") : rgb("#3a404e")
-          put(img, Math.round(cx + xx), wrapY(cy + yy), c)
-        }
-      }
-    }
-    for (let i = 0; i < 20; i++) glints.push({ x: Math.round(hash(i, 8, 240) * W), y: Math.round(hash(i, 9, 240) * STRIP) })
-  }, 110)
-  return { strip, back: null, glints }
+  }, 120)
+  return { strip, back: null, glints, ghost: null }
 }
 
-/* 24: the blizzard: a dim, grey-blue ice field with seracs (jagged blocks
-   of ice) standing up out of it, their shadows to the lower right. The
-   snow and fog go over it live. */
+/* 24: the blizzard: a dim ice field with spires of ice standing up out of
+   it, leaning away, lit on one face, shadowed on the other, their shadows
+   streaking off. Behind the snow, a ghost layer: the ribs of something huge
+   and long dead, and broken frozen pillars, that show only between gusts. */
 function blizzard(): Scene {
-  const { strip, glints } = make((img) => {
-    const field = ["#1a2a3e", "#24384e", "#30465e", "#3e5670", "#4e6882"].map(rgb)
+  const { strip, glints } = make((img, glints) => {
+    const field = ["#141e30", "#1c2a40", "#263a52", "#324a64", "#405a76"].map(rgb)
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
-        const v = fbm(x / 20, y / 14, 241, 8, 14) * 0.8 + fbm(x / 4, y / 9, 242, 40, 22) * 0.25
+        const v = fbm(x / 20, y / 16, 241, 99, 12) * 0.8 + fbm(x / 4, y / 8, 242, 40, 24) * 0.25 + Math.sin(x * 0.4 + y * 1.1) * 0.04
         put(img, x, y, band(field, v, x, y))
       }
     }
-    const tones = ["#14243a", "#2a4466", "#4a6e94", "#7aa0c4", "#b0d0e8"].map(rgb)
-    for (let i = 0; i < 18; i++) {
+    const lit = ["#46688e", "#6a8eb4", "#98bad8"].map(rgb)
+    const dark = ["#18283e", "#24385a", "#34507a"].map(rgb)
+    const spires: [number, number, number, number][] = []
+    for (let i = 0; i < 10; i++) {
       const left = i % 2 === 0
-      const cx = left ? 6 + hash(i, 1, 243) * 34 : W - 6 - hash(i, 1, 243) * 34
+      const cx = left ? 8 + hash(i, 1, 243) * 26 : W - 8 - hash(i, 1, 243) * 26
       const cy = hash(i, 2, 243) * STRIP
-      const r = 5 + hash(i, 3, 243) * 6
-      // A jagged outline: a few corners at random distances.
-      const corners = 6 + Math.floor(hash(i, 4, 243) * 3)
-      const rad = Array.from({ length: corners }, (_, k) => r * (0.55 + hash(i, k, 244) * 0.6))
-      const inside = (x: number, y: number) => {
-        const a = (Math.atan2(y, x) + Math.PI * 2) % (Math.PI * 2)
-        const f = (a / (Math.PI * 2)) * corners
-        const k0 = Math.floor(f) % corners
-        const k1 = (k0 + 1) % corners
-        const e = (rad[k0] ?? r) + ((rad[k1] ?? r) - (rad[k0] ?? r)) * (f - Math.floor(f))
-        return Math.hypot(x, y * 0.8) <= e
-      }
-      const R = Math.ceil(r * 1.6)
-      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (inside(x, y)) put(img, Math.round(cx + x + 4), wrapY(cy + y + 5), rgb("#0e1622"))
-      for (let y = -R; y <= R; y++) {
-        for (let x = -R; x <= R; x++) {
-          if (!inside(x, y)) continue
-          // Faces by direction: lit to the top left, dark to the lower right,
-          // a bright ridge where they meet.
-          const a = Math.atan2(y, x)
-          const face = Math.floor(((a + Math.PI) / (Math.PI * 2)) * corners + i) % corners
-          const lit = -Math.cos(a + 0.8)
-          let v = 0.45 + lit * 0.35 + (face % 2 ? 0.08 : -0.04)
-          if (!inside(x + 1, y + 1)) v = 0.1
-          if (!inside(x - 1, y - 1)) v = 0.95
-          put(img, Math.round(cx + x), wrapY(cy + y), band(tones, v, x + 40, y + 40))
-        }
+      const n = 1 + Math.floor(hash(i, 3, 243) * 3)
+      for (let k = 0; k < n; k++) spires.push([cx + (k - 1) * 8 + hash(i, k, 244) * 3, cy + k * 6, 18 + hash(i, k, 245) * 18, 4 + hash(i, k, 246) * 4])
+    }
+    // Shadows, then the spires (lower ones in front).
+    for (const [cx, cy, h, w] of spires) {
+      for (let s = 0; s < h * 0.9; s++) {
+        const k = 1 - s / (h * 0.9)
+        const half = Math.max(0, Math.round(w * k))
+        for (let x = -half; x <= half; x++) put(img, Math.round(cx + x + s * 0.8), wrapY(cy + s * 0.5 + 1), rgb("#0c1422"))
       }
     }
+    spires.sort((a, b) => a[1] - b[1])
+    for (const [cx, cy, h, w] of spires) {
+      // From its base up to its tip, leaning up and a little left.
+      for (let s = 0; s < h; s++) {
+        const k = 1 - s / h
+        const half = Math.max(0, w * k)
+        const mx = cx - s * 0.18
+        const y = wrapY(cy - s)
+        for (let x = -Math.ceil(half); x <= Math.ceil(half); x++) {
+          if (Math.abs(x) > half + 0.3) continue
+          const leftFace = x < 0
+          const t = (Math.abs(x) / Math.max(1, half)) * 0.6 + (s / h) * 0.4
+          let c = leftFace ? band(lit, 0.9 - t * 0.6, x + 40, s) : band(dark, 0.3 + (1 - t) * 0.4, x + 40, s)
+          if (x === 0 || x === -1) c = leftFace ? lit[2]! : c
+          put(img, Math.round(mx + x), y, c)
+        }
+      }
+      put(img, Math.round(cx - h * 0.18), wrapY(cy - h), rgb("#eaf6ff"))
+    }
+    for (let i = 0; i < 12; i++) glints.push({ x: Math.round(hash(i, 5, 247) * W), y: Math.round(hash(i, 6, 247) * STRIP) })
   }, 90)
-  return { strip, back: null, glints }
+  // The ghost layer, on its own so it can come and go with the storm.
+  const { strip: ghost } = make(
+    (img) => {
+      const bone = ["#0e1824", "#1a2838", "#2a3e54"].map(rgb)
+      // Ribs: long curved arcs reaching in from the left, one after another.
+      for (let i = 0; i < 6; i++) {
+        const y0 = i * 32 + 6
+        for (let s = 0; s < 70; s++) {
+          const x = -6 + s
+          const y = y0 + Math.sin((s / 70) * Math.PI) * -14 + s * 0.15
+          const thick = 3 - s / 35
+          for (let k = -Math.ceil(thick); k <= Math.ceil(thick); k++) put(img, x, wrapY(y + k), bone[k < 0 ? 2 : k === 0 ? 1 : 0]!)
+        }
+      }
+      // Broken frozen pillars on the right.
+      for (let i = 0; i < 4; i++) {
+        const cx = W - 16 - hash(i, 1, 248) * 18
+        const cy = i * 48 + 10 + hash(i, 2, 248) * 20
+        const h = 18 + hash(i, 3, 248) * 14
+        for (let y = 0; y < h; y++) {
+          const broken = y > h - 4 && hash(i, y, 249) > 0.5
+          if (broken) continue
+          for (let x = -4; x <= 4; x++) put(img, Math.round(cx + x), wrapY(cy + y), bone[x < -2 ? 2 : x > 2 ? 0 : 1]!)
+        }
+      }
+    },
+    0,
+    false,
+  )
+  return { strip, back: null, glints, ghost }
 }
 
-/* 25: the frozen sea: floes of dark ice with bright broken edges, black
-   water between them, frozen bubbles, and a huge dark shape under the ice. */
+/* 25: the frozen sea: floes of dark ice with frosted, broken edges, black
+   water between them, frozen bubbles, and a huge dark shape under the ice.
+   Live over it: shafts of light and glowing things drifting in the deep. */
 function frozenSea(): Scene {
   const { strip, glints } = make((img, glints) => {
-    // Floe centres on a jittered grid that wraps top to bottom.
     const pts: [number, number, number][] = []
     for (let gy = 0; gy < 6; gy++) {
       for (let gx = 0; gx < 5; gx++) {
         pts.push([gx * 36 + 6 + hash(gx, gy, 251) * 26, gy * 32 + 4 + hash(gx, gy, 252) * 24, hash(gx, gy, 253)])
       }
     }
-    const ice = ["#0a1830", "#12264a", "#1a3662", "#26487a"].map(rgb)
+    const ice = ["#0a1830", "#12264a", "#1a3662", "#26487a", "#34608e"].map(rgb)
     const water = rgb("#02050c")
-    const rim = rgb("#7ab4e0")
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
         let d1 = 1e9
@@ -312,13 +399,13 @@ function frozenSea(): Scene {
           }
         }
         const gap = d2 - d1
-        // Something huge under the ice: a long dark body winding down.
         const body = Math.abs(x - (W / 2 + Math.sin((y / STRIP) * Math.PI * 2) * 34)) < 12 + Math.sin((y / STRIP) * Math.PI * 4) * 3
         let c: RGB
         if (gap < 1.6) c = water
-        else if (gap < 2.6) c = rim
+        else if (gap < 2.6) c = hash(x, y, 257) > 0.55 ? rgb("#e4f6ff") : rgb("#7ab4e0")
+        else if (gap < 4) c = band(ice, 0.75, x, y)
         else {
-          const v = 0.2 + tone * 0.5 + fbm(x / 9, y / 9, 254, 18, 21) * 0.4
+          const v = 0.2 + tone * 0.45 + fbm(x / 9, y / 8, 254, 18, 24) * 0.4
           c = band(ice, v, x, y)
           if (body) c = mix(c, rgb("#02060e"), 0.55)
         }
@@ -326,7 +413,6 @@ function frozenSea(): Scene {
         if (gap < 1.6 && hash(x, y, 255) > 0.93) glints.push({ x, y })
       }
     }
-    // Frozen bubbles and fine cracks in the floes.
     for (let i = 0; i < 70; i++) {
       const x = Math.round(hash(i, 1, 256) * W)
       const y = Math.round(hash(i, 2, 256) * STRIP)
@@ -334,7 +420,7 @@ function frozenSea(): Scene {
       if (i % 3 === 0) put(img, x + 1, y, rgb("#3a6a98"))
     }
   }, 100)
-  return { strip, back: null, glints: glints.filter((_, i) => i % 3 === 0).slice(0, 60) }
+  return { strip, back: null, glints: glints.filter((_, i) => i % 3 === 0).slice(0, 60), ghost: null }
 }
 
 type Scenes = Record<22 | 23 | 24 | 25, Scene>
@@ -347,21 +433,135 @@ function prepare(): Scenes {
 // How fast each place streams by (pixels a second).
 const SPEED: Record<number, number> = { 22: 16, 23: 14, 24: 22, 25: 5 }
 
-// Big chunks of ice passing close by in the rings (stage 22), made once.
-let chunks: (HTMLCanvasElement | null)[] | null = null
-function chunkSprites(): (HTMLCanvasElement | null)[] {
-  if (chunks) return chunks
-  chunks = [7, 9, 12].map((r, i) => {
-    const s = r * 3
-    const c = canvas(s, s)
-    const g = c?.getContext("2d")
-    if (!c || !g) return null
-    const img = g.createImageData(s, s)
-    iceRock(img, s / 2, s / 2, r, 80 + i, false)
-    g.putImageData(img, 0, 0)
-    return c
-  })
-  return chunks
+/* The near layer: things passing close to the ship, faster than the
+   ground, at the sides: chunks of ice and rock in the rings, wisps of
+   snow blown off the glacier, shards of floating ice over the sea. Made
+   once. */
+type Near = { img: HTMLCanvasElement | null; x: number; speed: number; gap: number }
+let nears: Record<number, Near[]> | null = null
+function sprite(w: number, h: number, paint: (img: ImageData) => void): HTMLCanvasElement | null {
+  const c = canvas(w, h)
+  const g = c?.getContext("2d")
+  if (!c || !g) return null
+  const img = g.createImageData(w, h)
+  paint(img)
+  g.putImageData(img, 0, 0)
+  return c
+}
+function nearLayer(n: number): Near[] {
+  if (!nears) {
+    const chunk = (r: number, seed: number, rock: boolean) => sprite(r * 3, r * 3, (img) => facetRock(img, r * 1.5, r * 1.5, r, seed, false, rock))
+    const wisp = (w: number, seed: number) =>
+      sprite(w, 10, (img) => {
+        for (let y = 0; y < 10; y++) {
+          for (let x = 0; x < w; x++) {
+            const k = Math.sin((x / w) * Math.PI) * (1 - Math.abs(y - 5) / 5)
+            if (k + (hash(x, y, seed) - 0.5) * 0.5 < 0.35) continue
+            const o = (y * w + x) * 4
+            img.data[o] = 240
+            img.data[o + 1] = 230
+            img.data[o + 2] = 236
+            img.data[o + 3] = Math.round(80 + k * 120)
+          }
+        }
+      })
+    nears = {
+      22: [
+        { img: chunk(9, 91, false), x: -8, speed: 46, gap: 150 },
+        { img: chunk(13, 92, true), x: W - 28, speed: 58, gap: 210 },
+        { img: chunk(7, 93, false), x: 4, speed: 64, gap: 260 },
+        { img: chunk(11, 94, false), x: W - 22, speed: 40, gap: 180 },
+      ],
+      23: [
+        { img: wisp(34, 95), x: -6, speed: 44, gap: 160 },
+        { img: wisp(28, 96), x: W - 26, speed: 52, gap: 200 },
+      ],
+      25: [
+        { img: chunk(6, 97, false), x: 2, speed: 18, gap: 220 },
+        { img: chunk(8, 98, false), x: W - 22, speed: 14, gap: 260 },
+      ],
+    }
+  }
+  return nears[n] ?? []
+}
+
+function paintNear(ctx: CanvasRenderingContext2D, n: number, time: number): void {
+  const list = nearLayer(n)
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i]
+    if (!p?.img) continue
+    const span = H + p.gap
+    const y = ((time * p.speed + i * 97) % span) - p.img.height
+    if (y > H) continue
+    ctx.drawImage(p.img, p.x, Math.round(y))
+  }
+}
+
+/* The light of each place: cold starlight in the rings, the low sun over
+   the glacier (warm from the top left), the whiteout's flat glare in the
+   blizzard, deep blue closing in over the sea. */
+function paintLight(ctx: CanvasRenderingContext2D, n: number, time: number): void {
+  if (n === 22) {
+    const g = ctx.createLinearGradient(0, 0, W, 0)
+    g.addColorStop(0, "rgba(255, 236, 200, 0.08)")
+    g.addColorStop(0.5, "rgba(255, 236, 200, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+  } else if (n === 23) {
+    const g = ctx.createRadialGradient(-10, 10, 4, -10, 10, 190)
+    g.addColorStop(0, "rgba(255, 196, 140, 0.3)")
+    g.addColorStop(0.5, "rgba(255, 160, 130, 0.08)")
+    g.addColorStop(1, "rgba(255, 160, 130, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+  } else if (n === 24) {
+    ctx.fillStyle = `rgba(214, 228, 242, ${0.06 + blizzardGust(time) * 0.08})`
+    ctx.fillRect(0, 0, W, H)
+  } else if (n === 25) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 130)
+    g.addColorStop(0, "rgba(2, 8, 24, 0)")
+    g.addColorStop(1, "rgba(2, 8, 24, 0.5)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+  }
+}
+
+// Under the frozen sea (25): slow shafts of light slanting down through the
+// ice, and soft glowing things drifting in the deep.
+let glowDot: HTMLCanvasElement | null | undefined
+function paintDeep(ctx: CanvasRenderingContext2D, time: number): void {
+  for (let i = 0; i < 3; i++) {
+    const x = ((time * 4 + i * 60) % (W + 80)) - 40
+    ctx.globalAlpha = 0.05 + 0.03 * Math.sin(time * 0.7 + i)
+    ctx.fillStyle = "#7ac8ff"
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x + 14, 0)
+    ctx.lineTo(x + 54, H)
+    ctx.lineTo(x + 30, H)
+    ctx.closePath()
+    ctx.fill()
+  }
+  if (glowDot === undefined) {
+    glowDot = canvas(9, 9)
+    const g = glowDot?.getContext("2d")
+    if (g) {
+      const r = g.createRadialGradient(4.5, 4.5, 0, 4.5, 4.5, 4.5)
+      r.addColorStop(0, "rgba(150, 255, 230, 0.9)")
+      r.addColorStop(0.4, "rgba(80, 220, 210, 0.35)")
+      r.addColorStop(1, "rgba(80, 220, 210, 0)")
+      g.fillStyle = r
+      g.fillRect(0, 0, 9, 9)
+    }
+  }
+  if (!glowDot) return
+  for (let i = 0; i < 9; i++) {
+    const x = (i * 41 + Math.sin(time * 0.3 + i * 1.7) * 14 + 400) % W
+    const y = (i * 53 + time * (3 + (i % 3)) + Math.cos(time * 0.4 + i) * 6) % H
+    ctx.globalAlpha = 0.35 + 0.3 * Math.sin(time * 1.6 + i * 2.1)
+    ctx.drawImage(glowDot, Math.round(x) - 4, Math.round(y) - 4)
+  }
+  ctx.globalAlpha = 1
 }
 
 // Glints: tiny sparkles on the ice, each catching the light now and then.
@@ -495,19 +695,20 @@ export function paintFrostStage(ctx: CanvasRenderingContext2D, stage: number, ti
     ctx.fillRect(0, 0, W, H)
   }
   ctx.globalAlpha = 1
-  if (calm || alpha < 0.5) return
-  paintGlints(ctx, scene.glints, off, time)
-  if (n === 22) {
-    // Big chunks close by, passing faster.
-    const sprites = chunkSprites()
-    for (let i = 0; i < 4; i++) {
-      const s = sprites[i % sprites.length]
-      if (!s) continue
-      const y = ((time * (40 + i * 9) + i * 70) % (H + 60)) - 40
-      const x = i % 2 === 0 ? -10 + i * 3 : W - s.width + 10 - i * 3
-      ctx.drawImage(s, x, Math.round(y))
-    }
+  if (calm || alpha < 0.5) {
+    paintLight(ctx, n, time)
+    return
   }
+  if (n === 25) paintDeep(ctx, time)
+  paintGlints(ctx, scene.glints, off, time)
+  // The ghosts in the storm show only between gusts.
+  if (scene.ghost) {
+    ctx.globalAlpha = 0.25 + (1 - blizzardGust(time)) * 0.45
+    scrollStrip(ctx, scene.ghost, -off)
+    ctx.globalAlpha = 1
+  }
+  paintLight(ctx, n, time)
+  paintNear(ctx, n, time)
   if (n === 23) paintSnow(ctx, time, 10, 6)
   if (n === 24) paintStorm(ctx, time)
   if (n === 25) {
