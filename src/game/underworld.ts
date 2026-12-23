@@ -417,128 +417,217 @@ function ruins(): Scene {
   }, 120)
 }
 
-/* 18: the temple's tunnels: block walls (their tops, and their inner faces
-   dropping to the floor), pillars standing out from them, torches on the
-   faces, carved panels of the Queen with gold in her eyes; a mosaic floor,
-   bones, rubble and webs in the corners; doorways into darkness. */
+/* 18: the temple's tunnels, going ever down: walls of big dressed blocks
+   with a carved frieze along their edge, panels of the Queen (gold in her
+   eyes) and niches holding urns; inner faces dropping into shadow, with
+   carved pilasters, roots hanging down them and torches on them; square
+   pillars with capitals; a floor of worn flagstones of every size, a runner
+   of dim gold diamonds, flights of steps down across the corridor, a pit
+   where the floor has fallen in; bones, rubble, broken pots and webs. */
 function tunnels(): Scene {
   return make((img, lights) => {
-    const block = ["#3a3028", "#42362c", "#4a3e32"].map(rgb) as RGB[]
-    const mortar = rgb("#1a140e")
+    const TOP = 28
+    const FACE = 38
+    const STAIRS = [62, 158]
+    const stairAt = (y: number) => STAIRS.find((s0) => y >= s0 && y < s0 + 14)
+    // Each row of flagstones split at its own places.
+    const flag = (x: number, y: number) => {
+      const row = Math.floor(y / 10)
+      let edge = FACE
+      let k = 0
+      while (edge <= x) {
+        edge += 12 + Math.floor(hash(row, k, 131) * 12)
+        k++
+      }
+      const start = edge - (12 + Math.floor(hash(row, k - 1, 131) * 12))
+      return { id: k + row * 17, left: x === Math.max(FACE, start), right: x === edge - 1, top: y % 10 === 0, bottom: y % 10 === 9 }
+    }
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
-        const fromL = x
-        const fromR = W - 1 - x
-        const top = fromL < 30 || fromR < 30
-        const face = !top && (fromL < 36 || fromR < 36)
-        if (top) {
-          const bx = Math.floor((x + (Math.floor(y / 8) % 2) * 6) / 12)
-          const by = Math.floor(y / 8)
-          const m = (x + (Math.floor(y / 8) % 2) * 6) % 12 === 0 || y % 8 === 0
-          let c = m ? mortar : (block[Math.floor(hash(bx, by, 51) * 3)] as RGB)
-          if (!m && hash(bx, by, 53) > 0.85 && dither(x, y) < 0.4) c = rgb("#2e4a26")
-          // The top's edge, lit.
-          if (fromL === 29 || fromR === 29) c = rgb("#7a644c")
-          put(img, x, y, c)
-        } else if (face) {
-          // The inner face, dropping away into shadow; courses of stone.
-          const d = fromL < 36 ? fromL - 30 : fromR - 30
-          const shade = ["#5a4836", "#4a3a2a", "#3e3022", "#32261a", "#281e14", "#1e160e"][d] ?? "#1e160e"
-          put(img, x, y, rgb(y % 6 === 0 ? "#1a120c" : shade))
+        const d = Math.min(x, W - 1 - x)
+        if (d < TOP) {
+          // The wall's top: big blocks, each bevelled.
+          const row = Math.floor(y / 10)
+          const bx = Math.floor((d + (row % 2) * 7) / 14)
+          const ix = (d + (row % 2) * 7) % 14
+          const iy = y % 10
+          const shade = hash(bx + (x > 80 ? 50 : 0), row, 51)
+          let c = shade < 0.33 ? "#3a3028" : shade < 0.66 ? "#42362c" : "#4a3e32"
+          if (iy === 0 || ix === 0) c = "#5a4a3a"
+          if (iy === 9 || ix === 13) c = "#1a140e"
+          if (shade > 0.9 && dither(x, y) < 0.45) c = "#2e4a26"
+          // The frieze along the edge: a band of carved zigzag, gold-dim.
+          if (d >= TOP - 6 && d < TOP - 1) {
+            const z = (y + (d - (TOP - 6)) * 2) % 8
+            c = d === TOP - 6 || d === TOP - 2 ? "#5a4a3a" : z === 0 || z === 4 ? "#8a6a30" : "#2a2018"
+          }
+          if (d === TOP - 1) c = "#7a644c"
+          put(img, x, y, rgb(c))
+        } else if (d < FACE) {
+          // The inner face, dropping into shadow, courses of stone, a carved
+          // pilaster every so often.
+          const k = d - TOP
+          let c = ["#5e4c3a", "#524232", "#46382a", "#3c3024", "#32281e", "#2a2018", "#221a12", "#1c150e", "#16100a", "#120c08"][k] ?? "#120c08"
+          const pil = ((y + (x > 80 ? 12 : 0)) % 24) < 3
+          if (pil && k < 7) c = k < 2 ? "#7a644c" : "#4a3e30"
+          if (y % 7 === 0 && !pil) c = "#140e08"
+          put(img, x, y, rgb(c))
         } else {
-          // The floor: worn tiles in a mosaic, a runner of dim gold
-          // diamonds down the middle, a border along each wall.
-          const fx = x - 36
-          const tile = fx % 8 === 0 || y % 8 === 0
+          const st = stairAt(y)
+          if (st !== undefined) {
+            // A flight of steps down: each lit along its edge, its riser in
+            // shadow.
+            const k = (y - st) % 3
+            put(img, x, y, rgb(k === 0 ? "#5a4632" : k === 1 ? "#2e241a" : "#120e0a"))
+            continue
+          }
+          const f = flag(x, y)
+          const n = hash(f.id, 7, 133)
+          let c = n < 0.3 ? "#1a1510" : n < 0.7 ? "#1e1812" : "#221b14"
+          if (f.top || f.left) c = "#2a2118"
+          if (f.bottom || f.right) c = "#0a0806"
+          // Worn smooth down the middle; dust in the corners.
+          if (!f.top && !f.left && !f.bottom && !f.right && dither(x, y) < 0.06) c = "#2e2418"
+          // The runner of gold diamonds.
           const mid = Math.abs(x - W / 2)
           const dy = ((y % 16) + 16) % 16
-          const diamond = mid + Math.abs(dy - 8) <= 4 && mid + Math.abs(dy - 8) >= 3
-          let c = tile ? "#0e0a08" : dither(x, y) < 0.12 ? "#1e1812" : "#181410"
-          if (diamond) c = "#3a2c18"
-          if (fx === 2 || W - 1 - x === 38) c = "#3a2c18"
+          const dd = mid + Math.abs(dy - 8)
+          if (dd <= 4 && dd >= 3) c = "#4a3618"
+          if (dd === 0) c = "#8a6a30"
           put(img, x, y, rgb(c))
         }
       }
     }
-    // Shadow along the foot of each face.
+    // Shadow at the foot of each face, and under each step's edge.
     for (let y = 0; y < STRIP; y++) {
-      for (let k = 0; k < 3; k++) {
-        if (dither(k, y) < 0.7 - k * 0.2) {
-          tone(img, 36 + k, y, 0.4)
-          tone(img, W - 37 - k, y, 0.4)
+      for (let k = 0; k < 4; k++) {
+        if (dither(k, y) < 0.8 - k * 0.2) {
+          tone(img, FACE + k, y, 0.45)
+          tone(img, W - 1 - FACE - k, y, 0.45)
         }
       }
     }
-    // Pillars standing out from the walls into the corridor.
-    for (let i = 0; i < 4; i++) {
-      for (const [x0, y0] of [
-        [30, 8 + i * 48],
-        [W - 40, 32 + i * 48],
-      ] as const) {
-        stoneBlock(img, x0, y0, 10, 10, ["#1e160e", "#4a3e32", "#56483a", "#7a644c"], 0, x0 + y0)
-        // Its shadow on the floor.
-        for (let k = 0; k < 4; k++) for (let y = 0; y < 10; y++) if (dither(k, y) < 0.8 - k * 0.2) tone(img, x0 < 80 ? x0 + 10 + k : x0 - 1 - k, y0 + y + 2, 0.5)
+    // A pit where the floor has given way: blackness, broken stone at its
+    // rim, cracks running out.
+    const pit = { x: 54, y: 112 }
+    for (let yy = -6; yy <= 6; yy++) {
+      for (let xx = -9; xx <= 9; xx++) {
+        const r = Math.hypot(xx / 9, yy / 6) + (hash(xx, yy, 137) - 0.5) * 0.25
+        if (r < 0.75) put(img, pit.x + xx, wrapY(pit.y + yy), rgb("#000000"))
+        else if (r < 0.95) put(img, pit.x + xx, wrapY(pit.y + yy), rgb(yy < 0 ? "#120c08" : "#3a2e22"))
       }
     }
-    // Carved panels on the wall tops: the Queen and her brood, her eyes set
-    // with gold.
+    for (let k = 0; k < 4; k++) {
+      let x = pit.x + (k - 1.5) * 6
+      let y = pit.y + (k < 2 ? -6 : 6)
+      for (let m = 0; m < 6; m++) {
+        const nx = x + (hash(k, m, 139) - 0.5) * 4
+        const ny = y + (k < 2 ? -2 : 2)
+        line(img, x, y, nx, ny, rgb("#0a0806"))
+        x = nx
+        y = ny
+      }
+    }
+    // Square pillars with capitals, standing out from the faces.
+    for (let i = 0; i < 4; i++) {
+      for (const [x0, y0] of [
+        [TOP + 2, 6 + i * 48],
+        [W - TOP - 14, 30 + i * 48],
+      ] as const) {
+        if (stairAt(y0) !== undefined || stairAt(y0 + 12) !== undefined) continue
+        stoneBlock(img, x0, y0, 12, 12, ["#1e160e", "#4a3e32", "#56483a", "#8a7258"], 0, x0 + y0)
+        stoneBlock(img, x0 + 3, y0 + 3, 6, 6, ["#2a2018", "#5a4a3a", "#66543e", "#9a8264"], 0, x0 + y0 + 1)
+        for (let k = 0; k < 4; k++) for (let y = 0; y < 12; y++) if (dither(k, y) < 0.8 - k * 0.2) tone(img, x0 < 80 ? x0 + 12 + k : x0 - 1 - k, y0 + y + 2, 0.5)
+      }
+    }
+    // On the wall tops: panels of the Queen and her brood (her eyes set with
+    // gold), and niches holding urns.
     const carve = rgb("#6e5a44")
     const deep = rgb("#1e160e")
     for (let i = 0; i < 4; i++) {
       const y = 20 + i * 48
-      for (const x0 of [3, W - 27]) {
-        for (let yy = 0; yy < 22; yy++) for (let xx = 0; xx < 24; xx++) put(img, x0 + xx, wrapY(y + yy), yy === 0 || xx === 0 ? deep : xx === 23 || yy === 21 ? carve : rgb("#2e2418"))
-        const big = i % 2 === 0
-        const cx = x0 + 12
+      for (const [x0, flip] of [
+        [2, i % 2],
+        [W - 24, (i + 1) % 2],
+      ] as const) {
+        if (flip) {
+          // A niche: a dark recess with an urn, a glint of gold beside it.
+          for (let yy = 0; yy < 16; yy++) for (let xx = 0; xx < 18; xx++) put(img, x0 + xx + 2, wrapY(y + yy + 3), rgb(yy === 0 || xx === 0 ? "#0a0604" : yy === 15 || xx === 17 ? "#6e5a44" : "#140e08"))
+          egg(img, x0 + 11, y + 11, 3.5, 4, ["#1e120a", "#6a3a1e", "#9a5a2c", "#c88a4a"])
+          blob(img, x0 + 11, y + 6, 1.5, 0.8, rgb("#3a2010"))
+          put(img, x0 + 5, wrapY(y + 15), rgb("#f0c040"))
+          put(img, x0 + 6, wrapY(y + 15), rgb("#a07a20"))
+          continue
+        }
+        for (let yy = 0; yy < 22; yy++) for (let xx = 0; xx < 22; xx++) put(img, x0 + xx, wrapY(y + yy), yy === 0 || xx === 0 ? deep : xx === 21 || yy === 21 ? carve : rgb("#2e2418"))
+        const cx = x0 + 11
         const cy = y + 11
-        blob(img, cx, cy + 2, big ? 4 : 3, big ? 6 : 4, carve)
-        blob(img, cx, cy - (big ? 6 : 4), 2, 2, carve)
+        blob(img, cx, cy + 2, 4, 6, carve)
+        blob(img, cx, cy - 6, 2, 2, carve)
         for (let k = -1; k <= 1; k++) {
           line(img, cx - 2, cy + k * 3, cx - 8, cy + k * 3 - 2, carve)
           line(img, cx + 2, cy + k * 3, cx + 8, cy + k * 3 - 2, carve)
         }
-        if (big) {
-          line(img, cx - 1, cy - 8, cx - 4, cy - 10, carve)
-          line(img, cx + 1, cy - 8, cx + 4, cy - 10, carve)
-          put(img, cx - 1, wrapY(cy - 6), rgb("#f0c040"))
-          put(img, cx + 1, wrapY(cy - 6), rgb("#f0c040"))
-        }
+        line(img, cx - 1, cy - 8, cx - 4, cy - 10, carve)
+        line(img, cx + 1, cy - 8, cx + 4, cy - 10, carve)
+        put(img, cx - 1, wrapY(cy - 6), rgb("#f0c040"))
+        put(img, cx + 1, wrapY(cy - 6), rgb("#f0c040"))
       }
     }
-    // Doorways: gaps in the wall into darkness.
+    // Roots hanging down the faces from cracks above.
+    for (let i = 0; i < 5; i++) {
+      const y0 = 10 + i * 38
+      const left = i % 2 === 0
+      let x = left ? TOP - 1 : W - TOP
+      let y = y0
+      for (let m = 0; m < 9; m++) {
+        put(img, Math.round(x), wrapY(y), rgb(m % 3 === 2 ? "#5a3e24" : "#3a2614"))
+        x += left ? 1 : -1
+        y += hash(i, m, 141) > 0.5 ? 1 : 0
+      }
+    }
+    // Doorways: gaps in the wall into darkness, steps leading in.
     for (const [x0, y0] of [
       [0, 2],
-      [W - 30, 98],
+      [W - TOP, 98],
     ] as const) {
-      for (let yy = 0; yy < 14; yy++) for (let xx = 2; xx < 30; xx++) put(img, x0 + xx, wrapY(y0 + yy), rgb(yy === 0 ? "#7a644c" : "#050302"))
+      for (let yy = 0; yy < 14; yy++) {
+        for (let xx = 0; xx < TOP; xx++) {
+          const into = x0 === 0 ? TOP - xx : xx
+          put(img, x0 + xx, wrapY(y0 + yy), rgb(yy === 0 ? "#7a644c" : into < 6 && into % 2 === 0 ? "#2e241a" : "#050302"))
+        }
+      }
     }
     // Bones, rubble and broken pots by the walls; webs in the corners.
     const bone = rgb("#c8bca0")
     for (let i = 0; i < 6; i++) {
       const y = 12 + i * 32 + hash(i, 1, 57) * 10
-      const x = i % 2 === 0 ? 40 + hash(i, 2, 57) * 6 : W - 44 - hash(i, 2, 57) * 6
+      if (stairAt(y) !== undefined) continue
+      const x = i % 2 === 0 ? 44 + hash(i, 2, 57) * 6 : W - 48 - hash(i, 2, 57) * 6
       if (i % 3 === 0) {
-        // A skull and a bone.
         blob(img, x, y, 2, 2, bone)
         put(img, Math.round(x - 1), wrapY(y), rgb("#2a2018"))
         put(img, Math.round(x + 1), wrapY(y), rgb("#2a2018"))
         line(img, x + 3, y + 3, x + 7, y + 1, bone)
+        line(img, x + 2, y + 5, x + 5, y + 6, bone)
       } else if (i % 3 === 1) {
-        for (let k = 0; k < 5; k++) blob(img, x + (hash(i, k, 59) - 0.5) * 8, y + (hash(i, k, 61) - 0.5) * 6, 1, 1, rgb(k % 2 ? "#4a3e32" : "#2e261e"))
+        for (let k = 0; k < 6; k++) blob(img, x + (hash(i, k, 59) - 0.5) * 9, y + (hash(i, k, 61) - 0.5) * 6, 1, 1, rgb(k % 2 ? "#4a3e32" : "#2e261e"))
       } else {
         egg(img, x, y, 2.5, 2.5, ["#1e120a", "#6a3a1e", "#8a5028", "#b06a34"])
         put(img, Math.round(x + 3), wrapY(y + 2), rgb("#8a5028"))
+        put(img, Math.round(x + 4), wrapY(y + 3), rgb("#6a3a1e"))
       }
     }
-    web(img, 38, 20, 6)
-    web(img, W - 39, 140, 6)
-    // Torches on the walls' inner faces.
+    web(img, FACE + 2, 20, 6)
+    web(img, W - FACE - 3, 140, 6)
+    // Torches on the faces.
     for (let i = 0; i < 4; i++) {
       lights.push({ x: 34, y: 44 + i * 48, kind: "torch" })
       lights.push({ x: W - 35, y: 20 + i * 48, kind: "torch" })
     }
     for (const l of lights) {
       blob(img, l.x, l.y + 2, 1.5, 2, rgb("#3a2a1a"))
+      put(img, l.x, wrapY(l.y + 4), rgb("#6a5a40"))
     }
   }, 0)
 }
