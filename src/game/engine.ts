@@ -51,6 +51,7 @@ import { horizonAt } from "@/game/solar-scene"
 import { type World1Methods, world1Methods } from "./engine-parts/world1"
 import { type Cheer, type FirstsMethods, firstsMethods } from "./engine-parts/firsts"
 import { type Dust, type GravityMethods, gravityMethods, type Shred, type Sling } from "./engine-parts/gravity"
+import { type Dart, type DepthsMethods, depthsMethods, type Rockfall } from "./engine-parts/depths"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -329,6 +330,13 @@ export class Game {
   // World 4: seconds since the depth to the power source was last shown (-1
   // when not showing).
   depthT = -1
+  // World 4's dangers (dart traps, falling rock) and when the next of each,
+  // and the next sound of the place, comes.
+  darts: Dart[] = []
+  rockfalls: Rockfall[] = []
+  dartNext = 3
+  rockNext = 3
+  ambNext = 1
   // The black hole flaring as the Void roars (1 and more: full, fading).
   holeFlare = 0
   // How long the stage has waited, its enemies all gone, for rocks to pass.
@@ -1445,10 +1453,13 @@ export class Game {
     // The sun's roar, or the black hole's deep hum (low and dark).
     const hum = this.holeHumLevel()
     const wind = this.windRoarLevel()
+    const deep = this.depthsHumLevel()
     if (hum > 0) this.sfx.roar(hum, 0)
     else if (wind > 0) this.sfx.roar(wind, 0.55)
+    else if (deep > 0) this.sfx.roar(deep, 0.2)
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickSkies(dt)
+    this.tickDepths(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
@@ -5122,6 +5133,7 @@ export interface Game
     World1Methods,
     FirstsMethods,
     GravityMethods,
+    DepthsMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5140,4 +5152,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
