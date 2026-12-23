@@ -1,6 +1,7 @@
 import type { Game } from "@/game/engine"
 import type { Enemy } from "./shared"
 import { H, W, clamp, lerp } from "./shared"
+import { THAW } from "./levithaw"
 
 // The Leviathan (stage 25): its arrival and its death.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -42,8 +43,18 @@ export const leviathanMethods = {
     const crossed = (at: number) => t - dt < at && t >= at
     e.open = false
     this.bossPose = "idle"
-    if (crossed(0.05) || (t > 0 && t <= dt)) this.sfx.leviRumble(ROAR)
-    if (t < SWIM_FROM) {
+    // On the frost world it thaws out of the ice instead (levithaw.ts).
+    const thaw = this.leviThaws()
+    const roarAt = thaw ? THAW.burst : ROAR
+    const arriveEnd = thaw ? THAW.end : ARRIVE
+    if (thaw) {
+      this.tickLeviThaw(dt)
+      e.x = REST_X
+      e.y = REST_Y
+    } else if (crossed(0.05) || (t > 0 && t <= dt)) this.sfx.leviRumble(ROAR)
+    if (thaw) {
+      /* resting in the ice */
+    } else if (t < SWIM_FROM) {
       e.x = -70
       e.y = 70
     } else if (t < ROAR) {
@@ -57,7 +68,7 @@ export const leviathanMethods = {
       e.x = REST_X
       e.y = REST_Y
     }
-    if (crossed(ROAR)) {
+    if (crossed(roarAt)) {
       // The roar: jaw wide, a blast of frost, and the frost on the screen shatters.
       this.leviRoar = 1.2
       this.bump(0.9)
@@ -75,7 +86,7 @@ export const leviathanMethods = {
     }
     this.bossX = e.x
     this.bossY = e.y
-    if (t < ARRIVE) return
+    if (t < arriveEnd) return
     this.leviArrive = -1
     e.t = 1
     this.bossMercy = Math.max(this.bossMercy, 1.2)
@@ -90,7 +101,10 @@ export const leviathanMethods = {
   drawLeviArrive(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.leviArrive < 0) return
     const t = this.leviArrive
-    const grow = t < ROAR ? clamp(t / ROAR, 0, 1) : 0
+    const thaw = this.leviThaws()
+    const roarAt = thaw ? THAW.burst : ROAR
+    // (No frost creeping in while it thaws: the heat is melting it.)
+    const grow = !thaw && t < ROAR ? clamp(t / ROAR, 0, 1) : 0
     if (grow > 0) {
       // Jagged crystal growth along each edge, deeper in some places.
       const top = 16
@@ -119,7 +133,7 @@ export const leviathanMethods = {
       }
     }
     // The roar's shockwave from its mouth.
-    const f = t - ROAR
+    const f = t - roarAt
     if (f >= 0 && f < 0.5) {
       const r = 6 + f * 220
       ctx.strokeStyle = `rgba(216, 244, 255, ${1 - f / 0.5})`

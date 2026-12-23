@@ -2,6 +2,7 @@ import type { Game } from "@/game/engine"
 import { drawText } from "@/game/font"
 import { W, clamp } from "./shared"
 import { paintEdgeFrost } from "@/game/frostworld"
+import { THAW } from "./levithaw"
 
 /* World 5's story: cooling the power source.
    The core the ship took from the planet (world 4's end) runs too hot, so
@@ -32,11 +33,21 @@ export const frostCoreMethods = {
       return
     }
     const start = this.heatFor(this.stage)
-    if (this.coreHeat < 0 || this.coreHeat > start) this.coreHeat = start
+    if (this.coreHeat < 0 || this.heatStage !== this.stage) {
+      this.coreHeat = start
+      this.heatStage = this.stage
+    }
+    // Stage 25: one last surge as the swarm is beaten, melting the ice the
+    // Leviathan is frozen in (levithaw.ts); then it vents through the fight.
+    if (this.leviThaws() && this.leviArrive >= 0 && this.leviArrive < THAW.burst) {
+      this.coreHeat = Math.min(0.96, this.coreHeat + dt * 1.1)
+      return
+    }
     // The boss beaten: the core settles, cool.
     const done = this.stage === 25 && this.bossDefeatProcessed
     const floor = done ? 0 : Math.max(0, start - COOL)
-    const rate = done ? 0.5 : this.mode === "playing" ? COOL_RATE : 0
+    const venting = this.coreHeat > start + 0.01
+    const rate = done ? 0.5 : venting ? 0.05 : this.mode === "playing" ? COOL_RATE : 0
     this.coreHeat = Math.max(floor, this.coreHeat - rate * dt)
     if (this.heatT >= 0 && this.mode === "playing") {
       this.heatT += dt
