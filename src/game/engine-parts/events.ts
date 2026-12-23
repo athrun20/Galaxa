@@ -103,10 +103,11 @@ export const eventMethods = {
     // Each event rolls its own chance; at most two happen in one stage.
     const rolled: ("ufo" | "shower" | "ambush" | "rescue")[] = []
     if (this.stage >= 3 && Math.random() < 0.45) rolled.push("ufo")
-    // (No meteor showers in worlds 3 and 4: the ship is in the planet's air,
-    // then down inside it, where the rocks would look out of place.)
+    // (No meteor showers in worlds 3, 4 and 5: the ship is in the planet's
+    // air, then down inside it, then in the Frost Sector's own places, where
+    // the brown rocks would look out of place.)
     const env = sectorFor(this.stage).env
-    if (this.stage >= 5 && env !== "war" && env !== "grave" && Math.random() < 0.5) rolled.push("shower")
+    if (this.stage >= 5 && env !== "war" && env !== "grave" && env !== "frost" && Math.random() < 0.5) rolled.push("shower")
     if (this.stage >= 6 && Math.random() < 0.3) rolled.push("ambush")
     if (this.stage >= 4 && Math.random() < 0.3) rolled.push("rescue")
     while (rolled.length > 2) rolled.splice(Math.floor(Math.random() * rolled.length), 1)

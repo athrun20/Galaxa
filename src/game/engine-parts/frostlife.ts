@@ -43,6 +43,7 @@ export const frostLifeMethods = {
   },
 
   tickFrostLife(this: Game, dt: number): void {
+    this.tickThawShards(dt)
     if (this.envId !== "frost") {
       this.icefalls = []
       this.iceCracks = []
