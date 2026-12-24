@@ -200,11 +200,16 @@ export const magmaLifeMethods = {
             ctx.fillRect(x - 1, fy - s - i * 2, 2, 2)
           }
           ctx.globalAlpha = 1
-          ctx.fillStyle = "#2a1210"
-          ctx.fillRect(x - s, fy - s, s * 2, s * 2)
+          // The bomb: a round, cracked lump of glowing rock.
+          for (let yy = -s; yy <= s; yy++) {
+            const ww = Math.round(Math.sqrt(Math.max(0, s * s - yy * yy)))
+            ctx.fillStyle = "#2a1210"
+            ctx.fillRect(x - ww, fy + yy, ww * 2 + 1, 1)
+          }
           ctx.fillStyle = "#ff8a2a"
-          ctx.fillRect(x - s + 1, fy - s + 1, s, 1)
-          ctx.fillRect(x, fy, 1, s - 1)
+          ctx.fillRect(x - 1, fy - s + 1, 2, 1)
+          ctx.fillRect(x, fy - 1, 1, s)
+          ctx.fillRect(x - s + 1, fy, 2, 1)
         }
         continue
       }
@@ -253,26 +258,70 @@ export const magmaLifeMethods = {
       }
       const b = g.t - GEYSER_WARN
       if (b < GEYSER_BLAST) {
-        // The column of fire, flickering, white at its heart.
+        // The column of fire: a flame, not a block. It swells out of a glow
+        // at its foot, sways and flickers, tapers as it rises, and breaks up
+        // into tongues of fire and sparks at its top; red at its edges, then
+        // orange, yellow, and white-hot down its heart.
         const full = g.tall ?? GEYSER_TALL
         const tall = Math.round(full * Math.min(1, b / 0.12))
+        const fade = b > GEYSER_BLAST - 0.15 ? (GEYSER_BLAST - b) / 0.15 : 1
+        const t = this.time
+        const glow = ctx.createRadialGradient(x, y, 1, x, y, 12)
+        glow.addColorStop(0, `rgba(255, 200, 80, ${0.6 * fade})`)
+        glow.addColorStop(1, "rgba(255, 120, 30, 0)")
+        ctx.fillStyle = glow
+        ctx.fillRect(x - 12, y - 8, 24, 16)
+        ctx.globalAlpha = Math.max(0, fade)
         for (let i = 0; i < tall; i++) {
           const yy = y - i
-          const w = GEYSER_W - Math.round((i / full) * 3) + Math.round(Math.sin(this.time * 40 + i * 0.6))
-          ctx.fillStyle = "#c02a06"
-          ctx.fillRect(x - w, yy, w * 2 + 1, 1)
-          ctx.fillStyle = "#ff8a2a"
-          ctx.fillRect(x - w + 1, yy, Math.max(1, w * 2 - 1), 1)
-          ctx.fillStyle = (i + Math.floor(this.time * 60)) % 4 < 2 ? "#fff4c0" : "#ffd060"
-          ctx.fillRect(x - 1, yy, 3, 1)
+          const f = i / full
+          // Wider just above the foot, narrowing to a point.
+          const shape = Math.sin(Math.min(1, (f + 0.12) / 0.3) * Math.PI * 0.5) * (1 - f * 0.75)
+          const sway = Math.sin(t * 9 + i * 0.18) * f * 3 + Math.sin(t * 23 + i * 0.5) * 0.6
+          const flick = Math.sin(t * 37 + i * 0.9) * 0.8 + Math.sin(t * 17 - i * 0.4) * 0.6
+          const w = Math.max(0.5, GEYSER_W * 1.35 * shape + flick)
+          const cx = x + sway
+          const row = (ww: number, c: string) => {
+            if (ww <= 0) return
+            const l = Math.round(cx - ww)
+            ctx.fillStyle = c
+            ctx.fillRect(l, yy, Math.max(1, Math.round(cx + ww) - l + 1), 1)
+          }
+          row(w, "#b0200a")
+          row(w * 0.78, "#ff6a1a")
+          row(w * 0.52, "#ffb030")
+          row(w * 0.28, (i + Math.floor(t * 50)) % 7 < 3 ? "#ffffff" : "#fff0b0")
         }
-      } else {
-        // Smoke after it.
-        const k = (b - GEYSER_BLAST) / 0.4
-        ctx.globalAlpha = (1 - k) * 0.5
-        ctx.fillStyle = "#4a3a3a"
-        ctx.fillRect(x - 4, Math.round(y - 20 - k * 10), 8, 6)
+        // Tongues of fire licking up off its top, and sparks.
+        for (let k = 0; k < 4; k++) {
+          const life = (t * 3 + k * 0.25) % 1
+          const tx = x + Math.sin(t * 7 + k * 2.1) * 4 + Math.sin(k * 3) * 2
+          const ty = y - tall - life * 12
+          const r = Math.max(0, Math.round(2.5 * (1 - life)))
+          ctx.fillStyle = life < 0.5 ? "#ffb030" : "#ff6a1a"
+          for (let yy2 = -r; yy2 <= r; yy2++) {
+            const ww = Math.round(Math.sqrt(Math.max(0, r * r - yy2 * yy2)))
+            ctx.fillRect(Math.round(tx) - ww, Math.round(ty) + yy2, ww * 2 + 1, 1)
+          }
+        }
+        for (let k = 0; k < 6; k++) {
+          const life = (t * 1.7 + k / 6) % 1
+          ctx.fillStyle = k % 2 ? "#fff4c0" : "#ffd060"
+          ctx.fillRect(Math.round(x + Math.sin(k * 2.7 + t * 3) * (3 + life * 8)), Math.round(y - tall * 0.6 - life * 28), 1, 1)
+        }
         ctx.globalAlpha = 1
+      } else {
+        // Smoke after it: soft puffs rising and spreading.
+        const k = (b - GEYSER_BLAST) / 0.4
+        for (let p = 0; p < 3; p++) {
+          const r = 3 + k * 4 + p
+          const cy = y - (g.tall ?? GEYSER_TALL) * 0.5 - k * 12 - p * 6
+          const g2 = ctx.createRadialGradient(x, cy, 0, x, cy, r)
+          g2.addColorStop(0, `rgba(80, 64, 64, ${(1 - k) * 0.45})`)
+          g2.addColorStop(1, "rgba(80, 64, 64, 0)")
+          ctx.fillStyle = g2
+          ctx.fillRect(x - r, cy - r, r * 2, r * 2)
+        }
       }
     }
   },
