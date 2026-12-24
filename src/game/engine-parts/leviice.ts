@@ -348,6 +348,74 @@ const CRACK_LIFE = 4.5
 // How fast the frozen sea streams by (as in frostworld.ts).
 const SEA_SPEED = 5
 
+
+// The hole in the ice round the Leviathan, made once: its size, how its
+// edge wanders, and the bits of ice floating in it.
+const HOLE_W = 184
+const HOLE_H = 76
+const HOLE_RX = 86
+const HOLE_RY = 31
+// How far out the edge is at an angle (1 is the plain oval).
+function holeEdge(a: number): number {
+  return 1 + 0.1 * Math.sin(a * 3 + 0.7) + 0.06 * Math.sin(a * 7 + 2.1) + 0.04 * Math.sin(a * 13 + 0.3)
+}
+// Bits of ice in it: x, y (in the hole), size, and a phase for bobbing.
+const BITS: [number, number, number, number][] = [
+  [30, 40, 3, 0], [48, 50, 4, 1.3], [64, 58, 3, 2.2], [82, 62, 4, 3.1], [100, 56, 3, 4],
+  [118, 60, 5, 5.2], [134, 52, 3, 0.8], [150, 44, 4, 1.9], [160, 34, 3, 2.7], [40, 30, 2, 3.6],
+  [92, 46, 2, 4.4], [126, 40, 2, 1.1],
+]
+const holeCache: { big?: HTMLCanvasElement | null; small?: HTMLCanvasElement | null } = {}
+function holeArt(small: boolean): HTMLCanvasElement | null {
+  const key = small ? "small" : "big"
+  if (holeCache[key] !== undefined) return holeCache[key] ?? null
+  const c = document.createElement("canvas")
+  c.width = HOLE_W
+  c.height = HOLE_H
+  const g = c.getContext("2d")
+  if (!g) return (holeCache[key] = null)
+  const img = g.createImageData(HOLE_W, HOLE_H)
+  const put = (x: number, y: number, rgb: [number, number, number], a = 255) => {
+    if (x < 0 || y < 0 || x >= HOLE_W || y >= HOLE_H) return
+    const o = (y * HOLE_W + x) * 4
+    img.data[o] = rgb[0]
+    img.data[o + 1] = rgb[1]
+    img.data[o + 2] = rgb[2]
+    img.data[o + 3] = a
+  }
+  const cx = HOLE_W / 2
+  const cy = HOLE_H / 2
+  const dither = (x: number, y: number) => ((x * 7 + y * 13) % 4) / 4
+  for (let y = 0; y < HOLE_H; y++) {
+    for (let x = 0; x < HOLE_W; x++) {
+      const dx = (x - cx) / HOLE_RX
+      const dy = (y - cy) / HOLE_RY
+      const a = Math.atan2(dy, dx)
+      const d = Math.hypot(dx, dy) / holeEdge(a)
+      if (d > 1.12) continue
+      if (d > 1) {
+        // The broken shelf round it: lit white on its upper side, blue in
+        // shadow below, ragged.
+        const ragged = Math.sin(a * 23 + 1) * 0.5 + Math.sin(a * 41) * 0.5
+        if (d > 1.04 + ragged * 0.05) continue
+        const top = Math.sin(a) < 0.1
+        put(x, y, top ? (dither(x, y) > 0.5 ? [255, 255, 255] : [214, 240, 255]) : [110, 160, 210])
+        continue
+      }
+      // The water: dark, deepest in the middle, a lighter band just inside
+      // the edge where the ice's underside shows through.
+      let c: [number, number, number] = [6, 18, 38]
+      if (d > 0.9) c = [26, 58, 98]
+      else if (d > 0.8 && dither(x, y) > 0.5) c = [14, 34, 64]
+      else if (d < 0.45) c = [2, 8, 20]
+      put(x, y, c, small ? 230 : 215)
+    }
+  }
+  g.putImageData(img, 0, 0)
+  holeCache[key] = c
+  return c
+}
+
 export const leviSeaMethods = {
   // Where its body lies in the water (its head is at e.x, its body trails
   // behind, away from the way it faces).
@@ -490,52 +558,66 @@ export const leviSeaMethods = {
     const e = this.wave === "boss" && this.leviArrive < 0 ? this.enemies.find((q) => q.alive && q.kind === "mega" && q.pattern === 4) : undefined
     if (!e) return
     const body = this.leviBodyAt(e)
-    const open = 1 - this.leviUnder
-    // Where it's been: open water freezing over again.
+    // Where it's been: small pools of open water freezing over again.
+    const pool = holeArt(true)
     for (const w of this.leviTrail) {
       const age = (this.time - w.t) / TRAIL_LIFE
-      const r = 14 * (1 - age)
-      if (r < 2) continue
-      ctx.globalAlpha = 0.55 * (1 - age)
-      ctx.fillStyle = "#02060e"
-      ctx.beginPath()
-      ctx.ellipse(w.x, w.y, r * 2.6, r * 0.8, 0, 0, Math.PI * 2)
-      ctx.fill()
+      const k = 1 - age
+      if (k < 0.2 || !pool) continue
+      ctx.globalAlpha = 0.75 * k
+      const pw = Math.round(pool.width * (0.45 + k * 0.3))
+      const ph = Math.round(pool.height * (0.45 + k * 0.3))
+      ctx.drawImage(pool, Math.round(w.x - pw / 2), Math.round(w.y - ph / 2), pw, ph)
     }
     ctx.globalAlpha = 1
-    if (open > 0.05) {
-      // Open water round its body, a broken rim of ice, bits bobbing in it.
+    const open = 1 - this.leviUnder
+    const hole = holeArt(false)
+    if (open > 0.05 && hole) {
+      // The hole in the ice round its body (ragged, a broken shelf of ice
+      // round it, deeper and darker in the middle), mirrored with it.
+      // (Set a little low, so the water shows under its body.)
+      const hx = Math.round(body.x - HOLE_W / 2)
+      const hy = Math.round(body.y + 10 - HOLE_H / 2)
+      ctx.save()
       ctx.globalAlpha = open
-      ctx.fillStyle = "rgba(2, 6, 14, 0.7)"
-      ctx.beginPath()
-      ctx.ellipse(body.x, body.y, 86, 26, 0, 0, Math.PI * 2)
-      ctx.fill()
-      for (let i = 0; i < 60; i++) {
-        const a = (i / 60) * Math.PI * 2
-        const r = 1 + Math.sin(i * 1.7 + this.leviClock * 0.3) * 0.05
-        const x = Math.round(body.x + Math.cos(a) * 86 * r)
-        const y = Math.round(body.y + Math.sin(a) * 26 * r)
-        ctx.fillStyle = i % 3 === 0 ? "#ffffff" : "#a8d8f4"
-        ctx.fillRect(x, y, 2, 1)
-      }
-      for (let i = 0; i < 10; i++) {
-        const a = i * 2.4 + this.leviClock * 0.1
-        const x = Math.round(body.x + Math.cos(a) * (40 + (i % 3) * 14))
-        const y = Math.round(body.y + Math.sin(a) * (12 + (i % 2) * 6) + Math.sin(this.time * 2 + i) * 1)
-        ctx.fillStyle = "#a8d8f4"
-        ctx.fillRect(x, y, 2 + (i % 3), 1)
-        ctx.fillStyle = "#3a6a9a"
-        ctx.fillRect(x, y + 1, 2 + (i % 3), 1)
-      }
-      // Ripples spreading from it.
+      ctx.imageSmoothingEnabled = false
+      if (this.leviFlipped) {
+        ctx.translate(hx + HOLE_W, hy)
+        ctx.scale(-1, 1)
+      } else ctx.translate(hx, hy)
+      ctx.drawImage(hole, 0, 0)
+      // Ripples: rings in the water the shape of the hole, spreading out
+      // from its body and dying away before they reach the ice.
       for (let k = 0; k < 3; k++) {
-        const p = (this.time * 0.6 + k / 3) % 1
-        ctx.strokeStyle = `rgba(158, 216, 250, ${(1 - p) * 0.35})`
-        ctx.beginPath()
-        ctx.ellipse(body.x, body.y, 86 + p * 30, 26 + p * 12, 0, 0, Math.PI * 2)
-        ctx.stroke()
+        const p = (this.time * 0.45 + k / 3) % 1
+        const sc = 0.25 + p * 0.62
+        ctx.fillStyle = `rgba(122, 186, 236, ${(1 - p) * 0.55})`
+        for (let i = 0; i < 90; i++) {
+          if ((i + k) % 3 === 0) continue
+          const ang = (i / 90) * Math.PI * 2
+          const r = holeEdge(ang) * sc
+          ctx.fillRect(Math.round(HOLE_W / 2 + Math.cos(ang) * r * HOLE_RX), Math.round(HOLE_H / 2 + Math.sin(ang) * r * HOLE_RY), 1, 1)
+        }
       }
-      ctx.globalAlpha = 1
+      // Bits of broken ice floating in it, bobbing, each with a lit top, a
+      // shaded underside and a thin ring of water round it.
+      for (const [bx, by, sz, ph] of BITS) {
+        const bob = Math.round(Math.sin(this.time * 1.8 + ph) * 0.8)
+        const drift = Math.sin(this.time * 0.4 + ph) * 2
+        const x = Math.round(bx + drift)
+        const y = Math.round(by + bob)
+        ctx.fillStyle = "rgba(122, 186, 236, 0.35)"
+        ctx.fillRect(x - 1, y + sz, sz + 2, 1)
+        ctx.fillStyle = "#2e5a8a"
+        ctx.fillRect(x, y + 1, sz, Math.max(1, sz - 1))
+        ctx.fillStyle = "#7ab4e0"
+        ctx.fillRect(x, y + 1, sz - 1, 1)
+        ctx.fillStyle = "#d4f0ff"
+        ctx.fillRect(x, y, sz, 1)
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(x, y, 1, 1)
+      }
+      ctx.restore()
     }
     if (this.leviUnder > 0.05) {
       // Under the ice: its long dark shadow gliding, the head leading.
