@@ -57,6 +57,7 @@ export const drawPlayMethods = {
     this.drawDepths(ctx)
     this.drawColdLife(ctx)
     this.drawFrozenLevi(ctx)
+    this.drawLeviSea(ctx)
     this.drawLeviIce(ctx)
     this.drawFrostEnd(ctx)
     this.drawCoreGlow(ctx)
@@ -398,6 +399,7 @@ export const drawPlayMethods = {
     this.drawEvents(ctx)
     this.drawLeviArrive(ctx)
     this.drawThawFx(ctx)
+    this.drawIceChunks(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)
