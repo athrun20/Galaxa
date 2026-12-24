@@ -404,6 +404,7 @@ export const drawPlayMethods = {
     this.drawLeviArrive(ctx)
     this.drawThawFx(ctx)
     this.drawIceChunks(ctx)
+    this.drawTitanForge(ctx)
     if (this.stage === 20 && this.envId === "grave" && this.wave === "boss") {
       const mega = this.enemies.find((e) => e.alive && e.kind === "mega")
       if (mega) paintBossCloud(ctx, this.time, mega.x, mega.y)

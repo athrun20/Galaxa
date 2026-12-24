@@ -59,6 +59,7 @@ import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-
 import { type CoreChargeMethods, coreChargeMethods } from "./engine-parts/corecharge"
 import { type TitanWakeMethods, titanWakeMethods } from "./engine-parts/titanwake"
 import { type Bomb, type FireBird, type Geyser, type MagmaLifeMethods, magmaLifeMethods } from "./engine-parts/magmalife"
+import { type LavaDrop, type TitanForgeMethods, titanForgeMethods } from "./engine-parts/titanforge"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -302,6 +303,19 @@ export class Game {
   fireBirds: FireBird[] = []
   birdNext = 2
   magmaAmb = 1
+  // The Titan's fight in its forge (titanforge.ts): its heat drain (1 while
+  // the stream holds), its health and the core's charge when it began, when
+  // it was last broken; the eruptions' lava, when the last came, and the
+  // phase (and rage) it's in.
+  forgeDrain = 0
+  forgeDrainHp = 0
+  forgeDrainTop = 0
+  forgeDrainFrom = 0
+  forgeDrainBroke = -9
+  lavaDrops: LavaDrop[] = []
+  forgeEruptAt = -9
+  forgeTier = 0
+  forgeRaged = false
   // Stage 25: the Leviathan's iceberg bursting (levithaw.ts): its flying
   // pieces, when it burst, and whether it's out (the sea broken open).
   thawShards: ThawShard[] = []
@@ -1556,6 +1570,7 @@ export class Game {
     this.tickMagmaCore(dt)
     this.tickFrostLife(dt)
     this.tickMagmaLife(dt)
+    this.tickTitanForge(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
@@ -5259,6 +5274,7 @@ export interface Game
     CoreChargeMethods,
     TitanWakeMethods,
     MagmaLifeMethods,
+    TitanForgeMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5279,4 +5295,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

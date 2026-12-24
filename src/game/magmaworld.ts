@@ -254,23 +254,54 @@ function chambers(): Scene {
   }, 100)
 }
 
-/* 30: the Titan's forge: a molten sea, rolling with brighter and darker
-   currents, plates of crust riding on it, edges glowing. */
+/* 30: the Titan's forge, at the planet's heart: a molten sea between walls
+   of basalt columns (their six-sided tops seen from above, each lit on one
+   side, molten veins in the cracks between them, shadows thrown on the
+   lava), islands of columns standing in it, its dark skin cracked by bright
+   currents, plates of crust riding on it, and rings of brighter lava where
+   the heat wells up. */
+const SHORE_L = (y: number) => 26 + Math.sin((y / STRIP) * Math.PI * 2) * 6 + Math.sin((y / STRIP) * Math.PI * 6 + 2) * 3
+const SHORE_R = (y: number) => W - 26 + Math.sin((y / STRIP) * Math.PI * 4 + 1) * 6
+// Islands of columns standing in the sea: x, y, size.
+const ISLES: [number, number, number][] = [
+  [52, 40, 9],
+  [112, 118, 11],
+  [44, 160, 7],
+]
 function forge(): Scene {
   return make((img, spots) => {
+    // The sea.
     for (let y = 0; y < STRIP; y++) {
       for (let x = 0; x < W; x++) {
-        // Dark-skinned molten rock, with bright currents running through it.
         const flow = noise(x / 34, y / 32, 331, 5, 6) * 0.8 + noise(x / 12, y / 12, 337, 14, 16) * 0.2
         const current = Math.abs(Math.sin(flow * 9 + x * 0.02))
         if (current < 0.13) put(img, x, y, band(LAVA, 0.95 - current * 4, x, y))
         else put(img, x, y, band(SKIN, fbm(x / 30, y / 24, 336, 6, 8) * 1.2 - 0.1, x, y))
       }
     }
-    for (let i = 0; i < 14; i++) {
-      const cx = i % 2 ? W - 10 - hash(i, 1, 332) * 46 : 10 + hash(i, 1, 332) * 46
+    // Wells: rings of brighter lava where the heat comes up from below.
+    const wells: [number, number][] = [
+      [84, 76],
+      [70, 150],
+      [120, 22],
+    ]
+    for (const [wx, wy] of wells) {
+      for (let yy = -12; yy <= 12; yy++) {
+        for (let xx = -16; xx <= 16; xx++) {
+          const d = Math.hypot(xx, yy * 1.3)
+          if (d > 15) continue
+          const ring = Math.abs(Math.sin(d * 0.7))
+          if (d < 3) put(img, wx + xx, wrapY(wy + yy), LAVA[5]!)
+          else if (ring < 0.25) put(img, wx + xx, wrapY(wy + yy), band(LAVA, 0.85 - d / 30, xx + 40, yy + 40))
+        }
+      }
+      spots.push({ x: wx, y: wy, r: 5 })
+    }
+    // Crust plates riding on it.
+    for (let i = 0; i < 10; i++) {
+      const cx = 40 + hash(i, 1, 332) * 80
       const cy = hash(i, 2, 332) * STRIP
-      const r = 4 + hash(i, 3, 332) * 8
+      const r = 3 + hash(i, 3, 332) * 6
       for (let yy = -r - 1; yy <= r + 1; yy++) {
         for (let xx = -r - 2; xx <= r + 2; xx++) {
           const a = Math.atan2(yy, xx)
@@ -282,10 +313,127 @@ function forge(): Scene {
         }
       }
     }
+    // Basalt columns: six-sided tops packed together, on the shores and the
+    // islands. Their shadows first (down and to the right), then the tops.
+    const col = ["#120c0e", "#1e1618", "#2c2224", "#3e3232", "#564844"].map(rgb)
+    const cols: [number, number, number][] = []
+    const R = 7
+    for (let gy = 0; gy < STRIP / (R * 1.5); gy++) {
+      for (let gx = 0; gx < W / (R * 1.74) + 1; gx++) {
+        const x = gx * R * 1.74 + (gy % 2 ? R * 0.87 : 0)
+        const y = gy * R * 1.5
+        const onShore = x < SHORE_L(y) || x > SHORE_R(y)
+        const onIsle = ISLES.some(([ix, iy, ir]) => Math.hypot(x - ix, Math.min(Math.abs(y - iy), STRIP - Math.abs(y - iy))) < ir)
+        if (onShore || onIsle) cols.push([x, y, hash(gx, gy, 338)])
+      }
+    }
+    const hexIn = (dx: number, dy: number, r: number) => {
+      const ax = Math.abs(dx)
+      const ay = Math.abs(dy)
+      return ay <= r * 0.87 && ax * 0.87 + ay * 0.5 <= r * 0.87
+    }
+    for (const [x, y] of cols) {
+      for (let yy = -R; yy <= R; yy++) {
+        for (let xx = -R; xx <= R; xx++) {
+          if (!hexIn(xx, yy, R)) continue
+          const px = Math.round(x + xx + 3)
+          const py = wrapY(y + yy + 3)
+          if (px < 0 || px >= W) continue
+          const o = (py * W + px) * 4
+          img.data[o] = Math.round((img.data[o] ?? 0) * 0.35)
+          img.data[o + 1] = Math.round((img.data[o + 1] ?? 0) * 0.3)
+          img.data[o + 2] = Math.round((img.data[o + 2] ?? 0) * 0.3)
+        }
+      }
+    }
+    for (const [x, y, h] of cols) {
+      // Each column a little higher or lower: its top lighter or darker.
+      const lift = 0.1 + h * 0.55
+      for (let yy = -R; yy <= R; yy++) {
+        for (let xx = -R; xx <= R; xx++) {
+          if (!hexIn(xx, yy, R)) continue
+          const edge = !hexIn(xx + Math.sign(xx || 1), yy + Math.sign(yy || 1), R) || !hexIn(xx - Math.sign(xx || 1), yy - Math.sign(yy || 1), R)
+          let c: RGB
+          if (edge) {
+            // The crack round each column, molten, glowing.
+            // (Dark, but molten in a few.)
+            c = h > 0.86 ? rgb("#ff7a20") : h > 0.7 ? rgb("#5a1806") : rgb("#080506")
+          } else {
+            const lit = (-xx - yy) / (R * 2)
+            c = band(col, lift + lit * 0.25, Math.round(x + xx), Math.round(y + yy))
+          }
+          put(img, Math.round(x + xx), wrapY(y + yy), c)
+        }
+      }
+    }
+    // Where the shores meet the sea: a bright line of lava lapping at them.
+    for (let y = 0; y < STRIP; y++) {
+      put(img, Math.round(SHORE_L(y)) + 1, y, rgb("#ffd060"))
+      put(img, Math.round(SHORE_R(y)) - 1, y, rgb("#ffd060"))
+    }
     for (let i = 0; i < 30; i++) spots.push({ x: Math.round(hash(i, 4, 335) * W), y: Math.round(hash(i, 5, 335) * STRIP), r: 1 })
   }, 70)
 }
 
+/* The forge alive (30): the heart of the planet beating below, a wave of
+   brighter heat sweeping over the sea; bubbles of lava swelling and
+   bursting; spouts of lava leaping by the shores; heat shimmer. */
+function paintForge(ctx: CanvasRenderingContext2D, time: number): void {
+  // The heartbeat: a ring of heat spreading out from the middle.
+  const beat = (time % 3.2) / 3.2
+  const r = 10 + beat * 150
+  const g = ctx.createRadialGradient(W / 2, H * 0.55, Math.max(1, r - 18), W / 2, H * 0.55, r)
+  g.addColorStop(0, "rgba(255, 140, 40, 0)")
+  g.addColorStop(0.7, `rgba(255, 160, 60, ${0.14 * (1 - beat)})`)
+  g.addColorStop(1, "rgba(255, 140, 40, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, W, H)
+  // Bubbles swelling and bursting on the sea.
+  for (let i = 0; i < 7; i++) {
+    const cycle = 2.4 + (i % 3) * 0.6
+    const p = ((time + i * 0.71) % cycle) / cycle
+    const n = Math.floor((time + i * 0.71) / cycle)
+    const x = Math.round(36 + hash(n, i, 371) * 88)
+    const y = Math.round(20 + hash(n, i, 372) * 150)
+    if (p < 0.7) {
+      const rad = 1 + Math.round((p / 0.7) * 3)
+      ctx.fillStyle = "#ffd060"
+      ctx.fillRect(x - rad, y - rad + 1, rad * 2, rad * 2 - 1)
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(x - rad + 1, y - rad + 1, 1, 1)
+    } else {
+      const k = (p - 0.7) / 0.3
+      ctx.globalAlpha = 1 - k
+      ctx.strokeStyle = "#ffb040"
+      ctx.beginPath()
+      ctx.ellipse(x, y, 3 + k * 8, (3 + k * 8) * 0.6, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.fillStyle = "#fff4c0"
+      for (let d = 0; d < 5; d++) {
+        const a = d * 1.26 + n
+        ctx.fillRect(Math.round(x + Math.cos(a) * (2 + k * 7)), Math.round(y + Math.sin(a) * (2 + k * 7) * 0.6 - k * 5 + k * k * 8), 1, 1)
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+  // Spouts of lava leaping up by the shores.
+  for (let i = 0; i < 2; i++) {
+    const cycle = 3.7 + i
+    const p = ((time + i * 1.9) % cycle) / cycle
+    if (p > 0.35) continue
+    const k = p / 0.35
+    const n = Math.floor((time + i * 1.9) / cycle)
+    const x = i === 0 ? 30 + hash(n, 1, 373) * 6 : W - 30 - hash(n, 1, 373) * 6
+    const y = 40 + hash(n, 2, 373) * 110
+    for (let d = 0; d < 8; d++) {
+      const vx = (d - 3.5) * 5
+      const px = x + vx * k
+      const py = y - 30 * k + 40 * k * k + (d % 2) * 2
+      ctx.fillStyle = d % 3 === 0 ? "#fff4c0" : "#ff8a2a"
+      ctx.fillRect(Math.round(px), Math.round(py), 2, 2)
+    }
+  }
+}
 type Scenes = Record<27 | 28 | 29 | 30, Scene>
 let scenes: Scenes | null = null
 function prepare(): Scenes {
@@ -577,7 +725,18 @@ export function paintMagmaStage(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   const scene = prepare()[n as 27 | 28 | 29 | 30]
   const off = (calm ? 0 : time) * (SPEED[n] ?? 10)
-  if (scene.strip) scrollStrip(ctx, scene.strip, -off)
+  if (scene.strip && n === 30 && !calm) {
+    // The forge: the heat makes everything shimmer, row by row.
+    scrollStrip(ctx, scene.strip, -off)
+    const o = Math.floor(((-off % STRIP) + STRIP) % STRIP)
+    for (let y = 0; y < H; y += 4) {
+      const sy = (y + o) % STRIP
+      const dx = Math.round(Math.sin(time * 3 + y * 0.15))
+      const h = Math.min(4, STRIP - sy)
+      ctx.drawImage(scene.strip, 0, sy, W, h, dx, y, W, h)
+      if (h < 4) ctx.drawImage(scene.strip, 0, 0, W, 4 - h, dx, y + h, W, 4 - h)
+    }
+  } else if (scene.strip) scrollStrip(ctx, scene.strip, -off)
   ctx.globalAlpha = 1
   if (calm || alpha < 0.5) {
     paintLight(ctx, n)
@@ -585,6 +744,7 @@ export function paintMagmaStage(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   paintGlow(ctx, scene.spots, off, time)
   paintRisers(ctx, n, scene.spots, off, time)
+  if (n === 30) paintForge(ctx, time)
   paintLight(ctx, n)
   paintNear(ctx, n, time)
   paintEmbers(ctx, time, n === 30 ? 26 : 16, false)
