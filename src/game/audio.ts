@@ -1425,6 +1425,92 @@ export class Sfx {
     }
   }
 
+  // World 6's sounds. Lava: a thick, low bubbling blorp.
+  lavaBlorp() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = 70 + Math.random() * 50
+    try {
+      this.voice("sine", f, f * 2.2, t, 0.14, 0.06, 0.01)
+      this.voice("sine", f * 1.4, f * 2.6, t + 0.09, 0.1, 0.035, 0.01)
+      this.noiseBand(t + 0.08, 0.08, 0.03, 900, 400, 2, "bandpass", 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A volcanic bomb coming down: a falling whistle; and its landing.
+  bombWhistle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 1400, 420, t, 1.1, 0.025, 0.1)
+      this.noiseBand(t, 1.1, 0.03, 2000, 600, 6, "bandpass", 0.3)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  bombBlast() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.4, 0.14, 900, 120, 0.7, "lowpass", 0.004)
+      this.voice("sine", 90, 40, t, 0.4, 0.09, 0.005)
+      this.noiseBand(t + 0.05, 0.6, 0.04, 3000, 1500, 1, "highpass", 0.05)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A fire geyser: a rising hiss and rumble under the floor, then the blast.
+  geyserRumble() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.0, 0.06, 200, 700, 3, "bandpass", 0.6)
+      this.voice("sawtooth", 50, 80, t, 1.0, 0.03, 0.5)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  geyserBlast() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.7, 0.13, 1200, 300, 0.8, "bandpass", 0.01)
+      this.noiseBand(t, 0.5, 0.06, 4000, 2000, 1, "highpass", 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Crystal humming in the magma chambers: a low glassy tone.
+  crystalHum() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    const f = [392, 466, 523, 587][Math.floor(Math.random() * 4)] ?? 466
+    try {
+      this.voice("triangle", f, f, t, 1.6, 0.014, 0.6)
+      this.voice("sine", f * 2.01, f * 2.01, t + 0.05, 1.3, 0.008, 0.5)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A fire bird's cry.
+  fireCry() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("square", 1500, 2400, t, 0.08, 0.012, 0.005)
+      this.voice("square", 2200, 1300, t + 0.1, 0.14, 0.012, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // World 5's sounds. The aurora: a soft, high, glassy chord.
   auroraChime() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
