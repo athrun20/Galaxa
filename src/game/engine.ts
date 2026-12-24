@@ -58,6 +58,7 @@ import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } 
 import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
 import { type CoreChargeMethods, coreChargeMethods } from "./engine-parts/corecharge"
 import { type TitanWakeMethods, titanWakeMethods } from "./engine-parts/titanwake"
+import { type Bomb, type FireBird, type Geyser, type MagmaLifeMethods, magmaLifeMethods } from "./engine-parts/magmalife"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -292,6 +293,15 @@ export class Game {
   // crust in the fight (titanwake.ts).
   titanDrainT = 0
   titanMeltBack = 0
+  // World 6's life and dangers (magmalife.ts): volcanic bombs, fire geysers,
+  // fire birds, and when each comes next.
+  bombs: Bomb[] = []
+  bombNext = 3
+  geysers: Geyser[] = []
+  geyserNext = 3
+  fireBirds: FireBird[] = []
+  birdNext = 2
+  magmaAmb = 1
   // Stage 25: the Leviathan's iceberg bursting (levithaw.ts): its flying
   // pieces, when it burst, and whether it's out (the sea broken open).
   thawShards: ThawShard[] = []
@@ -1533,9 +1543,11 @@ export class Game {
     const wind = this.windRoarLevel()
     const deep = this.depthsHumLevel()
     const cold = this.frostWindLevel()
+    const lava = this.magmaRumbleLevel()
     if (hum > 0) this.sfx.roar(hum, 0)
     else if (wind > 0) this.sfx.roar(wind, 0.55)
     else if (cold > 0) this.sfx.roar(cold, 0.4)
+    else if (lava > 0) this.sfx.roar(lava, 0.1)
     else if (deep > 0) this.sfx.roar(deep, 0.2)
     else this.sfx.roar(this.sunRoarLevel(), this.sunRoarHeat())
     this.tickSkies(dt)
@@ -1543,6 +1555,7 @@ export class Game {
     this.tickFrostCore(dt)
     this.tickMagmaCore(dt)
     this.tickFrostLife(dt)
+    this.tickMagmaLife(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
@@ -5245,6 +5258,7 @@ export interface Game
     LeviThawMethods,
     CoreChargeMethods,
     TitanWakeMethods,
+    MagmaLifeMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5265,4 +5279,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

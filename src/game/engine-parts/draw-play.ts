@@ -58,6 +58,7 @@ export const drawPlayMethods = {
     this.drawDust(ctx)
     this.drawDepths(ctx)
     this.drawColdLife(ctx)
+    this.drawMagmaLife(ctx)
     this.drawFrozenLevi(ctx)
     this.drawLeviSea(ctx)
     this.drawLeviIce(ctx)
