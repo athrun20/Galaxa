@@ -41,6 +41,8 @@ export const drawPlayMethods = {
   },
 
   drawPlayWorld(this: Game, ctx: CanvasRenderingContext2D): void {
+    // (The cooled crust goes under the Titan's crater and entrance.)
+    this.drawTitanDrain(ctx)
     this.drawMoltenRise(ctx)
     this.drawPhoenixVeil(ctx)
     this.drawFlyby(ctx)
