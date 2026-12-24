@@ -36,6 +36,9 @@ const SIPHON_Y = 90
 
 // Seconds from an egg being laid to it hatching into a drone.
 const EGG_HATCH = 3.0
+// Slime from a hatched egg: how long it lasts, and how many globs fly.
+const SLIME_LIFE = 2.6
+const SLIME_GLOBS = 6
 // Acid pools on the floor: how long they last, how long before they burn
 // (so you can see them form), and their half-width.
 const POOL_LIFE = 2.6
@@ -114,7 +117,113 @@ export const broodMethods = {
     this.burst(b.x, b.y, "#c6ff48", 6)
     this.burst(b.x, b.y, "#7ee8d8", 4)
     this.armFoe(b.x, b.y, (Math.random() - 0.5) * 20, 10, 1, "drone", 0.75)
-    this.sfx.bqHatch()
+    this.sfx.bqHatch(true)
+    // Slime bursting out of it (drawn by drawSlime; harmless).
+    this.bqSlime.push({ x: b.x, y: b.y, t: this.time, seed: Math.random() * 99 })
+    if (this.bqSlime.length > 8) this.bqSlime.shift()
+  },
+
+  /* Slime from a hatched egg: globs of it flung out, arcing and splatting
+     down; the two halves of the shell falling apart, strings of goo
+     stretching between them and snapping; and a wet puddle left behind,
+     dripping, that soaks away. All harmless. */
+  drawSlime(this: Game, ctx: CanvasRenderingContext2D): void {
+    this.bqSlime = this.bqSlime.filter((s) => this.time - s.t < SLIME_LIFE)
+    for (const s of this.bqSlime) {
+      const t = this.time - s.t
+      const fade = t > SLIME_LIFE - 0.8 ? (SLIME_LIFE - t) / 0.8 : 1
+      const x = Math.round(s.x)
+      const y = Math.round(s.y)
+      ctx.globalAlpha = fade
+      // The splat: a ragged blob of slime with streaks thrown out round it,
+      // spreading fast, then slowly soaking away.
+      const spread = Math.min(1, t / 0.22)
+      const soak = 1 - Math.max(0, t - 1.2) * 0.25
+      const R = (3 + spread * 4) * soak
+      for (let yy = -9; yy <= 9; yy++) {
+        for (let xx = -11; xx <= 11; xx++) {
+          const ang = Math.atan2(yy, xx)
+          const edge = R * (0.75 + 0.35 * Math.sin(ang * 3 + s.seed) + 0.2 * Math.sin(ang * 7 + s.seed * 2))
+          const d = Math.hypot(xx, yy * 1.3)
+          if (d > edge) continue
+          ctx.fillStyle = d > edge - 1 ? "#2e6a10" : xx + yy < -edge * 0.5 ? "#9ee040" : "#5aaa20"
+          ctx.fillRect(x + xx, y + 2 + yy, 1, 1)
+        }
+      }
+      // Streaks of it flung out in a ring, each ending in a drop.
+      for (let k = 0; k < 7; k++) {
+        const ang = (k / 7) * Math.PI * 2 + s.seed
+        const len = (R + 2 + ((k * 5 + Math.floor(s.seed)) % 4)) * spread
+        for (let i = Math.floor(R * 0.7); i < len; i++) {
+          ctx.fillStyle = "#3a8018"
+          ctx.fillRect(Math.round(x + Math.cos(ang) * i), Math.round(y + 2 + Math.sin(ang) * i * 0.77), 1, 1)
+        }
+        ctx.fillStyle = "#9ee040"
+        ctx.fillRect(Math.round(x + Math.cos(ang) * len), Math.round(y + 2 + Math.sin(ang) * len * 0.77), 1, 1)
+      }
+      // A glossy shine on it.
+      if (R > 4) {
+        ctx.fillStyle = "#e0ffa0"
+        ctx.fillRect(x - 2, y, 2, 1)
+        ctx.fillRect(x + 2, y + 3, 1, 1)
+      }
+      // The shell's halves falling apart, goo stretching between them.
+      if (t < 0.9) {
+        const open = Math.min(1, t / 0.5)
+        const lx = Math.round(x - 2 - open * 5)
+        const rxx = Math.round(x + 1 + open * 5)
+        const sy = Math.round(y - 1 + t * t * 20)
+        ctx.fillStyle = "#b4c884"
+        ctx.fillRect(lx, sy, 3, 4)
+        ctx.fillRect(rxx, sy, 3, 4)
+        ctx.fillStyle = "#e0ecb0"
+        ctx.fillRect(lx, sy, 3, 1)
+        ctx.fillRect(rxx, sy, 3, 1)
+        ctx.fillStyle = "#0e2808"
+        ctx.fillRect(lx + 2, sy + 1, 1, 3)
+        ctx.fillRect(rxx, sy + 1, 1, 3)
+        if (t < 0.45) {
+          // Strings of goo, sagging, about to snap.
+          const sag = Math.round(open * 3)
+          ctx.fillStyle = "#9ee040"
+          for (let i = lx + 3; i < rxx; i++) {
+            const f = (i - lx - 3) / Math.max(1, rxx - lx - 3)
+            ctx.fillRect(i, sy + 2 + Math.round(Math.sin(f * Math.PI) * sag), 1, 1)
+          }
+        }
+      }
+      // Globs flung out, arcing down and splatting.
+      for (let i = 0; i < SLIME_GLOBS; i++) {
+        const a = -Math.PI / 2 + (i - (SLIME_GLOBS - 1) / 2) * 0.55 + Math.sin(s.seed + i) * 0.2
+        const sp = 34 + ((i * 13 + Math.floor(s.seed)) % 5) * 6
+        const land = 6 + (i % 3) * 5
+        let gx = x + Math.cos(a) * sp * t
+        let gy = y + Math.sin(a) * sp * t + 90 * t * t
+        let landed = false
+        // Where it comes down past its landing height, it lies there.
+        if (gy > y + land && t > 0.1) {
+          const tl = (-Math.sin(a) * sp + Math.sqrt(Math.max(0, (Math.sin(a) * sp) ** 2 + 4 * 45 * land))) / 90
+          gx = x + Math.cos(a) * sp * tl
+          gy = y + land
+          landed = true
+        }
+        if (landed) {
+          ctx.fillStyle = "#3a8018"
+          ctx.fillRect(Math.round(gx) - 1, Math.round(gy), 3, 1)
+          ctx.fillStyle = "#9ee040"
+          ctx.fillRect(Math.round(gx), Math.round(gy), 1, 1)
+        } else {
+          ctx.fillStyle = "#5aaa20"
+          ctx.fillRect(Math.round(gx) - 1, Math.round(gy) - 1, 2, 2)
+          ctx.fillStyle = "#c6ff48"
+          ctx.fillRect(Math.round(gx) - 1, Math.round(gy) - 1, 1, 1)
+          // A little trail.
+          ctx.fillStyle = "rgba(90, 170, 32, 0.6)"
+          ctx.fillRect(Math.round(gx - Math.cos(a) * 2), Math.round(gy - Math.sin(a) * 2 + 2), 1, 1)
+        }
+      }
+      ctx.globalAlpha = 1
+    }
   },
 
   // A player shot hitting an egg pops it. Returns true if the shot is used up.
@@ -300,12 +409,20 @@ export const broodMethods = {
     if (ripe > 0.7) ctx.fillRect(ox - 2, y + 1, 1, 1)
     ctx.fillStyle = "#f6fff0"
     ctx.fillRect(ox - 2, y - 3, 1, 2)
-    // Splits in its shell just before it hatches.
+    // Splits in its shell just before it hatches, slime oozing out of them
+    // and running down.
     if (left < 0.6) {
       ctx.fillStyle = "#0e2808"
       ctx.fillRect(ox, y - 4, 1, 2)
       ctx.fillRect(ox + 1, y - 2, 1, 1)
       ctx.fillRect(ox - 2, y + 2, 1, 1)
+      const ooze = Math.min(5, Math.round((0.6 - left) * 10))
+      ctx.fillStyle = "#5aaa20"
+      ctx.fillRect(ox + 1, y - 1, 1, ooze)
+      ctx.fillRect(ox - 2, y + 3, 1, Math.max(1, ooze - 2))
+      ctx.fillStyle = "#c6ff48"
+      ctx.fillRect(ox + 1, y - 1 + ooze, 1, 1)
+      if (ooze > 2) ctx.fillRect(ox - 2, y + 1 + ooze, 1, 1)
     }
   },
 
