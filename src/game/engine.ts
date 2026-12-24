@@ -56,6 +56,7 @@ import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
 import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
+import { type CoreChargeMethods, coreChargeMethods } from "./engine-parts/corecharge"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -279,6 +280,12 @@ export class Game {
   // not in the Frost Sector), and how long its readout has shown.
   coreHeat = -1
   heatStage = -1
+  // World 6: the power source's charge as it soaks up the heat (0 to 1; -1
+  // when not in the Magma Rift), the stage it was set for, and how long its
+  // readout has shown (corecharge.ts).
+  coreCharge = -1
+  chargeStage = -1
+  chargeT = -1
   // Stage 25: the Leviathan's iceberg bursting (levithaw.ts): its flying
   // pieces, when it burst, and whether it's out (the sea broken open).
   thawShards: ThawShard[] = []
@@ -1528,6 +1535,7 @@ export class Game {
     this.tickSkies(dt)
     this.tickDepths(dt)
     this.tickFrostCore(dt)
+    this.tickMagmaCore(dt)
     this.tickFrostLife(dt)
     if (this.depthT >= 0) {
       this.depthT += dt
@@ -4054,6 +4062,7 @@ export class Game {
     this.pendingStage = null
     this.loadEnvironmentForStage(this.stage)
     if (this.envId === "frost") this.heatT = 0
+    if (this.envId === "magma") this.chargeT = 0
   }
 
   /* Whether the next stage follows straight on, with no stop: every stage
@@ -4099,6 +4108,7 @@ export class Game {
     if (this.envId === "grave") this.depthT = 0
     // World 5: how far the power source has cooled (see frostcore.ts).
     if (this.envId === "frost") this.heatT = 0
+    if (this.envId === "magma") this.chargeT = 0
     // The CORE's flyby (stage 3) comes first, instead of the swarm.
     if (this.wantsFlyby()) this.startFlyby()
     else this.spawnWave()
@@ -5227,6 +5237,7 @@ export interface Game
     FrostCoreMethods,
     FrostLifeMethods,
     LeviThawMethods,
+    CoreChargeMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5247,4 +5258,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

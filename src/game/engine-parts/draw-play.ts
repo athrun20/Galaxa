@@ -61,6 +61,7 @@ export const drawPlayMethods = {
     this.drawLeviIce(ctx)
     this.drawFrostEnd(ctx)
     this.drawCoreGlow(ctx)
+    this.drawChargeGlow(ctx)
     this.drawGravitySurge(ctx)
     this.drawShreds(ctx)
     this.drawSlings(ctx)
