@@ -15,7 +15,7 @@ import { H, W, clamp } from "./shared"
    The dangers keep away while the boss fights and before the swarm is in. */
 
 export type Bomb = { x: number; y: number; t: number }
-export type Geyser = { x: number; y: number; t: number }
+export type Geyser = { x: number; y: number; t: number; tall?: number }
 export type FireBird = { t: number; y: number; dir: number }
 
 const BOMB_WARN = 1.25
@@ -113,6 +113,8 @@ export const magmaLifeMethods = {
     for (const g of this.geysers) {
       const before = g.t
       g.t += dt
+      // (A geyser waiting its turn, as in the Titan's pillars, starts here.)
+      if (before < 0 && g.t >= 0) this.sfx.geyserRumble()
       if (before < GEYSER_WARN && g.t >= GEYSER_WARN) {
         this.sfx.geyserBlast()
         this.bump(0.35)
@@ -120,7 +122,7 @@ export const magmaLifeMethods = {
       // The column burns while it blasts.
       if (g.t >= GEYSER_WARN && g.t < GEYSER_WARN + GEYSER_BLAST && this.player.alive) {
         const dy = g.y - this.player.y
-        if (Math.abs(this.player.x - g.x) < GEYSER_W && dy > -4 && dy < GEYSER_TALL) this.hazardHit()
+        if (Math.abs(this.player.x - g.x) < GEYSER_W && dy > -4 && dy < (g.tall ?? GEYSER_TALL)) this.hazardHit()
       }
     }
     this.geysers = this.geysers.filter((g) => g.t < GEYSER_WARN + GEYSER_BLAST + 0.4)
@@ -217,7 +219,14 @@ export const magmaLifeMethods = {
       }
       ctx.globalAlpha = 1
     }
+    // (In the Titan's fight they go in front of it: drawTitanForge.)
+    if (!(this.stage === 30 && this.wave === "boss")) this.drawGeysers(ctx)
+  },
+
+  // Fire geysers: their warning cracks, the column of fire, the smoke after.
+  drawGeysers(this: Game, ctx: CanvasRenderingContext2D): void {
     for (const g of this.geysers) {
+      if (g.t < 0) continue
       const x = Math.round(g.x)
       const y = Math.round(g.y)
       if (g.t < GEYSER_WARN) {
@@ -235,7 +244,7 @@ export const magmaLifeMethods = {
         // The danger: a dotted red line up the column it will fill.
         if (blink) {
           ctx.fillStyle = "#ff4030"
-          for (let i = 4; i < GEYSER_TALL; i += 4) {
+          for (let i = 4; i < (g.tall ?? GEYSER_TALL); i += 4) {
             ctx.fillRect(x - GEYSER_W, y - i, 1, 1)
             ctx.fillRect(x + GEYSER_W, y - i, 1, 1)
           }
@@ -245,10 +254,11 @@ export const magmaLifeMethods = {
       const b = g.t - GEYSER_WARN
       if (b < GEYSER_BLAST) {
         // The column of fire, flickering, white at its heart.
-        const tall = Math.round(GEYSER_TALL * Math.min(1, b / 0.12))
+        const full = g.tall ?? GEYSER_TALL
+        const tall = Math.round(full * Math.min(1, b / 0.12))
         for (let i = 0; i < tall; i++) {
           const yy = y - i
-          const w = GEYSER_W - Math.round((i / GEYSER_TALL) * 3) + Math.round(Math.sin(this.time * 40 + i * 0.6))
+          const w = GEYSER_W - Math.round((i / full) * 3) + Math.round(Math.sin(this.time * 40 + i * 0.6))
           ctx.fillStyle = "#c02a06"
           ctx.fillRect(x - w, yy, w * 2 + 1, 1)
           ctx.fillStyle = "#ff8a2a"
