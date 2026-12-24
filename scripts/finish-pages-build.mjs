@@ -62,7 +62,7 @@ function walk(dir) {
 }
 const files = walk(out)
   .map((path) => relative(out, path).split("\\").join("/"))
-  .filter((path) => path !== "sw.js" && !path.startsWith("music/"))
+  .filter((path) => path !== "sw.js" && path !== "version.json" && !path.startsWith("music/"))
   .sort()
 const hash = createHash("sha256")
 for (const path of files) hash.update(path).update(readFileSync(join(out, path)))
@@ -73,4 +73,8 @@ writeFileSync(
   join(out, "sw.js"),
   template.replace("__VERSION__", version).replace("__PRECACHE__", JSON.stringify(precache, null, 2)),
 )
+// The version, for the game to check for updates by itself (src/update-check.ts):
+// in the page, and in version.json, which is always fetched fresh.
+writeFileSync(join(out, "version.json"), JSON.stringify({ version }))
+writeFileSync(indexPath, readFileSync(indexPath, "utf8").replace("</head>", `    <meta name="galaxa-version" content="${version}" />\n  </head>`))
 console.log(`pages build: ${precache.length} files precached, service worker version ${version}`)
