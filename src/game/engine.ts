@@ -57,6 +57,7 @@ import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcor
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
 import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
 import { type CoreChargeMethods, coreChargeMethods } from "./engine-parts/corecharge"
+import { type TitanWakeMethods, titanWakeMethods } from "./engine-parts/titanwake"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -286,6 +287,11 @@ export class Game {
   coreCharge = -1
   chargeStage = -1
   chargeT = -1
+  // Stage 30: how long the ship has been draining the forge's heat before
+  // the Titan wakes, and how long the lava's been melting back through the
+  // crust in the fight (titanwake.ts).
+  titanDrainT = 0
+  titanMeltBack = 0
   // Stage 25: the Leviathan's iceberg bursting (levithaw.ts): its flying
   // pieces, when it burst, and whether it's out (the sea broken open).
   thawShards: ThawShard[] = []
@@ -5238,6 +5244,7 @@ export interface Game
     FrostLifeMethods,
     LeviThawMethods,
     CoreChargeMethods,
+    TitanWakeMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5258,4 +5265,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

@@ -7,6 +7,7 @@ import { TITAN_TOP } from "./titan"
 import { PHOENIX_LIFE } from "./phoenix"
 import { PLUNGE } from "./phoenix-sun"
 import { HOLE_Y } from "@/game/worlds"
+import { DRAIN } from "./titanwake"
 
 // Boss fights shared by every boss: spawning, movement, choosing and running attacks, and the core/titan attacks.
 // These are methods of Game; engine.ts attaches them to Game.prototype.
@@ -97,6 +98,8 @@ export const bossAiMethods = {
     this.eruptHit = false
     this.eruptFace = false
     this.eruptCrown = false
+    this.titanDrainT = 0
+    this.titanMeltBack = 0
     this.clearPlayerShots()
     const boss = this.enemies.find((e) => e.alive && e.kind === "mega")
     if (!boss) {
@@ -163,6 +166,19 @@ export const bossAiMethods = {
       this.bossY = e.y
       return
     }
+    // First (on the magma world), the ship drains the forge's heat, and the
+    // cooling wakes it (titanwake.ts).
+    if (e.pattern === 7 && this.stage === 30 && !this.eruptPlayed && this.titanDrains() && this.titanDrainT < DRAIN) {
+      e.x = W / 2
+      e.y = -48
+      e.open = false
+      this.bossPose = "idle"
+      this.tickTitanDrain(dt)
+      this.bossX = e.x
+      this.bossY = e.y
+      return
+    }
+    if (e.pattern === 7 && this.stage === 30 && this.eruptPlayed) this.titanMeltBack += dt
     if (e.pattern === 7 && this.stage === 30 && !this.eruptPlayed) {
       e.x = W / 2
       e.open = false

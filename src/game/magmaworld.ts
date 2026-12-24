@@ -613,3 +613,35 @@ export function paintMagma(ctx: CanvasRenderingContext2D, stage: number, time: n
   fadeFrom = -1
   paintMagmaStage(ctx, stage, time, calm, plate, 1)
 }
+
+/* Cooled crust: what the molten sea turns to as the ship soaks up its heat
+   (stage 30, before the Titan wakes): black plates, the cracks between them
+   still faintly red. Made once. */
+let crust: HTMLCanvasElement | null | undefined
+export function cooledCrust(): HTMLCanvasElement | null {
+  if (crust !== undefined) return crust
+  const s = make((img) => {
+    const pts: [number, number][] = []
+    for (let gy = 0; gy < 8; gy++) for (let gx = 0; gx < 7; gx++) pts.push([gx * 24 + hash(gx, gy, 361) * 22, gy * 24 + hash(gx, gy, 362) * 22])
+    for (let y = 0; y < STRIP; y++) {
+      for (let x = 0; x < W; x++) {
+        let d1 = 1e9
+        let d2 = 1e9
+        for (const [px, py] of pts) {
+          for (const off of [-STRIP, 0, STRIP]) {
+            const d = Math.hypot(x - px, y - (py + off))
+            if (d < d1) {
+              d2 = d1
+              d1 = d
+            } else if (d < d2) d2 = d
+          }
+        }
+        const gap = d2 - d1
+        const c = gap < 1 ? rgb("#8a2008") : gap < 2 ? rgb("#3a1008") : band(CRUST, fbm(x / 5, y / 4, 363, 32, 48) * 0.6, x, y)
+        put(img, x, y, c)
+      }
+    }
+  }, 0)
+  crust = s.strip
+  return crust
+}
