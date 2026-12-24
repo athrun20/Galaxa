@@ -740,6 +740,22 @@ export function paintMagmaStage(ctx: CanvasRenderingContext2D, stage: number, ti
     }
     return
   }
+  if (n === 30) {
+    // The volcano: one place, still, the crater below (see calderaArt).
+    const art = calderaArt(true)
+    if (art) {
+      if (calm) ctx.drawImage(art, 0, 0)
+      else {
+        // The heat shimmering everything, row by row.
+        for (let y = 0; y < H; y += 3) ctx.drawImage(art, 0, y, W, 3, Math.round(Math.sin(time * 3 + y * 0.15) * 0.8), y, W, 3)
+      }
+    }
+    ctx.globalAlpha = 1
+    if (calm || alpha < 0.5) return
+    paintVolcano(ctx, time)
+    paintEmbers(ctx, time, 22, false)
+    return
+  }
   const scene = prepare()[n as 27 | 28 | 29 | 30]
   const off = (calm ? 0 : time) * (SPEED[n] ?? 10)
   if (scene.strip && n === 30 && !calm) {
@@ -821,4 +837,215 @@ export function cooledCrust(): HTMLCanvasElement | null {
   }, 0)
   crust = s.strip
   return crust
+}
+
+/* 30, the volcano: the ship comes in over the volcano and looks down into
+   its crater. At the top, over the jagged rim, a red sky thick with ash.
+   Below the rim, the crater's far wall falls away, ribbed with gullies and
+   ledges, dark at the top and lit more and more orange by the lava below;
+   rivers of lava run down it and pour off as lavafalls. The side walls slope
+   in to the lake of molten rock at the crater's heart (where the Titan
+   sleeps). Made once hot, and once cooled (the lake crusted black, the rivers
+   and falls gone dark) for when the ship drains its heat. */
+const LAKE = { x: 80, y: 141, rx: 78, ry: 30 }
+// Where the lake's far shore is, at column x.
+const shoreY = (x: number) => {
+  const dx = (x - LAKE.x) / LAKE.rx
+  return Math.abs(dx) >= 1 ? LAKE.y : LAKE.y - LAKE.ry * Math.sqrt(1 - dx * dx)
+}
+// The jagged rim, against the sky.
+const rimY = (x: number) => 26 + Math.abs(x - 80) * -0.08 + fbm(x / 14, 0, 365, 99, 99) * 12 + noise(x / 4, 0, 366, 99, 99) * 3
+// The lava rivers down the far wall: their column, and how they wind.
+const RIVERS: [number, number][] = [
+  [34, 0.4],
+  [61, -0.3],
+  [101, 0.5],
+  [127, -0.4],
+]
+const riverX = (x0: number, bend: number, y: number) => x0 + Math.sin(y * 0.09 + x0) * 2.5 + (y - 30) * bend * 0.12
+const calderas: { hot?: HTMLCanvasElement | null; cold?: HTMLCanvasElement | null } = {}
+export function calderaArt(hot: boolean): HTMLCanvasElement | null {
+  const key = hot ? "hot" : "cold"
+  if (calderas[key] !== undefined) return calderas[key] ?? null
+  const c = canvas(W, H)
+  const g = c?.getContext("2d")
+  if (!c || !g) return (calderas[key] = null)
+  const img = g.createImageData(W, H)
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255
+  const rock = ["#0a0608", "#140e10", "#1e1416", "#2c1e1c", "#3e2a24", "#5a3a2a", "#86502c"].map(rgb)
+  const lit = ["#4a2418", "#7a3416", "#b04a14", "#e0701c"].map(rgb)
+  const sky = ["#140404", "#240806", "#3a0e08", "#58180a", "#7a280e"].map(rgb)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = (x - LAKE.x) / LAKE.rx
+      const dy = (y - LAKE.y) / LAKE.ry
+      const lake = Math.hypot(dx, dy)
+      const top = rimY(x)
+      let col: RGB
+      if (y < top) {
+        // The sky over the rim, glowing low down, ash drifting across it.
+        const ash = fbm(x / 22 + y / 40, y / 9, 367, 99, 99)
+        col = band(sky, (y / top) * 0.7 + ash * 0.35 - 0.1, x, y)
+        // The rim's edge, lit from inside the crater.
+        if (y > top - 1.5) col = rgb(hot ? "#8a3a18" : "#3a1c14")
+      } else if (lake < 1) {
+        if (hot) {
+          // Molten rock, with drifting rafts of dark skin, their edges aglow.
+          const raft = noise(x / 11, y / 5, 331, 99, 99) + noise(x / 4, y / 2.5, 332, 99, 99) * 0.25
+          const flow = fbm(x / 26, y / 12, 333, 99, 99)
+          if (raft > 0.74) col = band(SKIN, (raft - 0.74) * 2 + flow * 0.4, x, y)
+          else if (raft > 0.69) col = LAVA[3]!
+          else col = band(LAVA, 0.2 + flow * 0.4 + (1 - lake) * 0.12, x, y)
+          if (lake > 0.96) col = LAVA[4]!
+          else if (lake > 0.92) col = LAVA[2]!
+        } else {
+          // Crusted over: black plates, faintly red in the cracks between.
+          const cell = noise(x / 7, y / 4, 364, 99, 99)
+          col = Math.abs(cell - 0.5) < 0.03 ? rgb("#5a1406") : band(CRUST, fbm(x / 5, y / 3, 363, 99, 99) * 0.6, x, y)
+          if (lake > 0.96) col = rgb("#3a1408")
+        }
+      } else {
+        // The crater walls. How high up the wall (0 at the lake, 1 at the rim),
+        // and the line down it, so gullies run down towards the lake.
+        const shore = y < LAKE.y ? shoreY(x) : LAKE.y
+        const side = Math.abs(dx) >= 1 || y >= LAKE.y
+        const h = side ? Math.min(1, (lake - 1) / 0.5) : Math.max(0, Math.min(1, (shore - y) / (shore - top)))
+        const ang = Math.atan2(dy * 0.6, dx)
+        const u = ang * 34
+        const ridge = fbm(u / 2.2, h * 3, 368, 99, 99)
+        const shade = fbm((u + 0.6) / 2.2, h * 3, 368, 99, 99) - fbm((u - 0.6) / 2.2, h * 3, 368, 99, 99)
+        const glow = (1 - h) * (1 - h) * (hot ? 1 : 0.2)
+        let v = 0.14 + ridge * 0.3 + shade * 2.2 + glow * 0.45 - h * 0.1
+        // Ledges across the wall, their lips catching the light.
+        const ledge = (h * 3.2 + fbm(u / 6, 0, 369, 99, 99) * 0.5) % 1
+        if (ledge < 0.07) v += 0.22
+        else if (ledge < 0.16) v -= 0.1
+        col = band(rock, v, x, y)
+        if (hot && glow > 0.3 && (ledge < 0.07 || shade > 0.14)) col = band(lit, glow, x, y)
+        // Cracks of fire in the low wall.
+        const vein = Math.abs(fbm(u / 1.3, h * 6, 370, 99, 99) - 0.5)
+        if (vein < 0.018 && h < 0.6) col = hot ? band(LAVA, 0.35 + glow * 0.6, x, y) : rgb("#3a1006")
+      }
+      put(img, x, y, col)
+    }
+  }
+  // The rivers of lava running down the far wall from the rim to the lake.
+  for (const [x0, bend] of RIVERS) {
+    const y0 = Math.ceil(rimY(x0)) + 3
+    for (let y = y0; y < H; y++) {
+      const x = riverX(x0, bend, y)
+      if (y >= shoreY(Math.round(x))) break
+      const f = (y - y0) / 80
+      const w = 0.6 + f * 1.2
+      for (let o = -2; o <= 2; o++) {
+        const px = Math.round(x + o)
+        const e = Math.abs(px - x)
+        if (e > w + 0.5) continue
+        const edge = e > w - 0.5
+        put(img, px, y, hot ? (edge ? LAVA[1]! : band(LAVA, 0.5 + f * 0.25, px, y)) : rgb(edge ? "#100808" : "#2a0e08"))
+      }
+    }
+  }
+  g.putImageData(img, 0, 0)
+  calderas[key] = c
+  return c
+}
+
+// Where the rivers pour off the wall into the lake (the lavafalls).
+export function lavafallSpots(): { x: number; y: number }[] {
+  return RIVERS.map(([x0, bend]) => {
+    let y = Math.ceil(rimY(x0)) + 3
+    while (y < LAKE.y && y < shoreY(Math.round(riverX(x0, bend, y)))) y++
+    return { x: Math.round(riverX(x0, bend, y)), y }
+  })
+}
+
+/* The volcano alive: lavafalls shimmering where the rivers pour into the
+   lake, the lake's heart beating, bubbles on it, smoke rising off it, and
+   now and then a small eruption flinging lava up from it. */
+function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
+  for (const p of lavafallSpots()) {
+    for (let k = 0; k < 8; k++) {
+      const bright = (k + Math.floor(time * 24)) % 4 < 2
+      ctx.fillStyle = bright ? "#fff4c0" : "#ffb030"
+      ctx.fillRect(p.x, p.y + k - 4, 1, 1)
+    }
+    const s = (time * 0.8 + p.x * 0.01) % 1
+    ctx.globalAlpha = (1 - s) * 0.35
+    ctx.fillStyle = "#d8c0b0"
+    ctx.fillRect(p.x - 1, Math.round(p.y + 4 - s * 10), 3, 2)
+    ctx.globalAlpha = 1
+  }
+  // The lake's heartbeat.
+  const beat = (time % 3.2) / 3.2
+  ctx.save()
+  ctx.beginPath()
+  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx, LAKE.ry, 0, 0, Math.PI * 2)
+  ctx.clip()
+  const r = 6 + beat * 90
+  const g = ctx.createRadialGradient(LAKE.x, LAKE.y, Math.max(1, r - 14), LAKE.x, LAKE.y, r)
+  g.addColorStop(0, "rgba(255, 140, 40, 0)")
+  g.addColorStop(0.7, `rgba(255, 180, 70, ${0.2 * (1 - beat)})`)
+  g.addColorStop(1, "rgba(255, 140, 40, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, W, H)
+  // Round bubbles swelling and bursting on the lake.
+  for (let i = 0; i < 6; i++) {
+    const cycle = 2.2 + (i % 3) * 0.5
+    const p = ((time + i * 0.63) % cycle) / cycle
+    const n = Math.floor((time + i * 0.63) / cycle)
+    const a = hash(n, i, 381) * Math.PI * 2
+    const d = Math.sqrt(hash(n, i, 382)) * 0.8
+    const x = Math.round(LAKE.x + Math.cos(a) * LAKE.rx * d)
+    const y = Math.round(LAKE.y + Math.sin(a) * LAKE.ry * d)
+    if (p < 0.7) {
+      const rad = 1 + (p / 0.7) * 2.5
+      const R = Math.ceil(rad)
+      for (let yy = -R; yy <= R; yy++) {
+        const ww = Math.round(Math.sqrt(Math.max(0, rad * rad - yy * yy)))
+        ctx.fillStyle = yy < 0 ? "#ffd060" : "#ff8a2a"
+        ctx.fillRect(x - ww, y + yy, ww * 2 + 1, 1)
+      }
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(x - 1, y - Math.floor(rad / 2), 1, 1)
+    } else {
+      const k = (p - 0.7) / 0.3
+      ctx.globalAlpha = 1 - k
+      ctx.strokeStyle = "#ffb040"
+      ctx.beginPath()
+      ctx.ellipse(x, y, 2 + k * 6, (2 + k * 6) * 0.5, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+  }
+  ctx.restore()
+  // Smoke rising off the crater, drifting.
+  for (let i = 0; i < 6; i++) {
+    const p = (time * 0.12 + i / 6) % 1
+    const x = LAKE.x - 50 + i * 20 + Math.sin(time * 0.5 + i) * 6 + p * 14
+    const y = LAKE.y - 10 - p * 120
+    const rr = 6 + p * 14
+    const sg = ctx.createRadialGradient(x, y, 0, x, y, rr)
+    sg.addColorStop(0, `rgba(60, 44, 40, ${(1 - p) * 0.28})`)
+    sg.addColorStop(1, "rgba(60, 44, 40, 0)")
+    ctx.fillStyle = sg
+    ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2)
+  }
+  // A small eruption every few seconds: lava flung up out of the lake.
+  const e = time % 5.3
+  if (e < 1.2) {
+    const n = Math.floor(time / 5.3)
+    const ex = LAKE.x + (hash(n, 1, 383) - 0.5) * 80
+    const ey = LAKE.y + (hash(n, 2, 383) - 0.5) * 20
+    for (let d = 0; d < 12; d++) {
+      const vx = (hash(n, d, 384) - 0.5) * 60
+      const vy = -50 - hash(n, d, 385) * 50
+      const px = ex + vx * e
+      const py = ey + vy * e + 60 * e * e
+      if (py > ey + 4) continue
+      ctx.fillStyle = e < 0.5 ? "#fff4c0" : "#ff8a2a"
+      ctx.fillRect(Math.round(px) - 1, Math.round(py), 3, 1)
+      ctx.fillRect(Math.round(px), Math.round(py) - 1, 1, 3)
+    }
+  }
 }
