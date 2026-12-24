@@ -178,7 +178,9 @@ export const leviIceMethods = {
         this.popup(W / 2, 96, "THE SEA IS FREEZING", "#9ee7ff")
       }
       if (Math.floor(before * 12) !== Math.floor(this.leviSqueeze * 12)) this.sfx.leviCrackle()
-    } else if (!levi || this.mode !== "playing") this.leviSqueeze = Math.max(0, this.leviSqueeze - dt * 0.8)
+    } else if (!levi) this.leviSqueeze = Math.max(0, this.leviSqueeze - dt * 0.8)
+    // (While the ship is down, respawning or continuing, the walls hold
+    // where they were; they only melt away once it's beaten.)
   },
 
   /* Drawn under the enemies: the cracks glowing where it will come up, the
