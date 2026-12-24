@@ -262,6 +262,8 @@ export class Game {
   // The Brood Queen: burning acid pools on the floor (where, and when they
   // formed), and the column her dive is locked onto.
   bqPools: { x: number; t: number }[] = []
+  // Slime bursting from hatched eggs (brood.ts drawSlime).
+  bqSlime: { x: number; y: number; t: number; seed: number }[] = []
   bqDiveX = 80
   // The Brood Queen drawing on the power core: 1 while her link to it holds
   // (healing her), her health when it began, and when it was last broken.

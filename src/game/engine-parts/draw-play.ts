@@ -393,6 +393,7 @@ export const drawPlayMethods = {
     this.drawVoidwingAttacks(ctx)
     this.drawVoidAttacks(ctx)
     this.drawBroodAttacks(ctx)
+    this.drawSlime(ctx)
     this.drawCloneAttacks(ctx)
     this.drawEvents(ctx)
     this.drawLeviArrive(ctx)
