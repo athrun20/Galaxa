@@ -6,6 +6,7 @@ import { sectorFor } from "@/game/sectors"
 import { dateLabel } from "@/game/daily"
 import { SHIPS, goalText } from "@/game/ships"
 import { bake } from "@/game/sprites"
+import { noteGameMode } from "@/update-check"
 
 // Opens the device's share menu with the score and a link to the game.
 // Falls back to copying the message where sharing isn't available.
@@ -202,6 +203,11 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
 
   useEffect(() => {
     if (hud.mode === "title") setPanel("menu")
+  }, [hud.mode])
+
+  // A waiting update goes in when the game is somewhere safe (update-check.ts).
+  useEffect(() => {
+    noteGameMode(hud.mode)
   }, [hud.mode])
 
   const toGame = (clientX: number) => {

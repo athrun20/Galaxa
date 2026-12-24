@@ -34,10 +34,14 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
+  // The version check always goes to the network (see src/update-check.ts).
+  if (url.pathname.endsWith("/version.json")) return
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      // (Asking the server whether it's changed, rather than taking the
+      // browser's own copy, so an update shows up as soon as it's out.)
+      fetch(request.url, { cache: "no-cache", credentials: "same-origin" })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone()

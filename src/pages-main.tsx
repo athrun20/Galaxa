@@ -3,6 +3,7 @@
 import { createRoot } from "react-dom/client"
 import { GalaxaCabinet } from "@/components/GalaxaCabinet"
 import "@/styles.css"
+import { startUpdateCheck } from "./update-check"
 
 createRoot(document.getElementById("root")!).render(<GalaxaCabinet privacyHref="privacy.html" />)
 
@@ -13,5 +14,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       /* offline play is a bonus; the game works without it */
     })
+    // And pick up new versions by itself (see update-check.ts).
+    startUpdateCheck()
   })
 }
