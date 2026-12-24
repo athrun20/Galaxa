@@ -396,11 +396,19 @@ function paintForge(ctx: CanvasRenderingContext2D, time: number): void {
     const x = Math.round(36 + hash(n, i, 371) * 88)
     const y = Math.round(20 + hash(n, i, 372) * 150)
     if (p < 0.7) {
-      const rad = 1 + Math.round((p / 0.7) * 3)
-      ctx.fillStyle = "#ffd060"
-      ctx.fillRect(x - rad, y - rad + 1, rad * 2, rad * 2 - 1)
+      // A round dome of lava swelling up: dark rim, bright top, a shine.
+      const rad = 1.5 + (p / 0.7) * 3
+      const R = Math.ceil(rad)
+      for (let yy = -R; yy <= R; yy++) {
+        const ww = Math.round(Math.sqrt(Math.max(0, rad * rad - yy * yy)))
+        if (ww <= 0 && Math.abs(yy) > rad - 0.5) continue
+        ctx.fillStyle = "#c03a08"
+        ctx.fillRect(x - ww, y + yy, ww * 2 + 1, 1)
+        ctx.fillStyle = yy < 0 ? "#ffd060" : "#ff8a2a"
+        if (ww > 0) ctx.fillRect(x - ww + 1, y + yy, ww * 2 - 1, 1)
+      }
       ctx.fillStyle = "#fff4c0"
-      ctx.fillRect(x - rad + 1, y - rad + 1, 1, 1)
+      ctx.fillRect(x - Math.floor(rad / 2), y - Math.floor(rad / 2), 1, 1)
     } else {
       const k = (p - 0.7) / 0.3
       ctx.globalAlpha = 1 - k
@@ -597,9 +605,18 @@ function paintRisers(ctx: CanvasRenderingContext2D, n: number, spots: Spot[], of
         const bx = s.x + Math.round(Math.sin(i * 3 + k * 2.1) * s.r * 0.5)
         const by = Math.round(y + Math.cos(i + k * 1.7) * s.r * 0.4)
         ctx.globalAlpha = p < 0.8 ? 0.8 : (1 - p) * 4
+        // A bubble swelling (round), then a little ring as it pops.
         ctx.fillStyle = p < 0.8 ? "#ffd060" : "#fff4c0"
-        const r = p < 0.8 ? 1 + Math.round(p * 2) : 3
-        ctx.fillRect(bx - Math.floor(r / 2), by - Math.floor(r / 2), r, r)
+        if (p < 0.45) ctx.fillRect(bx, by, 1, 1)
+        else if (p < 0.8) {
+          ctx.fillRect(bx - 1, by, 3, 1)
+          ctx.fillRect(bx, by - 1, 1, 3)
+        } else {
+          ctx.fillRect(bx - 2, by, 1, 1)
+          ctx.fillRect(bx + 2, by, 1, 1)
+          ctx.fillRect(bx, by - 2, 1, 1)
+          ctx.fillRect(bx, by + 1, 1, 1)
+        }
       }
     }
   }

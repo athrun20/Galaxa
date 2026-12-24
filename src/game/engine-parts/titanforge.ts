@@ -167,9 +167,16 @@ export const titanForgeMethods = {
       for (let i = 0; i < 8; i++) ctx.fillRect(Math.round(e.x + (Math.random() - 0.5) * 30), Math.round(TITAN_TOP + TITAN_CORE.y + (Math.random() - 0.5) * 20), 2, 2)
     }
     for (const d of this.lavaDrops) {
+      // Round drops of lava, a short streak behind them.
       ctx.globalAlpha = clamp((1.4 - d.t) / 0.5, 0, 1)
-      ctx.fillStyle = d.t < 0.3 ? "#fff4c0" : d.t < 0.8 ? "#ff8a2a" : "#7a2a10"
-      ctx.fillRect(Math.round(d.x), Math.round(d.y), 2, 2)
+      const c = d.t < 0.3 ? "#fff4c0" : d.t < 0.8 ? "#ff8a2a" : "#7a2a10"
+      const x = Math.round(d.x)
+      const y = Math.round(d.y)
+      ctx.fillStyle = d.t < 0.8 ? "rgba(255, 120, 30, 0.45)" : "rgba(90, 30, 10, 0.4)"
+      ctx.fillRect(Math.round(d.x - d.vx * 0.02), Math.round(d.y - d.vy * 0.02), 1, 1)
+      ctx.fillStyle = c
+      ctx.fillRect(x - 1, y, 3, 1)
+      ctx.fillRect(x, y - 1, 1, 3)
     }
     ctx.globalAlpha = 1
     // The eruption's glow up the sides.
