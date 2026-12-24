@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { cooledCrust } from "@/game/magmaworld"
+import { calderaArt } from "@/game/magmaworld"
 import { H, W, clamp } from "./shared"
 
 /* Stage 30: the ship soaks up the forge's heat, and wakes the Titan.
@@ -50,7 +50,7 @@ export const titanWakeMethods = {
      the streams of heat flowing in, and the words. */
   drawTitanDrain(this: Game, ctx: CanvasRenderingContext2D): void {
     if (!this.titanDrains() || this.wave !== "boss" || this.titanDrainT <= 0) return
-    const crust = cooledCrust()
+    const crust = calderaArt(false)
     const t = this.titanDrainT
     const draining = t < DRAIN
     // How much of the sea has cooled: spreading out from the ship, then
@@ -103,7 +103,7 @@ export const titanWakeMethods = {
       ctx.fillRect(x, 129, Math.round(clamp(this.coreCharge, 0, 1) * 40), 3)
     } else {
       this.ink(ctx, "WARNING", W / 2, 112, blink ? "#ff4040" : "#6a2020")
-      this.ink(ctx, "THE LAVA IS COOLING", W / 2, 124, "#f4f4f4")
+      this.ink(ctx, "THE VOLCANO IS COOLING", W / 2, 124, "#f4f4f4")
       this.ink(ctx, "SOMETHING STIRS", W / 2, 136, "#ff9030")
     }
   },

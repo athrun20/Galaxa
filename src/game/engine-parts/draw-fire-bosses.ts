@@ -608,14 +608,41 @@ export const drawFireBossesMethods = {
     // The eruption: a lava fountain, a shockwave across the lake and arcing lava.
     if (age < 0.75) {
       const tall = Math.round(70 * (1 - age / 0.75) * Math.min(1, age / 0.08))
+      // A flame: swelling from the crater, swaying and flickering, rounding
+      // off to a point, with layers from red to white-hot down its heart.
+      const LAYERS: [string, number][] = [
+        ["#b0200a", 1],
+        ["#ff5a12", 0.78],
+        ["#ffb024", 0.52],
+        ["#fff6d2", 0.26],
+      ]
       for (let y = cy - tall; y <= cy; y++) {
-        const wob = Math.round(Math.sin(this.time * 34 + y * 0.5) * 2)
-        const wide = 5 + Math.round((y - (cy - tall)) / 8)
-        ctx.fillStyle = "#ff5a12"
-        ctx.fillRect(cx - wide + wob, y, wide * 2 + 1, 1)
-        ctx.fillStyle = (y + Math.floor(this.time * 80)) % 5 < 2 ? "#fff6d2" : "#ffb024"
-        ctx.fillRect(cx - Math.max(1, wide - 3) + wob, y, Math.max(1, wide - 3) * 2 + 1, 1)
+        const f = tall > 0 ? (y - (cy - tall)) / tall : 1
+        const sway = Math.sin(this.time * 9 + y * 0.12) * 2 * (1 - f) + Math.sin(this.time * 31 + y * 0.6) * 0.6
+        const flick = Math.sin(this.time * 40 + y * 0.9) * 0.7
+        // Round at the tip, widest low down, pinched a little at the foot.
+        const shape = Math.sqrt(Math.min(1, f * 3)) * (1 - Math.max(0, f - 0.85) * 1.5)
+        const base = (6 + f * 6) * shape + flick
+        for (const [col, k] of LAYERS) {
+          const half = base * k
+          if (half < 0.4) continue
+          ctx.fillStyle = col
+          ctx.fillRect(Math.round(cx + sway - half), y, Math.max(1, Math.round(half * 2)), 1)
+        }
       }
+      // Tongues of fire licking up off the tip.
+      for (let i = 0; i < 5; i++) {
+        const p = (this.time * 2.4 + i / 5) % 1
+        const x = cx + Math.sin(i * 2.1 + this.time * 5) * 4
+        const y = cy - tall - p * 14
+        const r = (1 - p) * 2.4
+        ctx.globalAlpha = 1 - p
+        ctx.fillStyle = p < 0.4 ? "#ffb024" : "#ff5a12"
+        ctx.beginPath()
+        ctx.arc(x, y, Math.max(0.6, r), 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
     }
     this.drawLavaRipple(ctx, cx, cy + 2, age * 0.8, 1.4)
     this.drawLavaRipple(ctx, cx, cy + 2, age * 0.8 - 0.25, 1)
@@ -627,20 +654,26 @@ export const drawFireBossesMethods = {
         const x = Math.round(cx + vx * age)
         const y = Math.round(cy - 6 + vy * age + 120 * age * age)
         if (y > H - 14 || x < 1 || x > W - 2) continue
+        // A round blob of lava with a short trail.
         ctx.fillStyle = "#ff5a12"
-        ctx.fillRect(x, y - 1, 1, 2)
+        ctx.fillRect(x, y - 2, 1, 1)
+        ctx.fillRect(x - 1, y, 3, 1)
+        ctx.fillRect(x, y - 1, 1, 3)
         ctx.fillStyle = i % 3 === 0 ? "#fff6d2" : "#ffb024"
-        ctx.fillRect(x, y, 2, 2)
+        ctx.fillRect(x, y, 1, 1)
       }
       for (let i = 0; i < 6; i++) {
         const dir = i % 2 === 0 ? -1 : 1
         const x = Math.round(cx + dir * (26 + (i % 3) * 18) * age)
         const y = Math.round(cy - 4 + (-46 - (i % 3) * 12) * age + 80 * age * age)
         if (y > H - 14 || x < 2 || x > W - 4) continue
+        // A lump of rock, rounded, glowing on top.
         ctx.fillStyle = i % 2 === 0 ? "#140c0c" : "#3a2018"
-        ctx.fillRect(x, y, 4, 3)
-        ctx.fillStyle = "#ff5a12"
         ctx.fillRect(x + 1, y, 2, 1)
+        ctx.fillRect(x, y + 1, 4, 1)
+        ctx.fillRect(x + 1, y + 2, 2, 1)
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(x + 1, y, 1, 1)
       }
     }
     if (!this.reduced && age < 0.25) {

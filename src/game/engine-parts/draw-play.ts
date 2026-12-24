@@ -469,25 +469,39 @@ export const drawPlayMethods = {
       } else if (b.style === "orb" && this.stage === 10 && this.wave === "boss") {
         this.drawVoidOrb(ctx, b)
       } else if (b.style === "orb") {
+        // A round ball of fire: dark rim, orange, a yellow heart, a white spark.
+        const ox = b.x | 0
+        const oy = b.y | 0
         ctx.fillStyle = "#1a0c08"
-        ctx.fillRect((b.x - 3) | 0, (b.y - 3) | 0, 7, 7)
-        this.shot(ctx, (b.x - 2) | 0, (b.y - 2) | 0, 5, 5, "#ff5a12")
+        ctx.fillRect(ox - 1, oy - 3, 3, 7)
+        ctx.fillRect(ox - 2, oy - 2, 5, 5)
+        ctx.fillRect(ox - 3, oy - 1, 7, 3)
+        ctx.fillStyle = "#ff5a12"
+        ctx.fillRect(ox - 1, oy - 2, 3, 5)
+        ctx.fillRect(ox - 2, oy - 1, 5, 3)
         ctx.fillStyle = "#ffb024"
-        ctx.fillRect((b.x - 1) | 0, (b.y - 1) | 0, 3, 3)
+        ctx.fillRect(ox - 1, oy - 1, 2, 2)
+        ctx.fillRect(ox, oy, 1, 1)
         ctx.fillStyle = "#fff6d2"
-        ctx.fillRect(b.x | 0, b.y | 0, 1, 1)
+        ctx.fillRect(ox - 1, oy - 1, 1, 1)
       } else if (b.style === "magma" && this.bossPattern === 7 && this.stage === 30 && this.wave === "boss") {
         this.drawTitanOrb(ctx, b)
       } else if (b.style === "magma" && this.isFinalStage() && this.wave === "boss") {
         this.drawPhoenixEmber(ctx, b)
       } else if (b.style === "magma") {
+        // A drop of lava: round at the front, tapering to a tail behind.
+        const mx = b.x | 0
+        const my = b.y | 0
         ctx.fillStyle = "#1a0c08"
-        ctx.fillRect((b.x - 2) | 0, (b.y - 4) | 0, 5, 7)
-        this.shot(ctx, (b.x - 1) | 0, (b.y - 3) | 0, 3, 5, "#ff4a10")
-        ctx.fillStyle = "#fff6d2"
-        ctx.fillRect(b.x | 0, (b.y - 3) | 0, 1, 2)
+        ctx.fillRect(mx - 1, my - 4, 3, 7)
+        ctx.fillRect(mx - 2, my - 1, 5, 3)
+        ctx.fillStyle = "#ff4a10"
+        ctx.fillRect(mx, my - 4, 1, 2)
+        ctx.fillRect(mx - 1, my - 2, 3, 4)
         ctx.fillStyle = "#ffb024"
-        ctx.fillRect(b.x | 0, (b.y - 1) | 0, 1, 2)
+        ctx.fillRect(mx, my - 1, 1, 2)
+        ctx.fillStyle = "#fff6d2"
+        ctx.fillRect(mx, my, 1, 1)
       } else if (b.style === "meteor" && b.wide > 0 && this.stage === 10) {
         this.drawVoidRock(ctx, b)
       } else if (b.style === "meteor") {
