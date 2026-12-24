@@ -56,7 +56,7 @@ import { type EscapeMethods, escapeMethods } from "./engine-parts/escape"
 import { type FrostCoreMethods, frostCoreMethods } from "./engine-parts/frostcore"
 import { type FrostLifeMethods, type IceCrack, type Icefall, frostLifeMethods } from "./engine-parts/frostlife"
 import { type LeviThawMethods, type ThawShard, leviThawMethods } from "./engine-parts/levithaw"
-import { type LeviIceMethods, leviIceMethods } from "./engine-parts/leviice"
+import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 
@@ -293,6 +293,16 @@ export class Game {
   leviSlamX = 80
   leviSqueeze = 0
   leviLayer: HTMLCanvasElement | null = null
+  // Its sea, alive round it (leviice.ts): flying pieces of ice, the open
+  // water it leaves behind, the phase it's in, and the sea's cracks.
+  iceChunks: IceChunk[] = []
+  leviTrail: { x: number; y: number; t: number }[] = []
+  leviTrailNext = 0
+  leviLastX = 0
+  leviLastY = 0
+  leviTier = 0
+  seaCracks: SeaCrack[] = []
+  seaCrackAt = -9
   // World 5's life and dangers (frostlife.ts): falling ice, cracks racing
   // over the glacier, gusts, the shadow under the sea, shooting stars, and
   // when each comes next.
@@ -5216,6 +5226,7 @@ export interface Game
     FrostLifeMethods,
     LeviThawMethods,
     LeviIceMethods,
+    LeviSeaMethods,
     PhoenixSunMethods,
     FormationMethods,
     LeviathanMethods,
@@ -5234,4 +5245,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, leviIceMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

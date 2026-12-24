@@ -71,6 +71,9 @@ export const leviIceMethods = {
       this.sfx.leviRoar()
       const y = e.y + 20
       for (let i = 0; i < 4; i++) this.burst(e.x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 20, i % 2 ? "#ffffff" : "#9ee7ff", 6)
+      // The ice it broke through, thrown up in pieces.
+      this.throwIce(e.x, y - 6, 18, 110)
+      this.throwIce(this.leviBodyAt(e).x, y, 8, 80)
       // Shards of the broken ice, flung down in a fan.
       const tier = this.bossPhase(e)
       const n = tier >= 3 ? 7 : 5
@@ -265,7 +268,8 @@ export const leviIceMethods = {
     g.fillStyle = `rgba(4, 16, 40, ${0.7 * this.leviUnder})`
     g.fillRect(0, 0, W, H)
     g.globalCompositeOperation = "source-over"
-    ctx.globalAlpha = 1 - this.leviUnder * 0.6
+    // (Only its shadow really shows under the ice: drawLeviSea.)
+    ctx.globalAlpha = 1 - this.leviUnder * 0.88
     ctx.drawImage(this.leviLayer, 0, 0)
     ctx.globalAlpha = 1
     return true
@@ -326,3 +330,253 @@ export const leviIceMethods = {
 }
 
 export type LeviIceMethods = typeof leviIceMethods
+
+/* Its sea, alive round it (stage 25's fight):
+   In the water: the ice is broken open round its body (dark water, a
+   broken white rim, bits of ice bobbing), ripples spread from it, splashes
+   fly when it moves fast, and where it's been the water stays open a while,
+   freezing over again. Under the ice (submerge) the water closes over it
+   and only its dark shadow shows, gliding; it bursts up throwing pieces of
+   ice. At each new phase, with a roar, the whole sea cracks apart: long
+   cracks race across it and open into channels of black water, pieces of ice
+   flying. */
+export type IceChunk = { x: number; y: number; vx: number; vy: number; a: number; spin: number; size: number; t: number; seed: number }
+export type SeaCrack = { pts: [number, number][] }
+const CHUNK_LIFE = 1.8
+const TRAIL_LIFE = 3
+const CRACK_LIFE = 4.5
+// How fast the frozen sea streams by (as in frostworld.ts).
+const SEA_SPEED = 5
+
+export const leviSeaMethods = {
+  // Where its body lies in the water (its head is at e.x, its body trails
+  // behind, away from the way it faces).
+  leviBodyAt(this: Game, e: Enemy): { x: number; y: number } {
+    return { x: e.x + (this.leviFlipped ? 52 : -52), y: e.y + 12 }
+  },
+
+  // Pieces of ice thrown out from a point.
+  throwIce(this: Game, x: number, y: number, n: number, speed: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.6
+      const s = speed * (0.5 + Math.random() * 0.7)
+      this.iceChunks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, a: Math.random() * 6, spin: (Math.random() - 0.5) * 12, size: 2 + Math.floor(Math.random() * 4), t: 0, seed: Math.random() * 99 })
+    }
+    if (this.iceChunks.length > 80) this.iceChunks.splice(0, this.iceChunks.length - 80)
+  },
+
+  tickLeviSea(this: Game, dt: number): void {
+    for (const c of this.iceChunks) {
+      c.t += dt
+      c.vy += 160 * dt
+      c.x += c.vx * dt
+      c.y += c.vy * dt
+      c.a += c.spin * dt
+    }
+    this.iceChunks = this.iceChunks.filter((c) => c.t < CHUNK_LIFE && c.y < H + 10)
+    for (const w of this.leviTrail) w.y += SEA_SPEED * dt
+    this.leviTrail = this.leviTrail.filter((w) => this.time - w.t < TRAIL_LIFE)
+    for (const c of this.seaCracks) for (const p of c.pts) p[1] += SEA_SPEED * dt
+    if (this.time - this.seaCrackAt > CRACK_LIFE) this.seaCracks = []
+    const e = this.stage === 25 && this.wave === "boss" && this.leviArrive < 0 ? this.enemies.find((q) => q.alive && q.kind === "mega" && q.pattern === 4) : undefined
+    if (!e) {
+      this.leviTier = 0
+      return
+    }
+    // A new phase: the sea cracks apart.
+    const tier = this.bossPhase(e)
+    if (this.leviTier > 0 && tier > this.leviTier) this.crackSea()
+    this.leviTier = tier
+    // Moving through the water: open water left behind, splashes.
+    const body = this.leviBodyAt(e)
+    const moved = Math.hypot(e.x - this.leviLastX, e.y - this.leviLastY)
+    const speed = moved / Math.max(dt, 1e-3)
+    this.leviLastX = e.x
+    this.leviLastY = e.y
+    if (this.leviUnder < 0.5) {
+      this.leviTrailNext -= dt
+      if (this.leviTrailNext <= 0 && moved > 0.2) {
+        this.leviTrailNext = 0.18
+        this.leviTrail.push({ x: body.x, y: body.y, t: this.time })
+        if (this.leviTrail.length > 24) this.leviTrail.shift()
+      }
+      if (speed > 30 && !this.reduced && Math.random() < dt * 30) {
+        const hx = e.x + (Math.random() - 0.5) * 20
+        this.mote(hx, e.y + 16 + Math.random() * 6, Math.random() < 0.5 ? "#e4f6ff" : "#9ee7ff", 0.35)
+      }
+    }
+  },
+
+  // The whole sea cracking apart (a new phase).
+  crackSea(this: Game): void {
+    this.seaCrackAt = this.time
+    this.seaCracks = []
+    this.sfx.leviRoar()
+    this.sfx.icefallCrash()
+    this.sfx.leviCrackle()
+    this.bump(0.9)
+    this.hitstop = Math.max(this.hitstop, 0.12)
+    for (let c = 0; c < 3; c++) {
+      const pts: [number, number][] = []
+      const fromLeft = c % 2 === 0
+      let x = fromLeft ? -4 : W + 4
+      let y = 36 + c * 42 + Math.random() * 16
+      let a = (fromLeft ? 0 : Math.PI) + (Math.random() - 0.5) * 0.5
+      while (x >= -6 && x <= W + 6 && pts.length < 260) {
+        pts.push([x, y])
+        a += (Math.random() - 0.5) * 0.5
+        a = fromLeft ? clamp(a, -0.7, 0.7) : Math.PI + clamp(a - Math.PI, -0.7, 0.7)
+        x += Math.cos(a) * 1.5
+        y += Math.sin(a) * 1.5
+      }
+      this.seaCracks.push({ pts })
+      for (let i = 0; i < 4; i++) {
+        const p = pts[Math.floor((i + 0.5) * (pts.length / 4))]
+        if (p) this.throwIce(p[0], p[1], 3, 70)
+      }
+    }
+  },
+
+  /* Under the Leviathan: open water round it, the trail it leaves, ripples,
+     its shadow under the ice when it dives, and the sea's cracks. */
+  drawLeviSea(this: Game, ctx: CanvasRenderingContext2D): void {
+    if (this.stage !== 25 || this.envId !== "frost" || this.reduced) return
+    // The sea's cracks: racing across, then opening into black channels.
+    const ca = this.time - this.seaCrackAt
+    if (this.seaCracks.length && ca < CRACK_LIFE) {
+      const grow = clamp(ca / 0.45, 0, 1)
+      const open = clamp((ca - 0.3) / 0.6, 0, 1)
+      const fade = ca > CRACK_LIFE - 1.2 ? (CRACK_LIFE - ca) / 1.2 : 1
+      ctx.globalAlpha = fade
+      const trace = (pts: [number, number][], n: number, dy: number) => {
+        ctx.beginPath()
+        for (let i = 0; i < n; i++) {
+          const p = pts[i]
+          if (!p) continue
+          if (i === 0) ctx.moveTo(p[0], p[1] + dy)
+          else ctx.lineTo(p[0], p[1] + dy)
+        }
+        ctx.stroke()
+      }
+      for (const c of this.seaCracks) {
+        const n = Math.floor(c.pts.length * grow)
+        if (n < 2) continue
+        const w = open * 3
+        if (w > 0.5) {
+          // Opened into a channel: black water, a bright broken edge above,
+          // a blue one below.
+          ctx.lineWidth = w + 2
+          ctx.strokeStyle = "#d8f4ff"
+          trace(c.pts, n, -1)
+          ctx.strokeStyle = "#5a8ab8"
+          trace(c.pts, n, 1)
+          ctx.lineWidth = w
+          ctx.strokeStyle = "#01040c"
+          trace(c.pts, n, 0)
+        }
+        // The crack itself, racing ahead, bright at its tip.
+        ctx.lineWidth = 1
+        ctx.strokeStyle = open > 0.3 ? "rgba(1, 4, 12, 0)" : "#c8ecff"
+        trace(c.pts, n, 0)
+        const tip = c.pts[n - 1]
+        if (tip && grow < 1) {
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(Math.round(tip[0]) - 1, Math.round(tip[1]) - 1, 3, 3)
+        }
+      }
+      ctx.lineWidth = 1
+      ctx.globalAlpha = 1
+    }
+    const e = this.wave === "boss" && this.leviArrive < 0 ? this.enemies.find((q) => q.alive && q.kind === "mega" && q.pattern === 4) : undefined
+    if (!e) return
+    const body = this.leviBodyAt(e)
+    const open = 1 - this.leviUnder
+    // Where it's been: open water freezing over again.
+    for (const w of this.leviTrail) {
+      const age = (this.time - w.t) / TRAIL_LIFE
+      const r = 14 * (1 - age)
+      if (r < 2) continue
+      ctx.globalAlpha = 0.55 * (1 - age)
+      ctx.fillStyle = "#02060e"
+      ctx.beginPath()
+      ctx.ellipse(w.x, w.y, r * 2.6, r * 0.8, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.globalAlpha = 1
+    if (open > 0.05) {
+      // Open water round its body, a broken rim of ice, bits bobbing in it.
+      ctx.globalAlpha = open
+      ctx.fillStyle = "rgba(2, 6, 14, 0.7)"
+      ctx.beginPath()
+      ctx.ellipse(body.x, body.y, 86, 26, 0, 0, Math.PI * 2)
+      ctx.fill()
+      for (let i = 0; i < 60; i++) {
+        const a = (i / 60) * Math.PI * 2
+        const r = 1 + Math.sin(i * 1.7 + this.leviClock * 0.3) * 0.05
+        const x = Math.round(body.x + Math.cos(a) * 86 * r)
+        const y = Math.round(body.y + Math.sin(a) * 26 * r)
+        ctx.fillStyle = i % 3 === 0 ? "#ffffff" : "#a8d8f4"
+        ctx.fillRect(x, y, 2, 1)
+      }
+      for (let i = 0; i < 10; i++) {
+        const a = i * 2.4 + this.leviClock * 0.1
+        const x = Math.round(body.x + Math.cos(a) * (40 + (i % 3) * 14))
+        const y = Math.round(body.y + Math.sin(a) * (12 + (i % 2) * 6) + Math.sin(this.time * 2 + i) * 1)
+        ctx.fillStyle = "#a8d8f4"
+        ctx.fillRect(x, y, 2 + (i % 3), 1)
+        ctx.fillStyle = "#3a6a9a"
+        ctx.fillRect(x, y + 1, 2 + (i % 3), 1)
+      }
+      // Ripples spreading from it.
+      for (let k = 0; k < 3; k++) {
+        const p = (this.time * 0.6 + k / 3) % 1
+        ctx.strokeStyle = `rgba(158, 216, 250, ${(1 - p) * 0.35})`
+        ctx.beginPath()
+        ctx.ellipse(body.x, body.y, 86 + p * 30, 26 + p * 12, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+    }
+    if (this.leviUnder > 0.05) {
+      // Under the ice: its long dark shadow gliding, the head leading.
+      const dir = this.leviFlipped ? 1 : -1
+      for (let i = 0; i < 24; i++) {
+        const x = e.x + dir * i * 6
+        const y = e.y + 8 + Math.sin(this.time * 2 - i * 0.4) * 4
+        const r = i < 3 ? 10 + i * 2 : 15 - i * 0.5
+        if (r <= 1) continue
+        ctx.globalAlpha = 0.5 * this.leviUnder
+        ctx.fillStyle = "#01040a"
+        ctx.beginPath()
+        ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      // Its eyes, faint through the ice.
+      ctx.globalAlpha = this.leviUnder * (0.5 + 0.5 * Math.sin(this.time * 6))
+      ctx.fillStyle = "#7ee8ff"
+      ctx.fillRect(Math.round(e.x - dir * 4), Math.round(e.y + 4), 2, 1)
+      ctx.globalAlpha = 1
+    }
+  },
+
+  // In front of it: pieces of ice flying.
+  drawIceChunks(this: Game, ctx: CanvasRenderingContext2D): void {
+    for (const c of this.iceChunks) {
+      ctx.globalAlpha = clamp((CHUNK_LIFE - c.t) / 0.5, 0, 1)
+      ctx.save()
+      ctx.translate(Math.round(c.x), Math.round(c.y))
+      ctx.rotate(c.a)
+      const s = c.size
+      ctx.fillStyle = "#1e4a80"
+      ctx.fillRect(-s, -s + 1, s * 2, s * 2 - 1)
+      ctx.fillStyle = "#78b4e0"
+      ctx.fillRect(-s, -s, s * 2 - 1, s)
+      ctx.fillStyle = "#d4f0ff"
+      ctx.fillRect(-s, -s, s, 1)
+      ctx.restore()
+    }
+    ctx.globalAlpha = 1
+  },
+}
+
+export type LeviSeaMethods = typeof leviSeaMethods
