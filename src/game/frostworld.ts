@@ -680,6 +680,7 @@ export function paintFrostStage(ctx: CanvasRenderingContext2D, stage: number, ti
     }
     if (!calm && alpha > 0.5) {
       paintAurora(ctx, time)
+      paintApproachAlive(ctx, time)
       paintSnow(ctx, time, 12, 0)
     }
     ctx.globalAlpha = 1
@@ -689,6 +690,7 @@ export function paintFrostStage(ctx: CanvasRenderingContext2D, stage: number, ti
   const t = calm ? 0 : time
   const off = t * (SPEED[n] ?? 10)
   if (scene.back) ctx.drawImage(scene.back, 0, 0)
+  if (n === 22 && !calm && alpha >= 0.5) paintPlanetStorms(ctx, time)
   if (scene.strip) scrollStrip(ctx, scene.strip, -off)
   else {
     ctx.fillStyle = "#040814"
@@ -703,14 +705,23 @@ export function paintFrostStage(ctx: CanvasRenderingContext2D, stage: number, ti
   paintGlints(ctx, scene.glints, off, time)
   // The ghosts in the storm show only between gusts.
   if (scene.ghost) {
-    ctx.globalAlpha = 0.25 + (1 - blizzardGust(time)) * 0.45
+    ctx.globalAlpha = Math.min(1, 0.25 + (1 - blizzardGust(time)) * 0.45 + thundersnow(time) * 0.5)
     scrollStrip(ctx, scene.ghost, -off)
     ctx.globalAlpha = 1
   }
+  if (n === 24) paintBeast(ctx, time)
+  if (n === 25) paintSeaAlive(ctx, scene.glints, off, time)
   paintLight(ctx, n, time)
   paintNear(ctx, n, time)
-  if (n === 23) paintSnow(ctx, time, 10, 6)
-  if (n === 24) paintStorm(ctx, time)
+  if (n === 22) paintRingsAlive(ctx, time)
+  if (n === 23) {
+    paintGlacierAlive(ctx, time)
+    paintSnow(ctx, time, 10, 6)
+  }
+  if (n === 24) {
+    paintStorm(ctx, time)
+    paintFlash(ctx, time)
+  }
   if (n === 25) {
     paintFloes(ctx, time)
     paintSnow(ctx, time, 8, 0)
@@ -811,4 +822,382 @@ export function paintEdgeFrost(ctx: CanvasRenderingContext2D, amount: number, al
   ctx.globalAlpha = alpha
   ctx.drawImage(img, 0, 0)
   ctx.globalAlpha = 1
+}
+
+/* The timings of the world's events, so the sounds can keep in step with
+   the pictures: an ice geyser on the planet (21), two chunks of ice
+   smashing together in the rings (22), a flock of snow birds crossing the
+   glacier (23), thundersnow lighting the blizzard and a giant shape walking
+   through it (24), and a crack racing across the frozen sea (25). */
+export const FROST_EVENTS = { plume: 5.3, smash: 4.1, flock: 9, flash: 8.3, beast: 13, beastAt: 5, crack: 6.1 }
+
+// A soft round puff (mist, snow, frost breath).
+function haze(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// A round blob of `r` pixels' radius.
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string): void {
+  ctx.fillStyle = col
+  const R = Math.ceil(r)
+  for (let yy = -R; yy <= R; yy++) {
+    const w = Math.round(Math.sqrt(Math.max(0, r * r - yy * yy)))
+    if (w === 0 && Math.abs(yy) > r - 0.3) continue
+    ctx.fillRect(Math.round(x) - w, Math.round(y) + yy, w * 2 + 1, 1)
+  }
+}
+
+// A sparkle: a bright point with a cross of light, `k` from 0 to 1.
+function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, col = "#ffffff"): void {
+  if (k <= 0) return
+  ctx.globalAlpha = Math.min(1, k)
+  ctx.fillStyle = col
+  ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+  if (k > 0.5) {
+    const len = k > 0.85 ? 2 : 1
+    ctx.fillStyle = "#c8ecff"
+    ctx.fillRect(Math.round(x) - len, Math.round(y), len * 2 + 1, 1)
+    ctx.fillRect(Math.round(x), Math.round(y) - len, 1, len * 2 + 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* 21, the approach: geysers of ice erupting off the planet's edge, plumes
+   of glittering crystals fanning out into space and drifting; and motes of
+   ice drifting past, catching the light. */
+const PLANET = { x: 170, y: 105, r: 70 }
+const PLUME_ANGLES = [Math.PI * 0.86, Math.PI * 1.04, Math.PI * 1.2, Math.PI * 0.72]
+function paintApproachAlive(ctx: CanvasRenderingContext2D, time: number): void {
+  for (let back = 2; back >= 0; back--) {
+    const n = Math.floor(time / FROST_EVENTS.plume) - back
+    if (n < 0) continue
+    const e = time - n * FROST_EVENTS.plume
+    const a = PLUME_ANGLES[n % PLUME_ANGLES.length] ?? Math.PI
+    const bx = PLANET.x + Math.cos(a) * PLANET.r
+    const by = PLANET.y + Math.sin(a) * PLANET.r
+    // Out from the edge, fanning, slowing, drifting away.
+    for (let i = 0; i < 40; i++) {
+      const born = hash(n, i, 431) * 1.6
+      const age = e - born
+      if (age < 0 || age > 9) continue
+      const spread = (hash(n, i, 432) - 0.5) * 0.8
+      const sp = 18 + hash(n, i, 433) * 30
+      const dist = sp * (1 - Math.exp(-age * 0.6)) / 0.6
+      const x = bx + Math.cos(a + spread) * dist
+      const y = by + Math.sin(a + spread) * dist + age * 1.5
+      const fade = 1 - age / 9
+      if (i % 3 === 0) haze(ctx, x, y, 4 + age * 2, "190, 230, 255", 0.35 * fade)
+      const tw = 0.5 + 0.5 * Math.sin(time * 6 + i * 2.3)
+      sparkle(ctx, x, y, fade * (0.4 + tw * 0.6), i % 3 ? "#e8f8ff" : "#9ad8ff")
+    }
+    if (back === 0 && e < 1.2) {
+      // The burst at its foot.
+      haze(ctx, bx, by, 14 + e * 10, "200, 240, 255", 0.75 * (1 - e / 1.2))
+      for (let k = 0; k < 10; k++) {
+        const d = e * 30 * (0.4 + (k % 4) * 0.2)
+        const ang = a + (k - 4.5) * 0.06
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(Math.round(bx + Math.cos(ang) * d), Math.round(by + Math.sin(ang) * d), 1, 1)
+      }
+    }
+  }
+  // Motes of ice drifting past.
+  for (let i = 0; i < 10; i++) {
+    const x = (i * 47 + time * (5 + (i % 3) * 3)) % (W + 10) - 5
+    const y = (i * 31 + Math.sin(time * 0.4 + i) * 10 + 20) % H
+    const k = (Math.sin(time * 2.2 + i * 1.9) + 1) / 2
+    sparkle(ctx, x, y, k * k, "#dff4ff")
+  }
+}
+
+/* 22, the rings: lightning flickering in the storms down on the planet
+   (under the rings), glittering dust streaming along the lanes, and every
+   few seconds two chunks of ice drifting together and smashing apart in a
+   burst of shards. */
+const STORMS: [number, number][] = [
+  [128, 48],
+  [114, 104],
+  [140, 150],
+  [104, 74],
+]
+function paintPlanetStorms(ctx: CanvasRenderingContext2D, time: number): void {
+  STORMS.forEach(([x, y], i) => {
+    const p = (time + i * 1.7) % (3.1 + i * 0.5)
+    if (p > 0.35) return
+    const k = p < 0.08 || (p > 0.16 && p < 0.22) ? 1 : 0.4
+    haze(ctx, x, y, 12, "200, 230, 255", 0.45 * k)
+    haze(ctx, x, y, 4, "255, 255, 255", 0.6 * k)
+  })
+}
+function chunk(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number): void {
+  // A faceted lump of ice: lit faces up-left, dark down-right, turning.
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(spin)
+  const pts = 6
+  const corner = (k: number) => {
+    const a = (k / pts) * Math.PI * 2
+    const rr = r * (0.75 + 0.35 * hash(k, Math.round(r * 10), 434))
+    return [Math.cos(a) * rr, Math.sin(a) * rr] as const
+  }
+  for (let k = 0; k < pts; k++) {
+    const [ax, ay] = corner(k)
+    const [bx, by] = corner(k + 1)
+    const face = Math.cos(((k + 0.5) / pts) * Math.PI * 2 + spin + Math.PI * 0.75)
+    ctx.fillStyle = face > 0.4 ? "#c8e8ff" : face > -0.2 ? "#6a9ac8" : "#24406a"
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(ax, ay)
+    ctx.lineTo(bx, by)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+}
+function paintRingsAlive(ctx: CanvasRenderingContext2D, time: number): void {
+  // Dust glittering along the lanes.
+  for (let i = 0; i < 22; i++) {
+    const left = i % 2 === 0
+    const x = left ? 6 + (i * 7) % 40 : W - 6 - (i * 7) % 40
+    const y = (i * 37 + time * (24 + (i % 4) * 6)) % (H + 6) - 3
+    const k = (Math.sin(time * 3 + i * 2.7) + 1) / 2
+    sparkle(ctx, x, y, k > 0.7 ? (k - 0.7) * 3 : 0, i % 3 ? "#ffffff" : "#ffe8b0")
+  }
+  // Two chunks meeting and smashing.
+  const n = Math.floor(time / FROST_EVENTS.smash)
+  const e = time - n * FROST_EVENTS.smash
+  const left = n % 2 === 0
+  const cx = left ? 20 + hash(n, 1, 435) * 18 : W - 20 - hash(n, 1, 435) * 18
+  const cy = 40 + hash(n, 2, 435) * 90 + e * 16
+  const MEET = 1.4
+  if (e < MEET) {
+    const f = e / MEET
+    const gap = (1 - f) * 22 + 3
+    chunk(ctx, cx - gap, cy - gap * 0.6, 5.5, time * 0.8)
+    chunk(ctx, cx + gap, cy + gap * 0.5, 4.5, -time * 1.1 + 1)
+  } else if (e < MEET + 2.2) {
+    const b = e - MEET
+    if (b < 0.25) haze(ctx, cx, cy, 16, "230, 245, 255", 1 - b / 0.25)
+    haze(ctx, cx, cy, 8 + b * 14, "200, 230, 255", 0.45 * (1 - b / 2.2))
+    for (let k = 0; k < 18; k++) {
+      const a = hash(n, k, 436) * Math.PI * 2
+      const sp = 10 + hash(n, k, 437) * 18
+      const x = cx + Math.cos(a) * sp * b
+      const y = cy + Math.sin(a) * sp * b
+      const fade = 1 - b / 2.2
+      if (k % 3 === 0) chunk(ctx, x, y, 2.2, b * 6 + k)
+      else sparkle(ctx, x, y, fade * (0.5 + 0.5 * Math.sin(time * 9 + k)), "#e8f8ff")
+    }
+  }
+}
+
+/* 23, the glacier at sunrise: diamond dust glittering gold and pink in the
+   low sun, snow devils spinning across the snow, streamers of snow blowing
+   over it, and a flock of snow birds crossing with their shadows racing
+   over the ice below them. */
+function paintGlacierAlive(ctx: CanvasRenderingContext2D, time: number): void {
+  // Streamers of blowing snow.
+  for (let i = 0; i < 8; i++) {
+    const y = (i * 29 + time * 14) % H
+    const x = ((time * (40 + (i % 3) * 14) + i * 61) % (W + 60)) - 30
+    ctx.globalAlpha = 0.16
+    ctx.fillStyle = "#fff4ec"
+    ctx.fillRect(Math.round(x), Math.round(y), 14 + (i % 3) * 6, 1)
+    ctx.fillRect(Math.round(x) + 6, Math.round(y) + 1, 8, 1)
+  }
+  ctx.globalAlpha = 1
+  // Snow devils: a spinning column of snow sweeping across a side.
+  for (let i = 0; i < 2; i++) {
+    const p = ((time * 0.07 + i * 0.5) % 1)
+    const x = i === 0 ? 12 + p * 34 : W - 12 - p * 34
+    const y = 20 + ((time * 14 + i * 96) % (H - 20))
+    const fade = Math.sin(p * Math.PI)
+    haze(ctx, x, y - 4, 10, "255, 244, 236", 0.45 * fade)
+    for (let k = 0; k < 16; k++) {
+      const a = time * 7 + k * 0.63
+      const rr = 2 + (k % 6) * 1.2
+      ctx.globalAlpha = 0.8 * fade
+      ctx.fillStyle = k % 2 ? "#ffffff" : "#ffe0cc"
+      ctx.fillRect(Math.round(x + Math.cos(a) * rr), Math.round(y + Math.sin(a) * rr * 0.45 - k * 0.8), 1, 1)
+    }
+    ctx.globalAlpha = 1
+  }
+  // Diamond dust in the low sun.
+  for (let i = 0; i < 16; i++) {
+    const x = (i * 41 + time * 6 + Math.sin(time * 0.5 + i) * 6) % W
+    const y = (i * 53 + time * 9) % H
+    const k = (Math.sin(time * 2.6 + i * 2.1) + 1) / 2
+    sparkle(ctx, x, y, k > 0.6 ? (k - 0.6) * 2.5 : 0, i % 2 ? "#ffe0b0" : "#ffd0e0")
+  }
+  // A flock of snow birds crossing, their shadows on the ice.
+  const n = Math.floor(time / FROST_EVENTS.flock)
+  const e = time - n * FROST_EVENTS.flock
+  const DUR = 5
+  if (e < DUR) {
+    const f = e / DUR
+    const ltr = hash(n, 1, 438) < 0.5
+    const x0 = ltr ? -20 : W + 20
+    const x1 = ltr ? W + 20 : -20
+    const y0 = 150 - hash(n, 2, 438) * 30
+    const y1 = 30 + hash(n, 3, 438) * 30
+    for (let b = 0; b < 7; b++) {
+      // A V: the leader in front, the rest trailing out to both sides.
+      const rank = Math.ceil(b / 2)
+      const side = b % 2 ? -1 : 1
+      const dx = (ltr ? -1 : 1) * rank * 6
+      const dy = rank * 4 * side
+      const x = x0 + (x1 - x0) * f + dx
+      const y = y0 + (y1 - y0) * f + dy
+      const flap = Math.floor(time * 8 + b * 1.7) % 2 === 0
+      // The shadow, lower and off to the right (the sun is low on the left).
+      ctx.fillStyle = "rgba(26, 36, 80, 0.5)"
+      ctx.fillRect(Math.round(x + 12) - 3, Math.round(y + 16), 7, 1)
+      ctx.fillRect(Math.round(x + 12), Math.round(y + 17), 1, 1)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 2)
+      ctx.fillStyle = "#ffe4d0"
+      if (flap) {
+        ctx.fillRect(Math.round(x) - 3, Math.round(y) - 2, 2, 1)
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 1, 1)
+        ctx.fillRect(Math.round(x) + 2, Math.round(y) - 2, 2, 1)
+        ctx.fillRect(Math.round(x) + 1, Math.round(y) - 1, 1, 1)
+      } else {
+        ctx.fillRect(Math.round(x) - 3, Math.round(y) + 1, 3, 1)
+        ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, 3, 1)
+      }
+    }
+  }
+}
+
+/* 24, the blizzard: thundersnow lighting it up every few seconds (and
+   showing the ghosts in it plainly for a moment), and now and then a giant
+   shape trudging through the storm far off, two pale eyes in it. */
+export function thundersnow(time: number): number {
+  const p = time % FROST_EVENTS.flash
+  if (p > 0.5) return 0
+  return p < 0.1 || (p > 0.2 && p < 0.3) ? 1 : 0.35 * (1 - p / 0.5)
+}
+function paintBeast(ctx: CanvasRenderingContext2D, time: number): void {
+  const st = (time - FROST_EVENTS.beastAt) % FROST_EVENTS.beast
+  const n = Math.floor((time - FROST_EVENTS.beastAt) / FROST_EVENTS.beast)
+  const DUR = 9
+  if (time < FROST_EVENTS.beastAt || st > DUR) return
+  const f = st / DUR
+  const ltr = hash(n, 1, 439) < 0.5
+  const x = ltr ? -40 + f * (W + 80) : W + 40 - f * (W + 80)
+  const y = 60 + hash(n, 2, 439) * 60
+  const face = ltr ? 1 : -1
+  const fade = Math.min(1, st / 1.5, (DUR - st) / 1.5)
+  const a = (0.45 + thundersnow(time) * 0.4 + (1 - blizzardGust(time)) * 0.15) * fade
+  ctx.save()
+  ctx.globalAlpha = a
+  const step = Math.sin(time * 3)
+  // Legs, swinging as it walks.
+  ctx.fillStyle = "#0a1220"
+  for (let l = 0; l < 4; l++) {
+    const lx = x + (l - 1.5) * 9 * face
+    const swing = (l % 2 ? step : -step) * 3
+    ctx.fillRect(Math.round(lx + swing), Math.round(y + 8), 5, 15)
+  }
+  // A great shaggy body, a hump, a heavy head with long tusks.
+  dot(ctx, x, y, 16, "#060c18")
+  dot(ctx, x - face * 5, y - 9, 11, "#060c18")
+  dot(ctx, x + face * 18, y + 4, 8, "#060c18")
+  ctx.fillStyle = "#060c18"
+  ctx.fillRect(Math.round(x + face * 22), Math.round(y + 10), face * 12, 2)
+  ctx.fillRect(Math.round(x + face * 32), Math.round(y + 7), face * 2, 3)
+  ctx.globalAlpha = Math.min(1, a * 3)
+  ctx.fillStyle = "#bff0ff"
+  ctx.fillRect(Math.round(x + face * 20), Math.round(y + 1), 1, 1)
+  ctx.fillRect(Math.round(x + face * 23), Math.round(y + 1), 1, 1)
+  ctx.restore()
+}
+function paintFlash(ctx: CanvasRenderingContext2D, time: number): void {
+  const k = thundersnow(time)
+  if (k <= 0) return
+  ctx.fillStyle = `rgba(220, 236, 255, ${0.3 * k})`
+  ctx.fillRect(0, 0, W, H)
+  const n = Math.floor(time / FROST_EVENTS.flash)
+  if (k < 1) return
+  // A fork of light glimpsed through the snow.
+  let x = 20 + hash(n, 1, 440) * 120
+  ctx.globalAlpha = 0.7
+  ctx.fillStyle = "#f4faff"
+  for (let y = 0; y < 70; y += 2) {
+    x += (hash(n, y, 441) - 0.5) * 5
+    ctx.fillRect(Math.round(x), y, 1, 2)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* 25, the frozen sea: sea smoke rising off the black water between the
+   floes, schools of glowing fish winding under the ice, bubbles rising and
+   bursting in the gaps, and every few seconds a crack racing across a floe
+   with a sharp white line. */
+function paintSeaAlive(ctx: CanvasRenderingContext2D, glints: Glint[], off: number, time: number): void {
+  // Fish under the ice: dim, winding.
+  for (let s = 0; s < 3; s++) {
+    const cx = 30 + s * 50
+    for (let k = 0; k < 7; k++) {
+      const t = time * 0.5 + s * 2 - k * 0.08
+      const x = (cx + Math.sin(t * 0.9) * 30 + (time * 6 + s * 40) % W) % W
+      const y = (s * 60 + t * 18 + Math.cos(t * 1.3) * 10) % H
+      ctx.globalAlpha = 0.9 * (1 - k / 8)
+      ctx.fillStyle = k === 0 ? "#bfffee" : "#5ae0d0"
+      ctx.fillRect(Math.round(x), Math.round(y), k === 0 ? 2 : 1, 1)
+    }
+  }
+  ctx.globalAlpha = 1
+  // Sea smoke and bubbles in the gaps.
+  for (let i = 0; i < glints.length; i += 2) {
+    const gl = glints[i]
+    if (!gl) continue
+    const y = ((gl.y + off) % STRIP + STRIP) % STRIP
+    const p = (time * 0.3 + i * 0.17) % 1
+    haze(ctx, gl.x + Math.sin(time + i) * 2 + p * 4, y - p * 16, 2 + p * 6, "200, 225, 245", (1 - p) * 0.28)
+    if (i % 6 === 0) {
+      const b = (time * 0.9 + i * 0.31) % 1
+      if (b < 0.7) {
+        ctx.globalAlpha = 0.8
+        ctx.strokeStyle = "#a8e0ff"
+        ctx.beginPath()
+        ctx.arc(gl.x, y, 0.5 + b * 1.6, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.globalAlpha = 1
+      } else sparkle(ctx, gl.x, y, (1 - b) * 3, "#ffffff")
+    }
+  }
+  // A crack racing across a floe.
+  const n = Math.floor(time / FROST_EVENTS.crack)
+  const e = time - n * FROST_EVENTS.crack
+  if (e < 1.6) {
+    const left = n % 2 === 0
+    let x = left ? 8 + hash(n, 1, 442) * 30 : W - 8 - hash(n, 1, 442) * 30
+    let y = 30 + hash(n, 2, 442) * 120 + e * SPEED[25]!
+    let a = (left ? 0 : Math.PI) + (hash(n, 3, 442) - 0.5) * 0.8
+    const len = Math.min(1, e / 0.3) * 56
+    const fade = e < 0.6 ? 1 : 1 - (e - 0.6)
+    ctx.globalAlpha = Math.max(0, fade)
+    for (let s = 0; s < len; s++) {
+      a += (hash(n, s, 443) - 0.5) * 0.6
+      x += Math.cos(a)
+      y += Math.sin(a) * 0.7
+      ctx.fillStyle = s > len - 3 ? "#ffffff" : "#bfe8ff"
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+      ctx.fillStyle = "#4a8ac0"
+      ctx.fillRect(Math.round(x), Math.round(y) + 1, 1, 1)
+      if (s % 9 === 4) {
+        // A short branch off it.
+        ctx.fillStyle = "#bfe8ff"
+        for (let b = 1; b < 5; b++) ctx.fillRect(Math.round(x + b * 0.6), Math.round(y) - b, 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+    if (e < 0.3) haze(ctx, x, y, 6, "220, 245, 255", 0.6 * (1 - e / 0.3))
+  }
 }

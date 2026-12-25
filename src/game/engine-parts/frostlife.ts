@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { GUST_EVERY, blizzardGust, gustDir } from "@/game/frostworld"
+import { FROST_EVENTS, GUST_EVERY, blizzardGust, gustDir } from "@/game/frostworld"
 import { H, W, clamp } from "./shared"
 
 /* World 5's life, weather, dangers and sounds (stages 21 to 25):
@@ -71,6 +71,20 @@ export const frostLifeMethods = {
       this.icefalls = []
       this.iceCracks = []
       return
+    }
+    // The places' events, in step with the pictures (FROST_EVENTS).
+    if ((live || this.mode === "ready") && this.wave !== "boss") {
+      const hit = (period: number, at = 0) => {
+        const now = (((this.time - at) % period) + period) % period
+        const was = (((this.time - dt - at) % period) + period) % period
+        return now < was
+      }
+      if (n === 21 && hit(FROST_EVENTS.plume)) this.sfx.iceHiss()
+      if (n === 22 && hit(FROST_EVENTS.smash, 1.4)) this.sfx.iceSmash()
+      if (n === 23 && hit(FROST_EVENTS.flock, 1)) this.sfx.birdCry()
+      if (n === 24 && hit(FROST_EVENTS.flash)) this.sfx.thunder(0.5)
+      if (n === 24 && this.time > FROST_EVENTS.beastAt && hit(FROST_EVENTS.beast, FROST_EVENTS.beastAt + 2)) this.sfx.beastCall()
+      if (n === 25 && hit(FROST_EVENTS.crack)) this.sfx.iceCreak()
     }
     // Shooting stars over the approach.
     if (n === 21) {
