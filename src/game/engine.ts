@@ -21,7 +21,7 @@ import { type Decor, type EnvId, drawDecor as paintDecor, sectorFor, seedDecor, 
 import { BEE, BOSS, BUTTER, COMET, CORE, CORE_PAL, DRAGON, DRAGON_LEFT, DRAGON_PAL, DRAGON_RIGHT, FORT, HIVE, LANCE_SHIP, MEGA, MINER, MINER_PAL, CINDER, CINDER_PAL, ORBIT, PAL, PLAYER, POD, RAPID_SHIP, SPREAD_SHIP, bake, corePose, dragonPose, poseRows, type BossPose } from "@/game/sprites"
 import { HOLE_X, HOLE_Y } from "@/game/worlds"
 import { holeDark } from "@/game/blackhole"
-import { lightningStruck } from "@/game/atmosphere"
+import { ENTRY_EVENTS, lightningStruck } from "@/game/atmosphere"
 import { HOLE_EXIT, LAND_FOUND, LAND_STORY, SWALLOW } from "./engine-parts/draw-world"
 import { wavesMethods, type WavesMethods } from "./engine-parts/waves"
 import { bossAiMethods, type BossAiMethods } from "./engine-parts/boss-ai"
@@ -1541,6 +1541,19 @@ export class Game {
     if (this.envId !== "war") return
     if (this.stage === 14 && (this.mode === "playing" || this.mode === "ready") && !this.reduced && lightningStruck(this.time - dt, this.time)) {
       this.sfx.thunder(Math.random() * 0.6)
+    }
+    // The other events of the dive, in step with the pictures (ENTRY_EVENTS).
+    if ((this.mode === "playing" || this.mode === "ready") && !this.reduced && this.wave !== "boss") {
+      const hit = (period: number, at = 0) => {
+        const now = (((this.time - at) % period) + period) % period
+        const was = (((this.time - dt - at) % period) + period) % period
+        return now < was
+      }
+      if (this.stage === 11 && hit(ENTRY_EVENTS.debris)) this.sfx.burnWhoosh()
+      if (this.stage === 12 && hit(ENTRY_EVENTS.sprite)) this.sfx.spriteCrackle()
+      if (this.stage === 13 && hit(ENTRY_EVENTS.rays, 1)) this.sfx.rayCall()
+      if (this.stage === 14 && lightningStruck(this.time - dt, this.time) && Math.floor(this.time / 5.3) % 3 === 0) this.sfx.beastCall()
+      if (this.stage === 15 && hit(ENTRY_EVENTS.birds, 1)) this.sfx.birdCry()
     }
     if (this.mode !== "playing" || this.reduced) return
     const tint =

@@ -625,12 +625,14 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
       ctx.fillStyle = "#07060e"
       ctx.fillRect(0, 0, W, H)
     }
+    if (!calm) paintEdgeAlive(ctx, t)
     paintStreaks(ctx, t, 8, 7, 120, "#ffd0a0")
     paintFire(ctx, t, 0.7)
     return
   }
   if (stage === 12) {
     if (s.upper) ctx.drawImage(s.upper, 0, 0)
+    if (!calm) paintUpperAlive(ctx, t)
     if (s.wisps) scrollStrip(ctx, s.wisps, -t * 10)
     paintStreaks(ctx, t, 12, 9, 150, "#ffe0b0")
     paintFire(ctx, t, 1)
@@ -642,6 +644,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
     const rise = Math.min(46, into * 0.9)
     const top = Math.round(132 - rise)
     if (s.cloudSea) ctx.drawImage(s.cloudSea, 0, top)
+    if (!calm) paintCloudSeaAlive(ctx, t, top)
     if (s.puffs) scrollStrip(ctx, s.puffs, -t * 34)
     paintStreaks(ctx, t, 10, 7, 130, "#d8e4ff")
     paintFire(ctx, t, 0.35)
@@ -665,6 +668,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
       scrollStrip(ctx, s.stormLit, -t * 18)
       ctx.globalAlpha = 1
     }
+    if (!calm) paintStormAlive(ctx, t, flash)
     if (s.stormNear) scrollStrip(ctx, s.stormNear, -t * 70)
     // Rain, slanting past.
     ctx.fillStyle = "#6a7a98"
@@ -679,6 +683,7 @@ function paintStage(ctx: CanvasRenderingContext2D, stage: number, time: number, 
   // Below the clouds: the land far below, passing slowly, with the shadows
   // of the low clouds passing over it.
   if (s.ground) scrollStrip(ctx, s.ground, -t * 7)
+  if (!calm) paintLandAlive(ctx, t)
   if (s.lowShade) {
     ctx.save()
     ctx.translate(9, 0)
@@ -836,4 +841,330 @@ export function paintAtmosphere(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   fadeFrom = -1
   paintStage(ctx, stage, time, into, orbit, calm)
+}
+
+/* The timings of world 3's events, so the sounds keep in step with the
+   pictures: a piece of debris burning up beside the ship (11), red sprites
+   flashing over the storms far below (12), a flock of sky rays gliding over
+   the sea of clouds (13), the great shape glimpsed in the storm's lightning
+   (14), and a flock of birds crossing the land below (15). */
+export const ENTRY_EVENTS = { debris: 3.4, sprite: 4.7, rays: 12, raysFor: 9, birds: 10 }
+
+// A soft round glow.
+function glowAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// 11's planet below: where its edge (the horizon) is at column x.
+const limbY = (x: number) => 309 - Math.sqrt(187 * 187 - (x - 80) * (x - 80))
+
+/* 11, the edge of space: an aurora shimmering along the planet's rim,
+   lightning flickering in the storms on its face, and pieces of debris
+   falling in with the ship, burning up in streaks of fire. */
+function paintEdgeAlive(ctx: CanvasRenderingContext2D, t: number): void {
+  // The aurora: green and violet curtains rippling up off the rim.
+  for (let x = 0; x < W; x += 2) {
+    const y0 = limbY(x) - 2
+    const wave = 0.5 + 0.5 * Math.sin(x * 0.09 + t * 1.4) * Math.sin(x * 0.031 - t * 0.6)
+    const len = 4 + wave * 12
+    for (let k = 0; k < len; k++) {
+      ctx.globalAlpha = (1 - k / len) * (0.12 + wave * 0.3)
+      ctx.fillStyle = k < len * 0.5 ? "#6affb0" : "#b080ff"
+      ctx.fillRect(x, Math.round(y0 - k), 2, 1)
+    }
+  }
+  ctx.globalAlpha = 1
+  // Lightning in the storms on the planet below.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(t / 1.1) - back
+    const e = t - n * 1.1
+    if (e > 0.3) continue
+    const x = 10 + hash(n, 1, 601) * 140
+    const y = limbY(x) + 12 + hash(n, 2, 601) * 40
+    if (y > H - 18) continue
+    const k = e < 0.05 || (e > 0.12 && e < 0.17) ? 1 : 0.3
+    glowAt(ctx, x, y, 5, "220, 230, 255", 0.7 * k)
+  }
+  // Debris burning up, falling in with the ship: a white-hot head, a long
+  // tail of fire, sparks breaking off.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(t / ENTRY_EVENTS.debris) - back
+    const e = t - n * ENTRY_EVENTS.debris
+    const DUR = 2.6
+    if (e > DUR) continue
+    const left = n % 2 === 0
+    const x0 = left ? 14 + hash(n, 1, 602) * 22 : W - 14 - hash(n, 1, 602) * 22
+    const drift = (left ? 1 : -1) * (6 + hash(n, 2, 602) * 10)
+    const f = e / DUR
+    const hx = x0 + drift * f
+    const hy = -10 + f * 150
+    for (let j = 0; j < 18; j++) {
+      const k = j / 18
+      ctx.globalAlpha = (1 - k) * 0.85
+      ctx.fillStyle = j < 2 ? "#ffffff" : j < 6 ? "#ffd060" : j < 12 ? "#ff8a2a" : "#c03010"
+      const w = j < 8 ? 2 : 1
+      ctx.fillRect(Math.round(hx - drift * k * 0.12) - (w > 1 ? 1 : 0), Math.round(hy - j * 1.6), w, 2)
+    }
+    ctx.globalAlpha = 1
+    glowAt(ctx, hx, hy, 6, "255, 170, 80", 0.5)
+    for (let s = 0; s < 4; s++) {
+      const age = (e * 3 + s / 4) % 1
+      ctx.globalAlpha = 1 - age
+      ctx.fillStyle = "#ffb040"
+      ctx.fillRect(Math.round(hx + (hash(n, s, 603) - 0.5) * 10 * age), Math.round(hy - 6 - age * 14), 1, 1)
+    }
+    ctx.globalAlpha = 1
+  }
+}
+
+/* 12, the upper air: storms flashing far below over the land, with red
+   sprites leaping up out of the tops of them now and then, meteors
+   streaking through the deep blue, and thin high clouds glittering. */
+function paintUpperAlive(ctx: CanvasRenderingContext2D, t: number): void {
+  // Flashes in the storms below the horizon.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(t / 0.8) - back
+    const e = t - n * 0.8
+    if (e > 0.25) continue
+    const x = 10 + hash(n, 1, 604) * 140
+    const y = 108 + hash(n, 2, 604) * 70
+    const k = e < 0.05 || (e > 0.1 && e < 0.15) ? 1 : 0.3
+    glowAt(ctx, x, y, 4 + (y - 100) * 0.06, "230, 236, 255", 0.6 * k)
+  }
+  // Red sprites: a flash high over a storm, red tendrils reaching down.
+  {
+    const n = Math.floor(t / ENTRY_EVENTS.sprite)
+    const e = t - n * ENTRY_EVENTS.sprite
+    if (e < 0.45) {
+      const x = 22 + hash(n, 1, 605) * 116
+      const top = 56 + hash(n, 2, 605) * 20
+      const k = e < 0.12 ? 1 : 1 - (e - 0.12) / 0.33
+      glowAt(ctx, x, top + 6, 14, "255, 60, 110", 0.4 * k)
+      for (let j = 0; j < 7; j++) {
+        let px = x + (j - 3) * 2
+        ctx.globalAlpha = 0.75 * k
+        for (let y = top; y < top + 16 + (j % 3) * 4; y++) {
+          px += (hash(n, j * 40 + y, 606) - 0.5) * 1.4
+          ctx.fillStyle = y < top + 4 ? "#ffb0c8" : "#ff3060"
+          ctx.fillRect(Math.round(px), y, 1, 1)
+        }
+      }
+      ctx.globalAlpha = 1
+      glowAt(ctx, x, top + 24, 8, "220, 230, 255", 0.6 * k)
+    }
+  }
+  // Meteors in the deep blue.
+  {
+    const n = Math.floor(t / 2.9)
+    const e = t - n * 2.9
+    if (e < 0.4) {
+      const x0 = 10 + hash(n, 1, 607) * 140
+      const y0 = 20 + hash(n, 2, 607) * 40
+      const dir = hash(n, 3, 607) < 0.5 ? -1 : 1
+      const k = e / 0.4
+      for (let j = 0; j < 10; j++) {
+        ctx.globalAlpha = (1 - j / 10) * (1 - k)
+        ctx.fillStyle = j < 2 ? "#ffffff" : "#ffd8a0"
+        ctx.fillRect(Math.round(x0 + dir * (k * 40 - j * 1.3)), Math.round(y0 + k * 18 - j * 0.6), 1, 1)
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+  // High clouds glittering.
+  for (let i = 0; i < 12; i++) {
+    const x = (i * 43 + t * 4) % W
+    const y = 70 + ((i * 17) % 28)
+    const k = Math.sin(t * 2.4 + i * 2.1)
+    if (k < 0.75) continue
+    ctx.globalAlpha = (k - 0.75) * 4
+    ctx.fillStyle = "#e8f4ff"
+    ctx.fillRect(Math.round(x), y, 1, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* 13, over the sea of clouds: thunderheads glowing from within, and every
+   so often a flock of great sky rays gliding over the clouds, wings rippling
+   slowly, their shadows on the cloud tops. */
+function paintCloudSeaAlive(ctx: CanvasRenderingContext2D, t: number, top: number): void {
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(t / 1.7) - back
+    const e = t - n * 1.7
+    if (e > 0.35) continue
+    const x = 10 + hash(n, 1, 608) * 140
+    const y = top + 14 + hash(n, 2, 608) * 40
+    const k = e < 0.06 || (e > 0.15 && e < 0.21) ? 1 : 0.3
+    glowAt(ctx, x, y, 12, "210, 220, 255", 0.45 * k)
+  }
+  const n = Math.floor(t / ENTRY_EVENTS.rays)
+  const e = t - n * ENTRY_EVENTS.rays
+  if (e > ENTRY_EVENTS.raysFor) return
+  const f = e / ENTRY_EVENTS.raysFor
+  const ltr = hash(n, 1, 609) < 0.5
+  const fade = Math.min(1, f * 6, (1 - f) * 6)
+  for (let r = 0; r < 3; r++) {
+    const x = (ltr ? -30 : W + 30) + (ltr ? 1 : -1) * f * (W + 60) - (ltr ? 1 : -1) * r * 16
+    const y = top - 18 + r * 9 + Math.sin(t * 0.8 + r) * 3
+    const flap = Math.sin(t * 2.2 + r * 1.3)
+    const span = 15
+    // The shadow on the cloud tops.
+    ctx.globalAlpha = 0.25 * fade
+    ctx.fillStyle = "#3a4a7a"
+    ctx.beginPath()
+    ctx.ellipse(x + 4, top + 14 + r * 4, span, 2, 0, 0, Math.PI * 2)
+    ctx.fill()
+    // The ray: a wide, dark diamond of a body, wingtips rising and falling,
+    // a long thin tail, a pale glow along its leading edge.
+    ctx.globalAlpha = 0.9 * fade
+    ctx.fillStyle = "#34467e"
+    ctx.beginPath()
+    ctx.moveTo(x + (ltr ? 6 : -6), y)
+    ctx.lineTo(x, y - 3 + flap * 2)
+    ctx.lineTo(x - span, y - 1 - flap * 4)
+    ctx.lineTo(x - (ltr ? 6 : -6), y + 3)
+    ctx.lineTo(x + span, y - 1 - flap * 4)
+    ctx.lineTo(x, y - 3 + flap * 2)
+    ctx.closePath()
+    ctx.fill()
+    ctx.strokeStyle = "#a8c0f4"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x - span, y - 1.5 - flap * 4)
+    ctx.lineTo(x, y - 3.5 + flap * 2)
+    ctx.lineTo(x + span, y - 1.5 - flap * 4)
+    ctx.stroke()
+    ctx.fillStyle = "#d8e8ff"
+    ctx.fillRect(Math.round(x - span), Math.round(y - 1 - flap * 4), 3, 1)
+    ctx.fillRect(Math.round(x + span) - 2, Math.round(y - 1 - flap * 4), 3, 1)
+    ctx.fillStyle = "#34467e"
+    for (let k = 1; k < 14; k++) ctx.fillRect(Math.round(x - (ltr ? 1 : -1) * (6 + k)), Math.round(y + 1 + Math.sin(t * 3 + k * 0.6) * 0.8), 1, 1)
+    ctx.fillStyle = "#c8e0ff"
+    ctx.fillRect(Math.round(x + (ltr ? 3 : -4)), Math.round(y), 1, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* 14, inside the storm: a huge shape gliding through the clouds, seen only
+   when the lightning lights them; rain mist blowing past in gusts. */
+function paintStormAlive(ctx: CanvasRenderingContext2D, t: number, flash: number): void {
+  for (let i = 0; i < 5; i++) {
+    const p = (t * 0.9 + i / 5) % 1
+    const x = W - ((p * (W + 60) + i * 37) % (W + 60)) + 30
+    const y = 30 + ((i * 41 + t * 20) % 130)
+    glowAt(ctx, x, y, 10 + i * 2, "120, 136, 170", 0.18)
+  }
+  if (flash <= 0) return
+  const n = Math.floor(t / 5.3)
+  const ltr = n % 2 === 0
+  const u = ((t % 5.3) / 5.3)
+  const x = ltr ? 20 + u * 40 + hash(n, 1, 610) * 30 : W - 20 - u * 40 - hash(n, 1, 610) * 30
+  const y = 40 + hash(n, 2, 610) * 70
+  const face = ltr ? 1 : -1
+  ctx.save()
+  ctx.globalAlpha = 0.55 * flash
+  ctx.fillStyle = "#0e1424"
+  // A long body like a whale's, a great fin, a tail fluke.
+  ctx.beginPath()
+  ctx.ellipse(x, y, 30, 8, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(x - face * 4, y - 6)
+  ctx.lineTo(x - face * 14, y - 16)
+  ctx.lineTo(x - face * 16, y - 6)
+  ctx.closePath()
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(x - face * 28, y)
+  ctx.lineTo(x - face * 40, y - 8)
+  ctx.lineTo(x - face * 38, y)
+  ctx.lineTo(x - face * 40, y + 8)
+  ctx.closePath()
+  ctx.fill()
+  ctx.globalAlpha = Math.min(1, flash)
+  ctx.fillStyle = "#e0f0ff"
+  ctx.fillRect(Math.round(x + face * 22), Math.round(y - 2), 1, 1)
+  ctx.restore()
+}
+
+/* 15, below the clouds: boats crossing the sea below, their wakes spreading
+   behind them, the sun glinting on the water, and every so often a flock of
+   birds crossing over the land, their shadows racing beneath them. */
+// The land's pixels, to tell water from land (boats keep to the water).
+let groundPx: Uint8ClampedArray | null | undefined
+function isWater(x: number, sy: number): boolean {
+  if (groundPx === undefined) {
+    const gc = prepare().ground
+    try {
+      groundPx = gc?.getContext("2d")?.getImageData(0, 0, W, gc.height).data ?? null
+    } catch {
+      groundPx = null
+    }
+  }
+  if (!groundPx) return true
+  const row = ((Math.round(sy) % 192) + 192) % 192
+  const o = (row * W + Math.max(0, Math.min(W - 1, Math.round(x)))) * 4
+  const r = groundPx[o] ?? 0
+  const b = groundPx[o + 2] ?? 0
+  return b > r + 40
+}
+function paintLandAlive(ctx: CanvasRenderingContext2D, t: number): void {
+  for (let i = 0; i < 3; i++) {
+    const span = H + 40
+    const y = ((i * 71 + t * (7 - 4 - i * 0.6)) % span + span) % span - 20
+    const x = 58 + i * 20 + Math.sin(t * 0.1 + i) * 4
+    if (!isWater(x, y - t * 7) || !isWater(x, y - t * 7 - 3)) continue
+    for (let k = 1; k < 14; k++) {
+      ctx.globalAlpha = 0.8 * (1 - k / 14)
+      ctx.fillStyle = "#e0ecf4"
+      ctx.fillRect(Math.round(x - k * 0.7), Math.round(y + k), 1, 1)
+      ctx.fillRect(Math.round(x + k * 0.7), Math.round(y + k), 1, 1)
+      if (k < 6) ctx.fillRect(Math.round(x), Math.round(y + k + 1), 1, 1)
+    }
+    ctx.globalAlpha = 1
+    ctx.fillStyle = "#f8f4e8"
+    ctx.fillRect(Math.round(x), Math.round(y) - 2, 1, 3)
+    ctx.fillStyle = "#8a5a3a"
+    ctx.fillRect(Math.round(x), Math.round(y) + 1, 1, 1)
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = 40 + ((i * 29) % 80)
+    const y = (i * 53 + t * 7) % H
+    const k = Math.sin(t * 2 + i * 1.7)
+    if (k < 0.8) continue
+    ctx.globalAlpha = (k - 0.8) * 5
+    ctx.fillStyle = "#ffffff"
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+  }
+  ctx.globalAlpha = 1
+  const n = Math.floor(t / ENTRY_EVENTS.birds)
+  const e = t - n * ENTRY_EVENTS.birds
+  const DUR = 6
+  if (e > DUR) return
+  const f = e / DUR
+  const ltr = hash(n, 1, 611) < 0.5
+  const y0 = 170 - hash(n, 2, 611) * 30
+  const y1 = 80 + hash(n, 3, 611) * 30
+  for (let b = 0; b < 7; b++) {
+    const rank = Math.ceil(b / 2)
+    const side = b % 2 ? -1 : 1
+    const x = (ltr ? -20 : W + 20) + (ltr ? 1 : -1) * f * (W + 40) - (ltr ? 1 : -1) * rank * 5
+    const y = y0 + (y1 - y0) * f + rank * 3 * side
+    const flap = Math.floor(t * 7 + b * 1.3) % 2 === 0
+    ctx.fillStyle = "rgba(10, 20, 30, 0.5)"
+    ctx.fillRect(Math.round(x + 8) - 2, Math.round(y + 12), 5, 1)
+    ctx.fillStyle = "#f4f6fa"
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+    if (flap) {
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, 2, 1)
+      ctx.fillRect(Math.round(x) + 1, Math.round(y) - 1, 2, 1)
+    } else {
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) + 1, 2, 1)
+      ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, 2, 1)
+    }
+  }
 }
