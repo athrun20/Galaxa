@@ -1,6 +1,10 @@
 import type { Game } from "@/game/engine"
 import { type Bullet, type Enemy, H, type Spot, W, clamp } from "./shared"
 import { sectorFor } from "@/game/sectors"
+import { SUN_EVENTS } from "@/game/solar-scene"
+
+// The sun scene's clock when its sounds were last checked.
+let sunClockSeen = 0
 
 // The Solar Furnace's dangers (stages 31–34): enemies burning as they fly,
 // trailing embers when they dive, and solar flares. A flare is a column of
@@ -112,6 +116,20 @@ export const sunfireMethods = {
 
   // The storm: counts down once per regular stage, then rolls across.
   tickStorm(this: Game, dt: number): void {
+    // The sounds of the sun's life, in step with its scene's clock (SUN_EVENTS).
+    {
+      const now = this.solarClock
+      const was = sunClockSeen
+      sunClockSeen = now
+      if (this.envId === "sun" && (this.mode === "playing" || this.mode === "ready") && !this.reduced && this.wave !== "boss" && now > was && now - was < 0.5) {
+        const hit = (period: number, at = 0) => (((now - at) % period) + period) % period < (((was - at) % period) + period) % period
+        if (hit(SUN_EVENTS.cme)) this.sfx.farBoom()
+        if (hit(SUN_EVENTS.comet)) this.sfx.burnWhoosh()
+        if (hit(SUN_EVENTS.comet, SUN_EVENTS.cometHit)) this.sfx.bombBlast()
+        if (hit(SUN_EVENTS.quake)) this.sfx.tremor()
+        if (hit(SUN_EVENTS.birds, 0.5)) this.sfx.fireCry()
+      }
+    }
     if (this.stormT >= 0) {
       this.stormT += dt
       if (this.stormT >= STORM) {

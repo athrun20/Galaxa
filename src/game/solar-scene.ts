@@ -285,7 +285,7 @@ function paintShade(): HTMLCanvasElement | null {
    the phoenix dies) stills the fire and dims the surface. `time` is the
    scene's own clock, which the game runs faster when the sun is angry (so
    changing the anger never makes anything jump). */
-export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0, calm = 0, storm = -1, speed = true): void {
+export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fury = 0, calm = 0, storm = -1, speed = true, alive = false): void {
   const skyC = paintSky()
   const stripC = paintStrip()
   const veinC = paintVeinStrip()
@@ -301,6 +301,7 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   // Light rays from the horizon, drawn before the smoke so they shine
   // through the gaps between the clouds.
   paintRays(ctx, time, fury, calm, surge)
+  if (alive) paintSunSky(ctx, time)
   if (surge > 0) paintStormWave(ctx, storm, surge)
   // The smoke drifts slowly left, the far band slower than the near one.
   if (smokeC) {
@@ -344,6 +345,7 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
       }
     }
     paintSunspots(ctx, time, fury)
+    if (alive) paintSunSurface(ctx, time)
     // The haze stays inside the surface's curve.
     if (shadeC) ctx.drawImage(shadeC, 0, 0)
     // Gone quiet: the surface dims to a dull glow.
@@ -366,6 +368,7 @@ export function paintSolarScene(ctx: CanvasRenderingContext2D, time: number, fur
   }
   if (calm < 1) paintSpicules(ctx, time, fury * (1 - calm))
   paintArches(ctx, time, fury, calm, false)
+  if (alive) paintFireBirds(ctx, time)
   if (speed) paintRush(ctx, time, calm)
   // The storm's peak: a warm flash over everything.
   if (surge > 0.5) {
@@ -707,16 +710,23 @@ function paintGiant(ctx: CanvasRenderingContext2D, time: number, fury: number, c
       // Thicker at the top of the loop, where the plasma bunches up.
       const thick = 3 + lift * 3
       if (pass === 0) {
-        ctx.fillStyle = "rgba(140, 16, 4, 0.55)"
-        ctx.fillRect(Math.round(x - thick), Math.round(y - thick), Math.round(thick * 2), Math.round(thick * 2))
+        if (n % 2) continue
+        ctx.fillStyle = "rgba(140, 16, 4, 0.5)"
+        ctx.beginPath()
+        ctx.arc(x, y, thick, 0, Math.PI * 2)
+        ctx.fill()
       } else if (pass === 1) {
         ctx.fillStyle = n % 3 === 0 ? "#ff7020" : "#e8400c"
-        ctx.fillRect(Math.round(x - thick / 2), Math.round(y - thick / 2), Math.round(thick), Math.round(thick))
+        ctx.beginPath()
+        ctx.arc(x, y, thick / 2, 0, Math.PI * 2)
+        ctx.fill()
       } else {
         const flow = (((u * 6 - time * 0.9) % 1) + 1) % 1
         if (flow < 0.18) {
           ctx.fillStyle = flow < 0.06 ? "#ffffff" : "#ffd060"
-          ctx.fillRect(Math.round(x - 1), Math.round(y - 1), 2, 2)
+          ctx.beginPath()
+          ctx.arc(x, y, 1.2, 0, Math.PI * 2)
+          ctx.fill()
         }
       }
     }
@@ -744,4 +754,197 @@ export function bakeSolarPlate(): HTMLCanvasElement | null {
   if (!c || !g) return null
   paintSolarScene(g, 7, 0)
   return c
+}
+
+/* The timings of the sun's events, on the scene's own clock, so the sounds
+   keep in step with the pictures: a coronal mass ejection, a comet diving
+   into the sun (and when it hits), a sunquake, a flock of fire birds. */
+export const SUN_EVENTS = { cme: 19, comet: 14, cometHit: 2.6, quake: 8.3, birds: 11 }
+
+function rnd(a: number, b: number, seed: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453
+  return v - Math.floor(v)
+}
+
+function glowAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+/* In the sky, behind the smoke:
+   - a coronal mass ejection now and then: a vast bubble of glowing plasma
+     bursting off the horizon and swelling out into the sky as it fades;
+   - two magnetic tornadoes twisting up off the horizon, far off;
+   - a comet diving at the sun, its tail streaming, and bursting in a flash
+     on the horizon. */
+function paintSunSky(ctx: CanvasRenderingContext2D, time: number): void {
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  // The ejection.
+  {
+    const n = Math.floor(time / SUN_EVENTS.cme)
+    const e = time - n * SUN_EVENTS.cme
+    if (e < 5) {
+      const k = e / 5
+      const fx = 30 + rnd(n, 1, 901) * 100
+      const fy = horizonAt(fx)
+      const r = 8 + k * 70
+      const cy = fy - r * 0.8
+      const a = (1 - k) * 0.5
+      ctx.strokeStyle = `rgba(255, 200, 120, ${a})`
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.ellipse(fx, cy, r, r * 0.85, 0, Math.PI * 0.95, Math.PI * 2.05)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(255, 120, 40, ${a * 0.7})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.ellipse(fx, cy + 3, r * 0.7, r * 0.6, 0, Math.PI, Math.PI * 2)
+      ctx.stroke()
+      // Its core of bright plasma, and streamers trailing back down.
+      glowAt(ctx, fx, cy - r * 0.3, 6 + k * 14, "255, 230, 180", a * 0.8)
+      for (let j = 0; j < 10; j++) {
+        const sx = fx + (j - 4.5) * r * 0.16
+        ctx.fillStyle = `rgba(255, 150, 60, ${a * 0.6})`
+        for (let yy = 0; yy < 8; yy++) ctx.fillRect(Math.round(sx + Math.sin(yy * 0.8 + time * 3 + j) * 1.5), Math.round(cy + r * 0.3 + yy * 2), 1, 1)
+      }
+      if (e < 0.3) glowAt(ctx, fx, fy, 22, "255, 240, 200", 0.7 * (1 - e / 0.3))
+    }
+  }
+  // The tornadoes.
+  for (let i = 0; i < 2; i++) {
+    const x0 = i === 0 ? 22 + Math.sin(time * 0.1) * 6 : W - 24 + Math.sin(time * 0.13 + 2) * 6
+    const base = horizonAt(x0)
+    const tall = 34 + Math.sin(time * 0.4 + i * 2) * 6
+    for (let k = 0; k < tall; k += 1) {
+      const f = k / tall
+      const w = 2 + f * 6
+      const a1 = time * 6 + k * 0.35 + i
+      const x = x0 + Math.sin(f * 3 + time * 0.8 + i) * 4 * f
+      ctx.fillStyle = `rgba(255, ${Math.round(200 - f * 120)}, 60, ${0.35 * (1 - f * 0.6)})`
+      ctx.fillRect(Math.round(x + Math.cos(a1) * w), Math.round(base - k), 1, 1)
+      ctx.fillRect(Math.round(x - Math.cos(a1) * w), Math.round(base - k), 1, 1)
+      if (k % 3 === 0) {
+        ctx.fillStyle = `rgba(255, 240, 200, ${0.25 * (1 - f)})`
+        ctx.fillRect(Math.round(x), Math.round(base - k), 1, 1)
+      }
+    }
+    glowAt(ctx, x0, base - 4, 8, "255, 180, 80", 0.3)
+  }
+  // The comet.
+  {
+    const n = Math.floor(time / SUN_EVENTS.comet)
+    const e = time - n * SUN_EVENTS.comet
+    const hit = SUN_EVENTS.cometHit
+    const fromLeft = n % 2 === 0
+    const tx = 30 + rnd(n, 1, 902) * 100
+    const ty = horizonAt(tx) - 1
+    const sx = fromLeft ? -20 : W + 20
+    const sy = 20 + rnd(n, 2, 902) * 20
+    if (e < hit) {
+      const f = e / hit
+      const ff = f * f
+      const x = sx + (tx - sx) * ff
+      const y = sy + (ty - sy) * ff
+      const dx = tx - sx
+      const dy = ty - sy
+      const len = Math.hypot(dx, dy) || 1
+      for (let j = 0; j < 26; j++) {
+        ctx.fillStyle = `rgba(${j < 5 ? "255, 255, 255" : "150, 220, 255"}, ${(1 - j / 26) * 0.7})`
+        ctx.fillRect(Math.round(x - (dx / len) * j * 1.3), Math.round(y - (dy / len) * j * 1.3 + Math.sin(j + time * 5) * 0.4), 1, 1)
+      }
+      glowAt(ctx, x, y, 5 + f * 4, "210, 240, 255", 0.7)
+    } else if (e < hit + 1.2) {
+      const b = e - hit
+      glowAt(ctx, tx, ty, 10 + b * 30, "255, 240, 210", 0.8 * (1 - b / 1.2))
+      for (let j = 0; j < 10; j++) {
+        const a = Math.PI + (j / 9) * Math.PI
+        const d = b * (30 + (j % 3) * 10)
+        ctx.fillStyle = `rgba(255, 220, 150, ${1 - b / 1.2})`
+        ctx.fillRect(Math.round(tx + Math.cos(a) * d), Math.round(ty + Math.sin(a) * d * 0.6 + 30 * b * b), 1, 1)
+      }
+    }
+  }
+  ctx.restore()
+}
+
+/* On the surface (inside its curve): sunquakes, rings of light rolling out
+   across the plasma from where something struck; and little explosions of
+   brightness bursting here and there in the boiling cells. */
+function paintSunSurface(ctx: CanvasRenderingContext2D, time: number): void {
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  {
+    const n = Math.floor(time / SUN_EVENTS.quake)
+    const e = time - n * SUN_EVENTS.quake
+    if (e < 3) {
+      const x = 30 + rnd(n, 1, 903) * 100
+      const y = SOLAR_HORIZON + 14 + rnd(n, 2, 903) * 24
+      const flat = 0.18 + (y - SOLAR_HORIZON) * 0.006
+      for (let r = 0; r < 3; r++) {
+        const k = (e - r * 0.35) / 2.4
+        if (k <= 0 || k >= 1) continue
+        const rr = 4 + k * 90
+        ctx.strokeStyle = `rgba(255, 230, 160, ${0.55 * (1 - k)})`
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.ellipse(x, y, rr, rr * flat, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      if (e < 0.4) glowAt(ctx, x, y, 12, "255, 250, 220", 0.8 * (1 - e / 0.4))
+    }
+  }
+  for (let back = 0; back < 3; back++) {
+    const n = Math.floor(time / 0.7) - back
+    const e = time - n * 0.7
+    if (e > 1) continue
+    const x = 8 + rnd(n, 1, 904) * 144
+    const y = SOLAR_HORIZON + 8 + rnd(n, 2, 904) * 60
+    // Riding toward you with the rushing surface.
+    const yy = y + e * 14 * ((y - SOLAR_HORIZON) / 40 + 0.3)
+    const k = e < 0.15 ? e / 0.15 : 1 - (e - 0.15) / 0.85
+    glowAt(ctx, x, yy, 3 + (yy - SOLAR_HORIZON) * 0.08, "255, 240, 190", 0.55 * k)
+  }
+  ctx.restore()
+}
+
+/* Fire birds: a flock of small birds of flame flying low over the horizon
+   in a V, wings beating, sparks trailing off them (low and far, well away
+   from where the enemies fly). */
+function paintFireBirds(ctx: CanvasRenderingContext2D, time: number): void {
+  const n = Math.floor(time / SUN_EVENTS.birds)
+  const e = time - n * SUN_EVENTS.birds
+  const DUR = 6
+  if (e > DUR) return
+  const f = e / DUR
+  const ltr = n % 2 === 0
+  const y0 = 100 + rnd(n, 1, 905) * 12
+  for (let b = 0; b < 5; b++) {
+    const rank = Math.ceil(b / 2)
+    const side = b % 2 ? -1 : 1
+    const x = (ltr ? -16 : W + 16) + (ltr ? 1 : -1) * (f * (W + 32) - rank * 6)
+    const y = y0 + rank * 3 * side + Math.sin(time * 2 + b) * 2
+    const up = Math.floor(time * 9 + b * 1.4) % 2 === 0
+    const back = ltr ? -1 : 1
+    // A trail of sparks.
+    for (let s = 1; s < 5; s++) {
+      ctx.fillStyle = s < 3 ? "#ffd060" : "#ff6018"
+      ctx.globalAlpha = 1 - s / 5
+      ctx.fillRect(Math.round(x + back * (s * 2 + 1)), Math.round(y + Math.sin(time * 9 + s + b)), 1, 1)
+    }
+    ctx.globalAlpha = 1
+    glowAt(ctx, x, y, 5, "255, 150, 50", 0.35)
+    ctx.fillStyle = "#ff5a14"
+    ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1)
+    ctx.fillRect(Math.round(x) - 3, Math.round(y) + (up ? -2 : 1), 2, 1)
+    ctx.fillRect(Math.round(x) + 2, Math.round(y) + (up ? -2 : 1), 2, 1)
+    ctx.fillRect(Math.round(x) - 2, Math.round(y) + (up ? -1 : 0), 1, 1)
+    ctx.fillRect(Math.round(x) + 2, Math.round(y) + (up ? -1 : 0), 1, 1)
+    ctx.fillStyle = "#fff0b0"
+    ctx.fillRect(Math.round(x) - back, Math.round(y), 1, 1)
+  }
 }
