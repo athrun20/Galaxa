@@ -8,8 +8,8 @@ import { W, clamp } from "./shared"
    POWER LOW blinking; stage by stage the core charges, its readout's bar
    filling from blue to gold and the ship's glow warming from calm teal to a
    blazing orange, sparks of power round it as it fills. Beating the Molten
-   Titan charges it to 99, one push short: FINAL BOOST NEEDED, and the only
-   thing hot enough is the sun itself, the Solar Furnace. */
+   Titan fills it to the top, and the hyperdrive is ready to take the ship
+   home, until the Phoenix steals it (phoenixheist.ts). */
 
 // The core's charge at the start of each magma stage, and how much more it
 // takes in over a stage.
@@ -113,9 +113,10 @@ export const coreChargeMethods = {
       ctx.fillRect(x, 114, fill, 3)
       drawText(ctx, String(Math.round(this.coreCharge * 100)), x + 46, 113, "#fff0c0", "left")
     } else if (t < 5.2) {
+      // (With reduced motion the Phoenix's raid is told in words: phoenixheist.ts.)
       this.ink(ctx, "WARNING", W / 2, 96, blink ? "#ff4040" : "#6a2020")
-      this.ink(ctx, "ONE PUSH SHORT", W / 2, 108, "#f4f4f4")
-      this.ink(ctx, "FINAL BOOST NEEDED", W / 2, 120, "#ffb060")
+      this.ink(ctx, "PHOENIX ATTACK", W / 2, 108, "#f4f4f4")
+      this.ink(ctx, "HYPERDRIVE STOLEN", W / 2, 120, "#ffb060")
     }
     return true
   },

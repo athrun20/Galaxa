@@ -19,6 +19,7 @@ const HOME = 16.6
 
 export const ENDING_LINES: { from: number; to: number; text: string; color: string; y: number }[] = [
   { from: 0.5, to: 3.2, text: "THE PHOENIX FALLS", color: "#ffb000", y: 24 },
+  { from: 1.9, to: 3.4, text: "HYPERDRIVE RECOVERED", color: "#3ee0ff", y: 36 },
   { from: 4.0, to: 6.8, text: "THE SWARM IS BROKEN", color: "#7ef6ff", y: 24 },
   { from: 8.0, to: 11.0, text: "EARTH ORBIT  2189", color: "#7ef6ff", y: 24 },
   { from: 13.0, to: 16.2, text: "THE LAST FIGHTER RETURNS", color: "#f4f4f4", y: 24 },
@@ -80,6 +81,8 @@ export const endingMethods = {
     const t = s.t
     // Sounds and fireworks.
     this.endingCue("mission", 0.3, () => this.sfx.mission())
+    this.endingCue("beam", 0.9, () => this.sfx.tractor())
+    this.endingCue("caught", 1.8, () => this.sfx.powerup())
     this.endingCue("charge", 2.5, () => this.sfx.charge())
     this.endingCue("jump", JUMP, () => {
       this.sfx.warpJump()
@@ -241,6 +244,29 @@ export const endingMethods = {
       for (const e of s.embers) {
         const k = e.life / e.max
         this.phoenixGlow(ctx, e.x, e.y, 2 + 2 * k, 0.8 * k * out)
+      }
+      // The hyperdrive it stole, falling free of its ashes; the ship draws it
+      // in on a beam and it's home inside it, glowing.
+      if (t < 1.8) {
+        const k = ease(t / 1.8)
+        const ox = W / 2 + Math.sin(t * 3) * 6 * (1 - k)
+        const oy = lerp(48, p.y - 22, k)
+        if (t > 0.9) {
+          ctx.save()
+          ctx.globalCompositeOperation = "lighter"
+          ctx.fillStyle = `rgba(120, 220, 255, ${0.35 * clamp((t - 0.9) / 0.3, 0, 1)})`
+          ctx.beginPath()
+          ctx.moveTo(p.x - 3, p.y - 6)
+          ctx.lineTo(p.x + 3, p.y - 6)
+          ctx.lineTo(ox + 7, oy)
+          ctx.lineTo(ox - 7, oy)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+        this.drawHyperdriveOrb(ctx, ox, oy, 0.8)
+      } else if (t < 2.6) {
+        this.drawHyperdriveOrb(ctx, p.x, p.y, 1 - (t - 1.8) / 0.8)
       }
     }
 

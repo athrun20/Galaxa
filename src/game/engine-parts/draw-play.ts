@@ -214,7 +214,11 @@ export const drawPlayMethods = {
             const draw = () => this.drawPhoenix(ctx, Math.round(e.x - pw / 2), Math.round(e.y - ph / 2), pose)
             // Plunging into the sun, it is cut off at the surface.
             if (this.bossAct === "plunge" && this.envId === "sun") this.drawPhoenixSunken(ctx, draw)
-            else draw()
+            else {
+              draw()
+              // The hyperdrive it stole, glowing in its talons.
+              if (this.isFinalStage() && this.bossAct !== "swoop" && !this.reduced) this.drawHyperdriveOrb(ctx, e.x, e.y + 16 + this.phoenixFlap().bob, 0.55)
+            }
           }
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
         else this.stamp(ctx, spr, dx, dy, dw, dh)
