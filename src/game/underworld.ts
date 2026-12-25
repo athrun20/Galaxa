@@ -1207,12 +1207,14 @@ export function paintUnderworldStage(ctx: CanvasRenderingContext2D, stage: numbe
   }
   paintLights(ctx, scene.lights, off, time, calm)
   if (!calm) paintLife(ctx, n, time, off)
+  if (!calm) paintPlanetAlive(ctx, n, time, off, scene.lights)
   if (n === 16 && !calm) paintMist(ctx, time)
   // The hive's heart: the power source, deep inside (stage 20).
   if (n === 20 && !coreTaken) paintCore(ctx, time, calm, flare, drain)
   // Underground (tunnels and caves), darkness closes in: only what is near
   // the ship, a torch or a glowing crystal can be seen.
   if (n === 18 || n === 19) paintDark(ctx, n, scene.lights, off, time, calm, ship)
+  if (!calm) paintAfterDark(ctx, n, time, off, scene.lights)
   // The near layer, passing faster than the ground.
   const fore = near?.[n]
   if (fore) scrollStrip(ctx, fore, -off * 1.9)
@@ -1341,4 +1343,330 @@ export function paintUnderworld(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   fadeFrom = -1
   paintUnderworldStage(ctx, stage, time, calm, 1, ship, flare, drain)
+}
+
+/* The timings of world 4's events, so the sounds keep in step with the
+   pictures: parrots bursting out of the jungle (16), stone crumbling off the
+   ruins (17), the carvings' eyes glowing and a cloud of bats (18), the eyes
+   of something huge opening in the cave wall (19), and eggs twitching in the
+   hive (20). */
+export const PLANET_EVENTS = { parrots: 9, rain: 17, rainFor: 7, crumble: 6.3, snake: 13, eyes: 7.7, bats: 10.1, beast: 11, beastFor: 4, eggs: 3.1 }
+
+// A soft round glow.
+function glowAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+const onGround = (sy: number, off: number) => (((sy + off) % STRIP) + STRIP) % STRIP
+
+/* Under the dark (it covers the tunnels and caves):
+   16: parrots bursting up out of the treetops in a flurry of colour, monkeys
+       swinging through the trees at the sides and shaking the leaves, and a
+       rain shower passing over now and then, rippling the river.
+   17: stones crumbling off the ruins in a puff of dust, a great snake
+       winding through the vines, sunbeams slanting through the trees with
+       butterflies dancing in them.
+   18: a cloud of bats swirling down the corridor.
+   20: the hive's veins carrying pulses of light along them, larvae
+       scurrying in streams along the walls, eggs twitching and wobbling. */
+function paintPlanetAlive(ctx: CanvasRenderingContext2D, n: number, time: number, off: number, lights: Light[]): void {
+  const px = (x: number, y: number, c: string, w = 1, h = 1) => {
+    ctx.fillStyle = c
+    ctx.fillRect(Math.round(x), Math.round(y), w, h)
+  }
+  if (n === 16) {
+    // Parrots.
+    {
+      const k = Math.floor(time / PLANET_EVENTS.parrots)
+      const e = time - k * PLANET_EVENTS.parrots
+      const DUR = 3.2
+      if (e < DUR) {
+        const left = k % 2 === 0
+        const ox = left ? 18 + hash(k, 1, 701) * 20 : W - 18 - hash(k, 1, 701) * 20
+        const oy = 40 + hash(k, 2, 701) * 90 + e * 14
+        if (e < 0.5) {
+          // The leaves bursting where they fly up.
+          for (let j = 0; j < 8; j++) {
+            const a = (j / 8) * Math.PI * 2
+            px(ox + Math.cos(a) * e * 18, oy + Math.sin(a) * e * 12, j % 2 ? "#4e8a3a" : "#82963e")
+          }
+        }
+        const cols = ["#e83a2a", "#2a9ae8", "#f0c030", "#3ac860", "#e83a2a", "#2a9ae8", "#f0c030", "#e83a2a"]
+        for (let b = 0; b < 8; b++) {
+          const dir = (left ? 1 : -1) * (0.6 + hash(k, b, 702) * 0.6)
+          const x = ox + dir * e * 40 + Math.sin(e * 3 + b) * 4
+          const y = oy - e * (18 + hash(k, b, 703) * 22)
+          const up = Math.floor(time * 10 + b * 1.7) % 2 === 0
+          const c = cols[b] ?? "#e83a2a"
+          px(x - 1, y, c, 3, 1)
+          px(x - 2, y + (up ? -1 : 1), c)
+          px(x + 2, y + (up ? -1 : 1), c)
+          px(x + (dir > 0 ? 2 : -2), y, "#f0e0a0")
+          px(x - (dir > 0 ? 2 : -2), y + 1, c)
+        }
+      }
+    }
+    // Monkeys swinging through the trees at the sides.
+    for (let m = 0; m < 2; m++) {
+      const cyc = 7 + m * 2.3
+      const e = (time + m * 3.1) % cyc
+      if (e > 3) continue
+      const side = m % 2 === 0 ? -1 : 1
+      const sy = 20 + ((Math.floor((time + m * 3.1) / cyc) * 53 + m * 70) % 150)
+      const y0 = onGround(sy, off)
+      const swing = Math.sin(e * 3.2)
+      const x = W / 2 + side * (54 + swing * 8)
+      const y = y0 + e * 10 + Math.abs(swing) * -3
+      // Its arm reaching up to a branch, its body, its curling tail.
+      px(x, y - 3, "#3a2414", 1, 3)
+      px(x - 1, y, "#5a3820", 3, 3)
+      px(x, y - 1, "#c8a070")
+      px(x + side, y + 3, "#3a2414")
+      px(x + side * 2, y + 4, "#3a2414")
+      if (Math.abs(swing) > 0.9) glowAt(ctx, x, y - 4, 4, "130, 170, 70", 0.4)
+    }
+    // A rain shower passing over, rippling the river.
+    {
+      const k = Math.floor(time / PLANET_EVENTS.rain)
+      const e = time - k * PLANET_EVENTS.rain
+      if (e < PLANET_EVENTS.rainFor) {
+        const fade = Math.min(1, e, PLANET_EVENTS.rainFor - e)
+        ctx.fillStyle = `rgba(30, 50, 70, ${0.18 * fade})`
+        ctx.fillRect(0, 0, W, H)
+        ctx.globalAlpha = 0.6 * fade
+        for (let i = 0; i < 40; i++) {
+          const x = (i * 37 + time * 20) % W
+          const y = ((time * 220 + i * 53) % (H + 10)) - 5
+          px(x, y, "#a8c8e0", 1, 3)
+        }
+        ctx.globalAlpha = 1
+        for (let i = 0; i < 8; i++) {
+          const sy = (i * 24 + Math.floor(time * 3 + i) * 7) % STRIP
+          const y = onGround(sy, off)
+          const x = riverX(sy) + ((i * 5) % 11) - 5
+          const r = ((time * 3 + i * 0.37) % 1)
+          ctx.globalAlpha = (1 - r) * fade
+          ctx.strokeStyle = "#8ac0e0"
+          ctx.beginPath()
+          ctx.ellipse(x, y, 1 + r * 3, 0.5 + r * 1.5, 0, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+  } else if (n === 17) {
+    // Sunbeams slanting through the trees, butterflies in them.
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    for (let i = 0; i < 3; i++) {
+      const x = ((i * 63 + time * 3) % (W + 60)) - 30
+      const k = 0.06 + 0.03 * Math.sin(time * 0.6 + i * 2)
+      const g = ctx.createLinearGradient(x, 0, x + 40, H)
+      g.addColorStop(0, `rgba(255, 236, 170, ${k})`)
+      g.addColorStop(1, "rgba(255, 236, 170, 0)")
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x + 12, 0)
+      ctx.lineTo(x + 52, H)
+      ctx.lineTo(x + 34, H)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.restore()
+    for (let i = 0; i < 5; i++) {
+      const bx = ((i * 63 + time * 3) % (W + 60)) - 24 + 20 + Math.sin(time * 1.3 + i) * 6
+      const by = 30 + ((i * 37) % 120) + Math.cos(time * 1.7 + i) * 5
+      const open = Math.floor(time * 8 + i) % 2 === 0
+      const c = i % 2 ? "#a0e8ff" : "#ffe070"
+      px(bx, by, c)
+      if (open) {
+        px(bx - 1, by - 1, c)
+        px(bx + 1, by - 1, c)
+      }
+    }
+    // Stone crumbling off a ruin.
+    {
+      const torches = lights.filter((l) => l.kind === "torch")
+      const k = Math.floor(time / PLANET_EVENTS.crumble)
+      const e = time - k * PLANET_EVENTS.crumble
+      const tt = torches[k % Math.max(1, torches.length)]
+      if (tt && e < 1.8) {
+        const x = tt.x + 9
+        const y = onGround(tt.y - 8, off)
+        if (y > 10 && y < H - 10) {
+          for (let j = 0; j < 7; j++) {
+            const vx = (hash(k, j, 704) - 0.5) * 24
+            const vy = -10 - hash(k, j, 705) * 14
+            const py = y + vy * e + 40 * e * e
+            if (py > y + 10) continue
+            px(x + vx * e, py, j % 2 ? "#7a786c" : "#5a5850", j % 3 === 0 ? 2 : 1, j % 3 === 0 ? 2 : 1)
+          }
+          glowAt(ctx, x, y + 4 - e * 6, 5 + e * 8, "150, 140, 120", 0.45 * (1 - e / 1.8))
+        }
+      }
+    }
+    // A great snake winding through the vines at one side.
+    {
+      const k = Math.floor(time / PLANET_EVENTS.snake)
+      const e = time - k * PLANET_EVENTS.snake
+      const DUR = 8
+      if (e < DUR) {
+        const side = k % 2 === 0 ? -1 : 1
+        const baseX = W / 2 + side * (60 + hash(k, 1, 706) * 10)
+        const headY = -10 + (e / DUR) * (H + 40)
+        const fade = Math.min(1, e, DUR - e)
+        for (let j = 0; j < 30; j++) {
+          const y = headY - j * 1.4
+          const x = baseX + Math.sin(y * 0.15 - time * 2) * 4
+          ctx.globalAlpha = fade
+          px(x - 1, y, j % 4 < 2 ? "#3a6a1e" : "#c8b040", j < 3 ? 3 : 2, 2)
+        }
+        ctx.globalAlpha = fade
+        const hx = baseX + Math.sin(headY * 0.15 - time * 2) * 4
+        px(hx - 1, headY + 1, "#2a5016", 3, 2)
+        px(hx - 1, headY + 1, "#ff3020")
+        px(hx + 1, headY + 1, "#ff3020")
+        if (Math.floor(time * 4) % 2 === 0) px(hx, headY + 3, "#e83a5a", 1, 2)
+        ctx.globalAlpha = 1
+      }
+    }
+  } else if (n === 20) {
+    // Larvae streaming along the walls.
+    for (let s = 0; s < 2; s++) {
+      const side = s === 0 ? -1 : 1
+      for (let j = 0; j < 9; j++) {
+        const sy = (((j * 5 + s * 90 + time * (18 + s * 4)) % STRIP) + STRIP) % STRIP
+        const y = onGround(sy, off)
+        const x = W / 2 + side * (44 + Math.sin(sy * 0.06) * 6) + Math.sin(time * 6 + j) * 1
+        px(x, y, "#e8e0a0", 1, 2)
+        if (j % 3 === 0) px(x, y - 1, "#7a7040")
+      }
+    }
+    // Eggs twitching and wobbling.
+    const eggsList = lights.filter((l) => l.kind === "egg")
+    for (let i = 0; i < eggsList.length; i++) {
+      const l = eggsList[i]
+      if (!l) continue
+      const y = onGround(l.y, off)
+      if (y < -10 || y > H + 10) continue
+      const k = Math.floor((time + i * 0.7) / PLANET_EVENTS.eggs)
+      const e = time + i * 0.7 - k * PLANET_EVENTS.eggs
+      if (e > 0.8 || hash(k, i, 708) > 0.45) continue
+      const wob = Math.sin(e * 30) * (1 - e / 0.8) * 2.2
+      glowAt(ctx, l.x, y, 9, "255, 140, 190", 0.7 * (1 - e / 0.8))
+      px(l.x + wob - 1, y - 2, "#f0d8c0", 2, 1)
+      px(l.x + wob, y, "#ff8ab0")
+      px(l.x - wob, y + 2, "#c8a080")
+    }
+  }
+}
+
+/* Over the dark (lights that shine through it):
+   18: the torches flaring and guttering in a draught; and now and then the
+       carved Queens' gold eyes glowing red, as if she is watching.
+   19: the crystals pulsing in waves, drips falling into the pools and
+       rippling them, and now and then a pair of great eyes opening in the
+       dark of the cave wall, blinking, and closing again. */
+function paintAfterDark(ctx: CanvasRenderingContext2D, n: number, time: number, off: number, lights: Light[]): void {
+  if (n === 18) {
+    // A cloud of bats swirling down the corridor, their eyes catching the
+    // light.
+    {
+      const k = Math.floor(time / PLANET_EVENTS.bats)
+      const e = time - k * PLANET_EVENTS.bats
+      const DUR = 3
+      if (e < DUR) {
+        const f = e / DUR
+        for (let b = 0; b < 16; b++) {
+          const a = time * 5 + b * 0.8
+          const r = 8 + (b % 5) * 4
+          const x = Math.round(W / 2 + Math.sin(a) * r * 1.6 + (hash(k, 1, 707) - 0.5) * 40)
+          const y = Math.round(-20 + f * (H + 40) + Math.cos(a * 1.3) * r * 0.6 + b * 2)
+          const up = Math.floor(time * 14 + b) % 2 === 0
+          ctx.fillStyle = "#2a1c24"
+          ctx.fillRect(x - 1, y, 3, 2)
+          ctx.fillStyle = "#4a3438"
+          ctx.fillRect(x - 3, y + (up ? -1 : 1), 2, 1)
+          ctx.fillRect(x + 2, y + (up ? -1 : 1), 2, 1)
+          ctx.fillStyle = "#ff5040"
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    }
+    for (const l of lights) {
+      if (l.kind !== "torch") continue
+      const y = onGround(l.y, off)
+      if (y < -10 || y > H + 10) continue
+      const gust = Math.max(0, Math.sin(time * 0.9 + l.y * 0.07))
+      const flare = Math.pow(gust, 6)
+      glowAt(ctx, l.x, y - 2, 6 + flare * 10, "255, 170, 70", 0.15 + flare * 0.4)
+    }
+    const k = Math.floor(time / PLANET_EVENTS.eyes)
+    const e = time - k * PLANET_EVENTS.eyes
+    if (e < 2.4) {
+      const fade = Math.min(1, e / 0.5, (2.4 - e) / 0.6)
+      for (let i = 0; i < 4; i++) {
+        const left = i % 2 === 0
+        const x0 = left ? 2 : W - 24
+        const y = onGround(20 + i * 48 + 5, off)
+        if (y < 0 || y > H) continue
+        for (const ex of [x0 + 10, x0 + 12]) {
+          glowAt(ctx, ex, y, 4, "255, 40, 30", 0.6 * fade)
+          ctx.globalAlpha = fade
+          ctx.fillStyle = "#ff4030"
+          ctx.fillRect(ex, Math.round(y), 1, 1)
+          ctx.globalAlpha = 1
+        }
+      }
+    }
+  } else if (n === 19) {
+    let i = 0
+    for (const l of lights) {
+      const y = onGround(l.y, off)
+      if (y < -10 || y > H + 10) {
+        i++
+        continue
+      }
+      if (l.kind === "crystal") {
+        const wave = Math.pow(0.5 + 0.5 * Math.sin(time * 2 - y * 0.05), 4)
+        glowAt(ctx, l.x, y, 8 + wave * 6, "120, 230, 255", 0.1 + wave * 0.45)
+      } else if (l.kind === "pool") {
+        const r = (time * 0.6 + i * 0.31) % 1
+        ctx.globalAlpha = (1 - r) * 0.8
+        ctx.strokeStyle = "#9ef0ff"
+        ctx.beginPath()
+        ctx.ellipse(l.x, y, 1 + r * 5, 0.6 + r * 2.5, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.globalAlpha = 1
+        if (r < 0.15) {
+          ctx.fillStyle = "#e0faff"
+          ctx.fillRect(Math.round(l.x), Math.round(y - 4 + r * 26), 1, 2)
+        }
+      }
+      i++
+    }
+    const k = Math.floor(time / PLANET_EVENTS.beast)
+    const e = time - k * PLANET_EVENTS.beast
+    if (e < PLANET_EVENTS.beastFor) {
+      const left = k % 2 === 0
+      const x = left ? 10 + hash(k, 1, 709) * 6 : W - 10 - hash(k, 1, 709) * 6
+      const y = 50 + hash(k, 2, 709) * 80
+      // Opening, a slow blink partway, then closing.
+      const open = e < 0.6 ? e / 0.6 : e > PLANET_EVENTS.beastFor - 0.6 ? (PLANET_EVENTS.beastFor - e) / 0.6 : Math.abs(e - 2) < 0.12 ? 0.1 : 1
+      glowAt(ctx, x, y + 3, 14, "255, 200, 60", 0.2 * open)
+      for (const dy of [0, 7]) {
+        const h = Math.max(0, Math.round(2 * open))
+        if (h <= 0) continue
+        ctx.fillStyle = "#ffd040"
+        ctx.fillRect(Math.round(x - 2), Math.round(y + dy - h / 2), 5, h)
+        ctx.fillStyle = "#1a0800"
+        ctx.fillRect(Math.round(x), Math.round(y + dy - h / 2), 1, h)
+      }
+    }
+  }
 }

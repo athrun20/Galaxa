@@ -1,5 +1,6 @@
 import type { Game } from "@/game/engine"
 import { type Enemy, W, clamp, easeInOut, lerp } from "./shared"
+import { PLANET_EVENTS } from "@/game/underworld"
 
 /* World 4's sounds and dangers, down in the planet.
    Sound: a quiet bed for each place (the shared roar, low), and now and
@@ -131,6 +132,21 @@ export const depthsMethods = {
           this.ambNext = queen ? 0.95 : 1.4
         }
       }
+    }
+    // The places' events, in step with the pictures (PLANET_EVENTS).
+    if ((live || this.mode === "ready") && !this.reduced && this.wave !== "boss") {
+      const hit = (period: number, at = 0) => {
+        const now = (((this.time - at) % period) + period) % period
+        const was = (((this.time - dt - at) % period) + period) % period
+        return now < was
+      }
+      const n = this.stage
+      if (n === 16 && hit(PLANET_EVENTS.parrots)) this.sfx.parrotSquawk()
+      if (n === 17 && hit(PLANET_EVENTS.crumble)) this.sfx.stoneCrumble()
+      if (n === 18 && hit(PLANET_EVENTS.eyes)) this.sfx.eyeHum()
+      if (n === 18 && hit(PLANET_EVENTS.bats)) this.sfx.batSqueaks()
+      if (n === 19 && hit(PLANET_EVENTS.beast)) this.sfx.caveGrowl()
+      if (n === 20 && hit(PLANET_EVENTS.eggs, 0.2)) this.sfx.eggSquelch()
     }
     // The dangers (not while the boss fights, not before the swarm is in).
     const foes = this.enemies.some((e) => e.alive)
