@@ -1439,6 +1439,58 @@ export class Sfx {
     }
   }
 
+  // A rock tumbling down the crater wall: a rattle of knocks, then the splash.
+  rockTumble() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 6; i++) {
+        const at = t + i * 0.22 + Math.random() * 0.06
+        this.noiseBand(at, 0.07, 0.035 + i * 0.006, 700 - i * 60, 300, 2, "bandpass", 0.003)
+      }
+      this.noiseBand(t, 1.4, 0.02, 400, 200, 1, "lowpass", 0.4)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  rockSplash() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.35, 0.07, 800, 150, 0.8, "lowpass", 0.005)
+      this.voice("sine", 110, 50, t, 0.3, 0.05, 0.005)
+      this.noiseBand(t + 0.08, 0.9, 0.025, 3000, 1800, 1, "highpass", 0.2)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A lava serpent breaching: a deep, rasping growl and a hiss.
+  serpentHiss() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 70, 46, t, 1.1, 0.035, 0.25)
+      this.voice("square", 52, 38, t + 0.1, 0.9, 0.018, 0.3)
+      this.noiseBand(t + 0.15, 1.2, 0.04, 2600, 1400, 3, "bandpass", 0.4)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Lava spurting up out of the lake: a gloopy whoosh.
+  lavaSpurt() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.45, 0.05, 500, 1400, 2, "bandpass", 0.05)
+      this.voice("sine", 90, 180, t, 0.2, 0.04, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A volcanic bomb coming down: a falling whistle; and its landing.
   bombWhistle() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
