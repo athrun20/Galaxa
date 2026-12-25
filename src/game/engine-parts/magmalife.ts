@@ -1,6 +1,6 @@
 import type { Game } from "@/game/engine"
 import { H, W, clamp } from "./shared"
-import { VOLCANO } from "@/game/magmaworld"
+import { MAGMA_EVENTS, VOLCANO } from "@/game/magmaworld"
 
 /* World 6's life, dangers and sounds (stages 26 to 30):
      26: thunder rolling after each flash of lightning in the ash.
@@ -48,13 +48,21 @@ export const magmaLifeMethods = {
     if (live || this.mode === "ready") {
       // Thunder after the lightning in the ash (it flashes every 4.3 s).
       if (n === 26 && this.time % 4.3 < (this.time - dt) % 4.3) this.sfx.thunder(0.6)
+      const hit = (period: number, at = 0) => {
+        const now = (((this.time - at) % period) + period) % period
+        const was = (((this.time - dt - at) % period) + period) % period
+        return now < was
+      }
+      // The other places' events, in step with the pictures (MAGMA_EVENTS).
+      if (!this.reduced) {
+        if (n === 26 && hit(MAGMA_EVENTS.erupt)) this.sfx.farBoom()
+        if (n === 27 && hit(MAGMA_EVENTS.vent, MAGMA_EVENTS.ventAt)) this.sfx.lavaSpurt()
+        if (n === 28 && hit(MAGMA_EVENTS.rock)) this.sfx.rockTumble()
+        if (n === 28 && hit(MAGMA_EVENTS.rock, MAGMA_EVENTS.rockLand)) this.sfx.rockSplash()
+        if (n === 29 && hit(MAGMA_EVENTS.tremor)) this.sfx.tremor()
+      }
       // The volcano's events, in step with the pictures (see VOLCANO).
       if (n === 30 && this.wave !== "boss" && !this.reduced) {
-        const hit = (period: number, at = 0) => {
-          const now = (((this.time - at) % period) + period) % period
-          const was = (((this.time - dt - at) % period) + period) % period
-          return now < was
-        }
         if (hit(VOLCANO.bolt)) this.sfx.thunder(0.8)
         if (hit(VOLCANO.rock)) this.sfx.rockTumble()
         if (hit(VOLCANO.rock, VOLCANO.rockLand)) this.sfx.rockSplash()
