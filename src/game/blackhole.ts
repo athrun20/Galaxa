@@ -471,7 +471,7 @@ function paintStars(ctx: CanvasRenderingContext2D, time: number, drift: number):
 
 /* The whole black hole scene for this moment. `rush` (1 normal, more as the
    ship dives in) speeds the gas and the stars. */
-export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1): void {
+export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1, alive = false): void {
   const s = paintSky()
   if (s) ctx.drawImage(s, 0, 0)
   const beat = heartbeat(time)
@@ -481,6 +481,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   ctx.translate(shiftX, shiftY)
   paintStars(ctx, time, 2.2 * rush)
   ctx.restore()
+  if (alive) paintHoleBehind(ctx, time)
   paintHalo(ctx, beat)
   ctx.save()
   ctx.translate(shiftX, shiftY)
@@ -502,6 +503,7 @@ export function paintBlackHole(ctx: CanvasRenderingContext2D, time: number, rush
   const boost = tear >= 0 ? tearBoost(tear) : 0
   paintDisk(ctx, time, rush, glow, boost + beat * 0.35)
   if (tear >= 0) paintTear(ctx, tear, tearSide)
+  if (alive) paintHoleFront(ctx, time)
   paintDread(ctx, beat)
 }
 
@@ -682,4 +684,224 @@ export function prepareBlackHole(): void {
   } catch {
     /* built when first drawn instead */
   }
+}
+
+/* The timings of the black hole's events, so the sounds keep in step with
+   the pictures: wreckage swallowed, a comet slingshotting round, a ripple of
+   gravity, a jet firing, a flare on the disk. Not every one happens: the
+   closer the ship has fallen (the bigger the hole), the more of them do. */
+export const HOLE_EVENTS = { wreck: 6, wreckFor: 5, comet: 15, cometFor: 6, ripple: 12.7, jet: 9.3, flare: 2.3 }
+
+// How hard the hole pulls now: 0 on stage 6, 1 on stage 10.
+export function holePull(): number {
+  return Math.max(0, Math.min(1, (scale - 1.3) / 0.55))
+}
+
+// A repeatable random number from 0 to 1.
+function rnd(a: number, b: number, seed: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453
+  return v - Math.floor(v)
+}
+
+// Whether event number `n` of a kind happens (more often the harder it pulls).
+export function holeEventOn(seed: number, n: number): boolean {
+  return rnd(n, 7, seed) < 0.45 + 0.55 * holePull()
+}
+
+function glowAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// The companion star, off in the corner, and the gas pulled off it.
+const STAR = { x: 146, y: 24 }
+
+/* Behind the disk (the dark and the disk's near side pass in front):
+   - the companion star, its gas pulled off in a glowing stream that curls
+     round into the disk, nearer and brighter the closer the ship falls;
+   - wreckage (broken hulls and rocks) spiralling in, faster and faster,
+     stretching out long and thin, glowing red then white-hot, and gone
+     into the dark in a flash;
+   - now and then a comet swinging round the hole and slingshotting away. */
+function paintHoleBehind(ctx: CanvasRenderingContext2D, time: number): void {
+  const s = scale
+  const pull = holePull()
+  const hx = CX + shiftX
+  const hy = CY + shiftY
+  // The companion star.
+  {
+    const sx = STAR.x - pull * 6
+    const sy = STAR.y + pull * 4
+    const r = 3 + pull * 2
+    glowAt(ctx, sx, sy, 14 + pull * 6, "140, 190, 255", 0.35 + pull * 0.2)
+    glowAt(ctx, sx, sy, r + 1, "230, 240, 255", 0.9)
+    // Its gas, streaming off towards the hole and curling into the disk.
+    const end = lean(Math.cos(-0.7) * R_OUT * s * 0.8, Math.sin(-0.7) * R_OUT * s * 0.8 * TILT)
+    const cx1 = (sx + end.x) / 2 + 6
+    const cy1 = Math.min(sy, end.y) + 30
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    for (let j = 0; j < 50; j++) {
+      const f = (j / 50 + time * 0.07) % 1
+      const u = 1 - f
+      const x = u * u * sx + 2 * u * f * cx1 + f * f * end.x
+      const y = u * u * sy + 2 * u * f * cy1 + f * f * end.y
+      ctx.globalAlpha = 0.55 * (0.6 + 0.4 * Math.sin(j * 1.3 + time * 3)) * Math.min(1, f * 8)
+      ctx.fillStyle = f < 0.5 ? "#9ac8ff" : "#ffb070"
+      ctx.fillRect(Math.round(x), Math.round(y), 2, 1)
+      ctx.fillRect(Math.round(x), Math.round(y) + 1, 1, 1)
+    }
+    ctx.restore()
+    ctx.globalAlpha = 1
+  }
+  // Wreckage spiralling in.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(time / HOLE_EVENTS.wreck) - back
+    const e = time - n * HOLE_EVENTS.wreck
+    if (e > HOLE_EVENTS.wreckFor || !holeEventOn(801, n)) continue
+    const f = e / HOLE_EVENTS.wreckFor
+    // In from far out, faster as it falls (its angle sweeps quicker near).
+    const r = (100 - 82 * f * f) * s
+    const a0 = rnd(n, 1, 802) * Math.PI * 2
+    const a = a0 + (f * 2 + f * f * f * 6) * (rnd(n, 2, 802) < 0.5 ? 1 : -1)
+    const p = lean(Math.cos(a) * r, Math.sin(a) * r * 0.5)
+    const x = p.x + shiftX * f
+    const y = p.y + shiftY * f
+    if (r < holeDark() + 3) continue
+    // Stretched along its path, more and more as it nears.
+    const stretch = 1 + f * f * 9
+    const da = 0.05
+    const q = lean(Math.cos(a - da) * r, Math.sin(a - da) * r * 0.5)
+    const dx = x - q.x
+    const dy = y - q.y
+    const len = Math.hypot(dx, dy) || 1
+    const ux = dx / len
+    const uy = dy / len
+    const hot = Math.max(0, f - 0.45) / 0.55
+    const ship = n % 2 === 0
+    for (let k = 0; k < Math.round(3 * stretch); k++) {
+      const t = k / (3 * stretch)
+      ctx.fillStyle = hot > 0.6 ? (t < 0.3 ? "#ffffff" : "#ffd080") : hot > 0.2 ? (t < 0.4 ? "#ff9a40" : "#a03020") : ship ? "#8a94a8" : "#6a5a50"
+      const thick = hot > 0.5 ? 1 : 2
+      ctx.fillRect(Math.round(x - ux * k), Math.round(y - uy * k), thick, thick)
+    }
+    if (hot > 0) glowAt(ctx, x, y, 3 + hot * 4, "255, 160, 80", 0.5 * hot)
+    if (ship && hot < 0.3) {
+      // A glint off the hull, and a blinking light still on it.
+      if (Math.floor(time * 3) % 2 === 0) {
+        ctx.fillStyle = "#ff4040"
+        ctx.fillRect(Math.round(x + uy), Math.round(y - ux), 1, 1)
+      }
+    }
+  }
+  // A flash as wreckage crosses into the dark.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(time / HOLE_EVENTS.wreck) - back
+    const e = time - n * HOLE_EVENTS.wreck - HOLE_EVENTS.wreckFor
+    if (e < 0 || e > 0.4 || !holeEventOn(801, n)) continue
+    glowAt(ctx, hx, hy, holeDark() + 10, "255, 230, 200", 0.5 * (1 - e / 0.4))
+  }
+  // A comet slingshotting round.
+  {
+    const n = Math.floor(time / HOLE_EVENTS.comet)
+    const e = time - n * HOLE_EVENTS.comet
+    if (e < HOLE_EVENTS.cometFor && holeEventOn(803, n)) {
+      const f = e / HOLE_EVENTS.cometFor
+      const side = n % 2 === 0 ? 1 : -1
+      // Round the hole on a wide swing: far, close past it, far again.
+      const th = (f - 0.5) * 4.4 * side
+      const peri = (34 + rnd(n, 1, 804) * 14) * s
+      const r = (peri * 2) / (1 + 1.25 * Math.cos(th))
+      const base = -Math.PI / 2 + rnd(n, 2, 804) * 0.6
+      const x = hx + Math.cos(base + th) * r
+      const y = hy + Math.sin(base + th) * r * 0.8
+      if (x > -20 && x < W + 20 && y > -20 && y < H + 20) {
+        // Its tail streams away from the hole.
+        const ox = x - hx
+        const oy = y - hy
+        const ol = Math.hypot(ox, oy) || 1
+        for (let k = 0; k < 22; k++) {
+          ctx.globalAlpha = (1 - k / 22) * 0.6
+          ctx.fillStyle = k < 4 ? "#ffffff" : "#8ad8ff"
+          ctx.fillRect(Math.round(x + (ox / ol) * k * 1.2 + Math.sin(k + time * 4) * 0.4), Math.round(y + (oy / ol) * k * 1.2), 1, 1)
+        }
+        ctx.globalAlpha = 1
+        glowAt(ctx, x, y, 5, "200, 240, 255", 0.7)
+      }
+    }
+  }
+}
+
+/* In front of the disk:
+   - flares: bright magnetic arcs crackling up off the swirling gas;
+   - a jet: a short burst of plasma shooting out from the hole's poles, up
+     and down, faint and quick;
+   - a ripple of gravity rolling out from the hole across the stars. */
+function paintHoleFront(ctx: CanvasRenderingContext2D, time: number): void {
+  const s = scale
+  const hx = CX + shiftX
+  const hy = CY + shiftY
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  // Flares.
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(time / HOLE_EVENTS.flare) - back
+    const e = time - n * HOLE_EVENTS.flare
+    if (e > 0.6 || !holeEventOn(805, n)) continue
+    const a = rnd(n, 1, 806) * Math.PI * 2
+    const r = (R_IN + 6 + rnd(n, 2, 806) * (R_OUT - R_IN - 20)) * s
+    const p = lean(Math.cos(a) * r, Math.sin(a) * r * TILT)
+    const k = e < 0.1 ? 1 : 1 - (e - 0.1) / 0.5
+    glowAt(ctx, p.x, p.y, 8, "255, 220, 160", 0.5 * k)
+    // A looping arc of light rising off the gas and back down.
+    ctx.strokeStyle = `rgba(255, 240, 210, ${0.8 * k})`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    const w = 5 + rnd(n, 3, 806) * 5
+    ctx.moveTo(p.x - w, p.y)
+    ctx.quadraticCurveTo(p.x, p.y - 6 - w * 0.6 - (1 - k) * 4, p.x + w, p.y)
+    ctx.stroke()
+  }
+  // A jet.
+  {
+    const n = Math.floor(time / HOLE_EVENTS.jet)
+    const e = time - n * HOLE_EVENTS.jet
+    if (e < 0.9 && holeEventOn(807, n)) {
+      const k = Math.sin((e / 0.9) * Math.PI)
+      const len = (14 + 16 * k) * s
+      for (const dir of [-1, 1]) {
+        // Soft puffs of plasma, blue-white near the hole, fading out.
+        for (let j = 0; j < len; j += 3) {
+          const f = j / len
+          const p = lean(0, dir * (holeDark() + j))
+          const wob = Math.sin(j * 0.5 - time * 30) * f * 1.5
+          glowAt(ctx, p.x + shiftX + wob, p.y + shiftY, 3 + f * 5, f < 0.3 ? "220, 230, 255" : "130, 150, 255", (1 - f) * 0.5 * k)
+        }
+      }
+    }
+  }
+  // A ripple of gravity.
+  {
+    const n = Math.floor(time / HOLE_EVENTS.ripple)
+    const e = time - n * HOLE_EVENTS.ripple
+    if (e < 2.2 && holeEventOn(808, n)) {
+      const k = e / 2.2
+      const r = holeDark() + k * 130
+      ctx.strokeStyle = `rgba(200, 180, 255, ${0.3 * (1 - k)})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(hx, hy, r, r * 0.8, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.2 * (1 - k)})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.ellipse(hx, hy, r - 3, (r - 3) * 0.8, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
 }

@@ -115,7 +115,10 @@ export const drawWorldMethods = {
       // its last move (the hole pulling harder than ever).
       const rush = this.mode === "warp" && this.descent ? 1 + Math.min(2.4, this.warpT * 0.85) : this.vdConsume >= 0 ? 2.2 : 1
       this.growHole()
-      paintHoleLife(ctx, this.time, rush, this.surgeGlow(), this.tearPhase(), this.tearSide)
+      // (The extra life round it: not with reduced motion, nor in the dive or
+      // while the Void fights.)
+      const alive = !this.reduced && this.mode !== "warp" && this.wave !== "boss" && this.vdConsume < 0
+      paintHoleLife(ctx, this.time, rush, this.surgeGlow(), this.tearPhase(), this.tearSide, alive)
       return true
     }
     if (this.envId === "war" && !this.plates.get("war")) this.keepWarPlate()

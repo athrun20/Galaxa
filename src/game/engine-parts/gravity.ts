@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { diskEnd, heartbeat, holeDark, holeScale, holeX, holeY, setHoleMotion, setHoleScale } from "@/game/blackhole"
+import { HOLE_EVENTS, diskEnd, heartbeat, holeDark, holeEventOn, holeScale, holeX, holeY, setHoleMotion, setHoleScale } from "@/game/blackhole"
 import { type Enemy, H, W, clamp } from "./shared"
 
 // The black hole's dangers (stages 6–9, and in the Void's fight: surges from
@@ -129,6 +129,18 @@ export const gravityMethods = {
 
   // The torn star: counts down once per regular stage, then plays out.
   tickTear(this: Game, dt: number): void {
+    // The sounds of the life round the hole, in step with it (HOLE_EVENTS).
+    if (this.envId === "rocks" && (this.mode === "playing" || this.mode === "ready") && !this.reduced && this.wave !== "boss") {
+      const hit = (period: number, seed: number, at = 0) => {
+        const now = (((this.time - at) % period) + period) % period
+        const was = (((this.time - dt - at) % period) + period) % period
+        return now < was && holeEventOn(seed, Math.floor((this.time - at) / period))
+      }
+      if (hit(HOLE_EVENTS.wreck, 801, HOLE_EVENTS.wreckFor)) this.sfx.holeSwallow()
+      if (hit(HOLE_EVENTS.ripple, 808)) this.sfx.gravWhum()
+      if (hit(HOLE_EVENTS.jet, 807)) this.sfx.burnWhoosh()
+      if (hit(HOLE_EVENTS.flare, 805) && Math.floor(this.time / HOLE_EVENTS.flare) % 2 === 0) this.sfx.flareSizzle()
+    }
     if (this.tearT >= 0) {
       const before = this.tearT
       this.tearT += dt
