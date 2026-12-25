@@ -99,6 +99,8 @@ export const drawHudMethods = {
           const sub = this.wave === "dance" ? "DANCE" : "READY"
           this.ink(ctx, top, W / 2, 24, "#f4f4f4")
           this.ink(ctx, sub, W / 2, 36, "#ffb000")
+          // Arriving at the sun, after the Phoenix.
+          if (this.stage === 31 && this.wave !== "dance" && !this.reduced) this.ink(ctx, "FIND THE PHOENIX", W / 2, 48, "#ff9030")
         }
       }
     } else if (this.mode === "down" && this.lives > 0 && this.bannerT < 1.85) {
@@ -129,8 +131,10 @@ export const drawHudMethods = {
       if (mega) this.ink(ctx, "CORE EXPOSED", W / 2, mega.pattern === 7 ? 124 : 150, "#ffb000")
     } else if (this.mode === "victory") {
       this.drawVictory(ctx)
+    } else if (this.mode === "finale" && this.drawHeist(ctx)) {
+      /* world 6's end: the Phoenix steals the hyperdrive (phoenixheist.ts) */
     } else if (this.mode === "finale" && this.drawMagmaFinale(ctx)) {
-      /* world 6's end (corecharge.ts) */
+      /* world 6's end with reduced motion (corecharge.ts) */
     } else if (this.mode === "finale" && this.drawFrostFinale(ctx)) {
       /* world 5's end (frostcore.ts) */
     } else if (this.mode === "finale" && this.finaleT < (this.escaping() ? 0.9 : 1.4)) {
@@ -280,8 +284,8 @@ export const drawHudMethods = {
     if ((this.stage === 20 || this.stage === 25 || this.stage === 30) && !this.reduced) {
       if (t < 1.6) {
         if (this.stage === 30) {
-          this.ink(ctx, "SCANNING", W / 2, 24, "#3ee0ff")
-          this.ink(ctx, "FINAL BOOST", W / 2, 36, "#ffd060")
+          this.ink(ctx, "PURSUIT", W / 2, 24, "#ff7040")
+          this.ink(ctx, "RIDING ITS FIRE TRAIL", W / 2, 36, "#ffd060")
           this.ink(ctx, "SOLAR FURNACE", W / 2, 48, "#ff9030")
         } else if (this.stage === 25) {
           this.ink(ctx, "SCANNING", W / 2, 24, "#3ee0ff")
@@ -291,8 +295,10 @@ export const drawHudMethods = {
           this.ink(ctx, "HYPERDRIVE ONLINE", W / 2, 36, "#3ee0ff")
           this.ink(ctx, "COURSE SET", W / 2, 48, "#f4f4f4")
         }
-      } else if (t < 2) this.drawCharge(ctx, t)
-      else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {
+      } else if (t < 2) {
+        // (No hyperdrive to charge from the Magma Rift: the Phoenix has it.)
+        if (this.stage !== 30) this.drawCharge(ctx, t)
+      } else if (t >= 2.9 && t < 4.25 && this.pendingStage != null) {
         const fade = clamp(Math.min((t - 2.9) / 0.3, (4.25 - t) / 0.3), 0, 1)
         ctx.globalAlpha = fade
         this.ink(ctx, sectorFor(this.pendingStage).title, W / 2, 132, "#3ee0ff")

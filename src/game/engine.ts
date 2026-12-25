@@ -60,6 +60,7 @@ import { type CoreChargeMethods, coreChargeMethods } from "./engine-parts/corech
 import { type TitanWakeMethods, titanWakeMethods } from "./engine-parts/titanwake"
 import { type Bomb, type FireBird, type Geyser, type MagmaLifeMethods, magmaLifeMethods } from "./engine-parts/magmalife"
 import { type LavaDrop, type TitanForgeMethods, titanForgeMethods } from "./engine-parts/titanforge"
+import { type PhoenixHeistMethods, phoenixHeistMethods } from "./engine-parts/phoenixheist"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -586,6 +587,16 @@ export class Game {
   bannerSub = "BONUS 1000"
   revive = false
   finaleT = 0
+  // World 6's end (phoenixheist.ts): when the ship broke free of the
+  // Phoenix's talons (-1 not yet), how far its struggle has got (0 to 1),
+  // whether fire was held last frame, where the ship was when grabbed, and
+  // where the Phoenix and the ship were when it broke free.
+  heistBreak = -1
+  heistMeter = 0
+  heistHeld = false
+  heistGrabX = 80
+  heistFromP = { x: 80, y: 60 }
+  heistFromShip = { x: 80, y: 90 }
   finaleN = 0
   finaleMorph = false
   warpT = 0
@@ -3756,6 +3767,9 @@ export class Game {
       this.prize = null
       this.escPush = 0
       this.escRumble = 0
+      this.heistBreak = -1
+      this.heistMeter = 0
+      this.heistHeld = true
       this.mode = "finale"
       this.go("MISSION_COMPLETE")
       this.sfx.explode(true)
@@ -3790,6 +3804,11 @@ export class Game {
     // World 4 ends with the escape up out of the planet instead (escape.ts).
     if (this.stage === 20 && this.envId === "grave" && !this.reduced) {
       this.tickEscape(dt)
+      return
+    }
+    // World 6 ends with the Phoenix stealing the hyperdrive (phoenixheist.ts).
+    if (this.heistOn()) {
+      this.tickHeist(dt)
       return
     }
     // World 5 ends with the core settling and the sea freezing over (leviice.ts).
@@ -5288,6 +5307,7 @@ export interface Game
     TitanWakeMethods,
     MagmaLifeMethods,
     TitanForgeMethods,
+    PhoenixHeistMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5308,4 +5328,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
