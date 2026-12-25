@@ -1439,6 +1439,42 @@ export class Sfx {
     }
   }
 
+  // Debris burning up as it falls past: a rushing, crackling roar.
+  burnWhoosh() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.6, 0.05, 600, 1800, 1.2, "bandpass", 0.5)
+      for (let i = 0; i < 5; i++) this.noiseBand(t + 0.2 + i * 0.2, 0.04, 0.02, 3000, 2000, 2, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A red sprite flashing high over a storm: a faint electric crackle.
+  spriteCrackle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 6; i++) this.noiseBand(t + i * 0.045, 0.03, 0.025, 5000, 3000, 3, "bandpass", 0.001)
+      this.voice("square", 180, 90, t, 0.25, 0.008, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Sky rays calling to each other over the clouds: soft, low, hollow notes.
+  rayCall() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 330, 260, t, 1.1, 0.025, 0.3)
+      this.voice("sine", 392, 330, t + 0.7, 1, 0.02, 0.3)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A rocket lifting off far away: a low, swelling roar fading as it climbs.
   rocketLaunch() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
