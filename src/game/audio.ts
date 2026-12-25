@@ -1615,6 +1615,60 @@ export class Sfx {
     }
   }
 
+  // An ice geyser erupting off the planet: a soft rushing hiss and glitter.
+  iceHiss() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.6, 0.04, 3000, 6000, 1.5, "bandpass", 0.3)
+      for (let i = 0; i < 4; i++) this.voice("triangle", 3200 + i * 420, 3000 + i * 400, t + 0.3 + i * 0.18, 0.15, 0.012, 0.003)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Two chunks of ice smashing together: a knock and a shower of tinkles.
+  iceSmash() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.16, 0.08, 1800, 600, 1, "bandpass", 0.003)
+      for (let i = 0; i < 7; i++) {
+        const f = 2400 + Math.random() * 2400
+        this.voice("triangle", f, f * 0.95, t + 0.04 + i * 0.05 + Math.random() * 0.04, 0.1, 0.018, 0.002)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Snow birds calling as they cross: a few thin, falling chirps.
+  birdCry() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 3; i++) {
+        const at = t + i * 0.28 + Math.random() * 0.1
+        this.voice("sine", 2600 + Math.random() * 300, 1700, at, 0.12, 0.022, 0.01)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A giant beast far off in the blizzard: a long, deep, mournful call.
+  beastCall() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 92, 70, t, 2.2, 0.03, 0.6)
+      this.voice("sine", 138, 104, t + 0.1, 2, 0.03, 0.6)
+      this.noiseBand(t, 2, 0.02, 400, 250, 2, "bandpass", 0.6)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The glacier creaking as it splits: a groaning grind and a crack.
   iceCreak() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
