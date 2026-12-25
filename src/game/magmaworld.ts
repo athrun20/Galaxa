@@ -921,10 +921,10 @@ export function calderaArt(hot: boolean): HTMLCanvasElement | null {
         if (ledge < 0.07) v += 0.22
         else if (ledge < 0.16) v -= 0.1
         col = band(rock, v, x, y)
-        if (hot && glow > 0.3 && (ledge < 0.07 || shade > 0.14)) col = band(lit, glow, x, y)
+        if (hot && glow > 0.45 && ledge < 0.07) col = band(lit, glow, x, y)
         // Cracks of fire in the low wall.
         const vein = Math.abs(fbm(u / 1.3, h * 6, 370, 99, 99) - 0.5)
-        if (vein < 0.018 && h < 0.6) col = hot ? band(LAVA, 0.35 + glow * 0.6, x, y) : rgb("#3a1006")
+        if (vein < 0.012 && h < 0.45) col = hot ? band(LAVA, 0.35 + glow * 0.6, x, y) : rgb("#3a1006")
       }
       put(img, x, y, col)
     }
@@ -960,28 +960,275 @@ export function lavafallSpots(): { x: number; y: number }[] {
   })
 }
 
-/* The volcano alive: lavafalls shimmering where the rivers pour into the
-   lake, the lake's heart beating, bubbles on it, smoke rising off it, and
-   now and then a small eruption flinging lava up from it. */
-function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
-  for (const p of lavafallSpots()) {
-    for (let k = 0; k < 8; k++) {
-      const bright = (k + Math.floor(time * 24)) % 4 < 2
-      ctx.fillStyle = bright ? "#fff4c0" : "#ffb030"
-      ctx.fillRect(p.x, p.y + k - 4, 1, 1)
-    }
-    const s = (time * 0.8 + p.x * 0.01) % 1
-    ctx.globalAlpha = (1 - s) * 0.35
-    ctx.fillStyle = "#d8c0b0"
-    ctx.fillRect(p.x - 1, Math.round(p.y + 4 - s * 10), 3, 2)
-    ctx.globalAlpha = 1
+/* The timings of the volcano's events, so the sounds can keep in step with
+   the pictures: lightning in the ash, a rock falling from the rim (and when
+   it lands), a lava serpent breaching the lake, and lava spurting up. */
+export const VOLCANO = { bolt: 6.7, rock: 7.3, rockLand: 1.7, serpent: 11.9, serpentAt: 4, spurt: 5.3 }
+
+// A round blob of `r` pixels' radius.
+function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string): void {
+  ctx.fillStyle = col
+  const R = Math.ceil(r)
+  for (let yy = -R; yy <= R; yy++) {
+    const w = Math.round(Math.sqrt(Math.max(0, r * r - yy * yy)))
+    if (w === 0 && Math.abs(yy) > r - 0.3) continue
+    ctx.fillRect(Math.round(x) - w, Math.round(y) + yy, w * 2 + 1, 1)
   }
-  // The lake's heartbeat.
+}
+
+// A soft round puff of smoke or steam.
+function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// A ripple ring spreading on the lake.
+function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, size: number): void {
+  if (k < 0 || k > 1) return
+  ctx.globalAlpha = (1 - k) * 0.8
+  ctx.strokeStyle = "#ffd060"
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(x, y, 1 + k * size, (1 + k * size) * 0.4, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.globalAlpha = 1
+}
+
+// Lava flung up in round globs from (x, y), `e` seconds after, landing back.
+function globs(ctx: CanvasRenderingContext2D, x: number, y: number, e: number, n: number, seed: number, count: number, power: number): void {
+  for (let d = 0; d < count; d++) {
+    const vx = (hash(n, d, seed) - 0.5) * 50 * power
+    const vy = -(40 + hash(n, d, seed + 1) * 45) * power
+    const t = e
+    const px = x + vx * t
+    const py = y + vy * t + 70 * t * t
+    const land = (-vy / 70) * 1
+    if (t > land) {
+      ripple(ctx, x + vx * land, y, (t - land) / 0.5, 5)
+      continue
+    }
+    // A short trail behind it, then the glob.
+    ctx.fillStyle = "#c03010"
+    ctx.fillRect(Math.round(px - vx * 0.03), Math.round(py - (vy + 140 * t) * 0.03), 1, 1)
+    disc(ctx, px, py, 1.2, t < 0.4 ? "#ffd060" : "#ff7a1a")
+    ctx.fillStyle = "#fff4c0"
+    ctx.fillRect(Math.round(px), Math.round(py) - 1, 1, 1)
+  }
+}
+
+// A small flame from (x, y) upwards, `tall` high: layered red to white.
+function flame(ctx: CanvasRenderingContext2D, x: number, y: number, tall: number, wide: number, time: number): void {
+  const LAYERS: [string, number][] = [
+    ["#b0200a", 1],
+    ["#ff6a1a", 0.72],
+    ["#ffb030", 0.46],
+    ["#fff0b0", 0.22],
+  ]
+  for (let k = 0; k < tall; k++) {
+    const f = 1 - k / tall
+    const sway = Math.sin(time * 14 + k * 0.5) * (1 - f) * 1.2
+    const half = wide * Math.sqrt(f) * (0.85 + Math.sin(time * 37 + k) * 0.15)
+    for (const [col, m] of LAYERS) {
+      const h = half * m
+      if (h < 0.35) continue
+      ctx.fillStyle = col
+      ctx.fillRect(Math.round(x + sway - h), y - k, Math.max(1, Math.round(h * 2)), 1)
+    }
+  }
+}
+
+// The vents on the crater walls that steam and now and then spit flame.
+const VENTS: [number, number][] = [
+  [16, 104],
+  [144, 100],
+  [44, 76],
+  [118, 72],
+  [28, 54],
+  [134, 50],
+]
+
+// The sky above the rim, as a path to clip to.
+function skyPath(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.lineTo(W, 0)
+  for (let x = W; x >= 0; x -= 4) ctx.lineTo(x, rimY(x))
+  ctx.closePath()
+}
+
+/* The volcano alive:
+   - the sky: ash clouds rolling across it, lit from below, and lightning
+     forking through the ash now and then
+   - the walls: the lake's glow pulsing on them with its heartbeat; vents
+     steaming and spitting flame; a rock breaking off the rim now and then,
+     tumbling and bouncing down, kicking up dust, and splashing into the lake
+   - the rivers: hot pulses of lava running down them and pouring off the
+     last ledge as lavafalls, splashing and steaming
+   - the lake: rafts of dark crust slowly turning round it, its heart beating,
+     bubbles swelling and bursting, lava spurting up in round globs, and a
+     lava serpent breaching out of it and diving back in
+   - smoke rising off it all. */
+function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
+  // The sky.
+  ctx.save()
+  skyPath(ctx)
+  ctx.clip()
+  for (let i = 0; i < 7; i++) {
+    const x = ((time * (3 + (i % 3)) + i * 37) % (W + 60)) - 30
+    const y = 8 + (i % 4) * 6 + Math.sin(time * 0.4 + i) * 2
+    puff(ctx, x, y, 16 + (i % 3) * 5, "34, 16, 14", 0.75)
+    puff(ctx, x + 3, y + 6, 11 + (i % 2) * 4, "170, 70, 32", 0.3)
+  }
+  const bt = time % VOLCANO.bolt
+  if (bt < 0.3) {
+    const n = Math.floor(time / VOLCANO.bolt)
+    const flash = bt < 0.08 || (bt > 0.14 && bt < 0.2) ? 1 : 0.35
+    ctx.fillStyle = `rgba(255, 210, 190, ${0.3 * flash})`
+    ctx.fillRect(0, 0, W, 48)
+    let x = 20 + hash(n, 1, 391) * 120
+    let y = 0
+    const end = rimY(Math.round(x)) - 2
+    ctx.fillStyle = flash > 0.5 ? "#fff8f0" : "#e0b0ff"
+    while (y < end) {
+      const nx = x + (hash(n, y, 392) - 0.5) * 6
+      for (let k = 0; k < 3; k++) ctx.fillRect(Math.round(x + ((nx - x) * k) / 3), Math.round(y + k), 1, 1)
+      // A fork off to one side.
+      if (hash(n, y, 393) < 0.12) {
+        let fx = nx
+        for (let k = 0; k < 6; k++) {
+          fx += hash(n, y + k, 394) < 0.5 ? -1 : 1
+          ctx.fillRect(Math.round(fx), Math.round(y + 3 + k), 1, 1)
+        }
+      }
+      x = nx
+      y += 3
+    }
+  }
+  ctx.restore()
+
+  // The lake's glow pulsing on the walls with its heartbeat.
   const beat = (time % 3.2) / 3.2
+  const thump = Math.max(0, 1 - beat * 4)
+  ctx.save()
+  ctx.globalCompositeOperation = "lighter"
+  const wg = ctx.createRadialGradient(LAKE.x, LAKE.y, 20, LAKE.x, LAKE.y - 10, 110)
+  wg.addColorStop(0, `rgba(120, 40, 10, ${0.1 + thump * 0.12})`)
+  wg.addColorStop(1, "rgba(120, 40, 10, 0)")
+  ctx.fillStyle = wg
+  ctx.fillRect(0, 16, W, H - 16)
+  ctx.restore()
+
+  // Vents steaming, and spitting flame now and then.
+  VENTS.forEach(([vx, vy], i) => {
+    for (let k = 0; k < 4; k++) {
+      const p = (time * 0.35 + k / 4 + i * 0.13) % 1
+      puff(ctx, vx + Math.sin(time + k * 2 + i) * 2 + p * 6, vy - 2 - p * 28, 3 + p * 8, "225, 205, 195", (1 - p) * 0.6)
+    }
+    const cyc = 3.1 + i * 0.6
+    const f = (time + i * 1.9) % cyc
+    puff(ctx, vx, vy, 5, "255, 120, 30", 0.35 + (f < 0.7 ? 0.4 : 0))
+    disc(ctx, vx, vy, 1.4, "#3a0c06")
+    ctx.fillStyle = f < 0.7 ? "#fff0b0" : "#ff6a1a"
+    ctx.fillRect(vx - 1, vy, 3, 1)
+    if (f < 0.7) flame(ctx, vx, vy, Math.round(14 * Math.sin((f / 0.7) * Math.PI)), 3, time)
+  })
+
+  // The rivers: hot pulses running down, and the lavafalls at their feet.
+  const falls = lavafallSpots()
+  RIVERS.forEach(([x0, bend], i) => {
+    const y0 = Math.ceil(rimY(x0)) + 3
+    const fall = falls[i]
+    if (!fall) return
+    for (let k = 0; k < 3; k++) {
+      const f = (time * 0.22 + k / 3 + i * 0.29) % 1
+      const y = y0 + f * (fall.y - 6 - y0)
+      const x = riverX(x0, bend, y)
+      ctx.fillStyle = "#ffd060"
+      ctx.fillRect(Math.round(x), Math.round(y) - 2, 1, 5)
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 2)
+    }
+    // The fall: lava pouring off the last ledge, in streaks running down.
+    const fx = fall.x
+    for (let y = fall.y - 7; y <= fall.y; y++) {
+      const hot = (y - Math.floor(time * 30)) % 4
+      ctx.fillStyle = hot === 0 ? "#fff4c0" : hot === 1 ? "#ffd060" : "#ff8a1a"
+      ctx.fillRect(fx - 1, y, 3, 1)
+      ctx.fillStyle = "#c03010"
+      ctx.fillRect(fx - 2, y, 1, 1)
+      ctx.fillRect(fx + 2, y, 1, 1)
+    }
+    // Splashing and steaming where it lands.
+    const sp = (time * 2.2 + i * 0.37) % 1
+    ripple(ctx, fx, fall.y + 1, sp, 6)
+    for (let d = 0; d < 3; d++) {
+      const e = (time * 1.6 + d / 3 + i * 0.21) % 1
+      const vx = (d - 1) * 9
+      disc(ctx, fx + vx * e, fall.y - 50 * e * 0.4 + 40 * e * e, 0.7, "#ffb030")
+    }
+    for (let k = 0; k < 3; k++) {
+      const p = (time * 0.5 + k / 3 + i * 0.2) % 1
+      puff(ctx, fx + Math.sin(time * 0.7 + k) * 3, fall.y - 2 - p * 26, 3 + p * 7, "210, 190, 180", (1 - p) * 0.3)
+    }
+  })
+
+  // A rock breaking off the rim, tumbling down the wall into the lake.
+  {
+    const rt = time % VOLCANO.rock
+    const n = Math.floor(time / VOLCANO.rock)
+    const x0 = 24 + hash(n, 1, 395) * 112
+    const drift = (hash(n, 2, 395) - 0.5) * 24
+    const y0 = rimY(Math.round(x0)) + 1
+    const land = VOLCANO.rockLand
+    const xEnd = x0 + drift
+    const yEnd = shoreY(Math.round(xEnd)) + 3
+    if (rt < land) {
+      const f = rt / land
+      const x = x0 + drift * f
+      // Falling faster as it goes, hopping off the ledges on the way.
+      const hop = Math.abs(Math.sin(f * Math.PI * 4)) * 5 * (1 - f)
+      const y = y0 + (yEnd - y0) * f * f - hop
+      if (hop < 0.8 && f > 0.1) puff(ctx, x, y + 2, 6, "170, 130, 110", 0.55)
+      // A hot boulder, its cracks glowing, turning as it tumbles.
+      puff(ctx, x, y, 8, "255, 110, 30", 0.5)
+      disc(ctx, x, y, 3.2, "#ff6a1a")
+      disc(ctx, x, y, 2.4, "#1a0e0e")
+      const spin = Math.floor(time * 10) % 4
+      const ox = [1, 0, -1, 0][spin] ?? 0
+      const oy = [0, 1, 0, -1][spin] ?? 0
+      ctx.fillStyle = "#ff7a1a"
+      ctx.fillRect(Math.round(x) - oy, Math.round(y) + ox, 1, 1)
+      ctx.fillRect(Math.round(x) + ox, Math.round(y) + oy, 1, 1)
+      ctx.fillStyle = "#ffd060"
+      ctx.fillRect(Math.round(x) + ox * 2, Math.round(y) + oy * 2, 1, 1)
+      ctx.fillStyle = "#5a3a30"
+      ctx.fillRect(Math.round(x) - 1, Math.round(y) - 2, 2, 1)
+      // Embers and grit trickling after it.
+      for (let k = 1; k < 6; k++) {
+        const g = Math.max(0, f - k * 0.05)
+        ctx.fillStyle = k % 2 ? "#ff8a2a" : "#7a5040"
+        ctx.fillRect(Math.round(x0 + drift * g + (hash(n, k, 396) - 0.5) * 4), Math.round(y0 + (yEnd - y0) * g * g - k), 1, 1)
+      }
+    } else if (rt < land + 1.2) {
+      const e = rt - land
+      if (e < 0.15) disc(ctx, xEnd, yEnd - 1, 5 - e * 20, "#fff4c0")
+      if (e < 0.5) flame(ctx, xEnd, Math.round(yEnd), Math.round(14 * Math.sin((e / 0.5) * Math.PI)), 4, time)
+      globs(ctx, xEnd, yEnd, e, n, 397, 6, 0.7)
+      ripple(ctx, xEnd, yEnd, e / 0.9, 12)
+      puff(ctx, xEnd, yEnd - 4 - e * 12, 5 + e * 8, "210, 190, 180", (1 - e / 1.2) * 0.4)
+    }
+  }
+
+  // The lake.
   ctx.save()
   ctx.beginPath()
-  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx, LAKE.ry, 0, 0, Math.PI * 2)
+  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx - 2, LAKE.ry - 1, 0, 0, Math.PI * 2)
   ctx.clip()
+  // Its heartbeat.
   const r = 6 + beat * 90
   const g = ctx.createRadialGradient(LAKE.x, LAKE.y, Math.max(1, r - 14), LAKE.x, LAKE.y, r)
   g.addColorStop(0, "rgba(255, 140, 40, 0)")
@@ -989,7 +1236,26 @@ function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
   g.addColorStop(1, "rgba(255, 140, 40, 0)")
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, H)
-  // Round bubbles swelling and bursting on the lake.
+  // Rafts of dark crust slowly turning round the lake, their edges aglow.
+  for (let i = 0; i < 7; i++) {
+    const a = time * (0.06 + (i % 3) * 0.015) + i * 0.9
+    const d = 0.3 + (i % 4) * 0.17
+    const x = LAKE.x + Math.cos(a) * LAKE.rx * d
+    const y = LAKE.y + Math.sin(a) * LAKE.ry * d
+    const w = 5 + (i % 3) * 2
+    const h = 2 + (i % 2)
+    ctx.fillStyle = "#ffb030"
+    ctx.beginPath()
+    ctx.ellipse(x, y, w + 1, h + 1, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = i % 2 ? "#2a0604" : "#3e0a04"
+    ctx.beginPath()
+    ctx.ellipse(x - 0.5, y - 0.5, w, h, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = "#701806"
+    ctx.fillRect(Math.round(x - w / 2), Math.round(y), Math.round(w / 2), 1)
+  }
+  // Bubbles swelling and bursting.
   for (let i = 0; i < 6; i++) {
     const cycle = 2.2 + (i % 3) * 0.5
     const p = ((time + i * 0.63) % cycle) / cycle
@@ -1000,52 +1266,84 @@ function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
     const y = Math.round(LAKE.y + Math.sin(a) * LAKE.ry * d)
     if (p < 0.7) {
       const rad = 1 + (p / 0.7) * 2.5
-      const R = Math.ceil(rad)
-      for (let yy = -R; yy <= R; yy++) {
-        const ww = Math.round(Math.sqrt(Math.max(0, rad * rad - yy * yy)))
-        ctx.fillStyle = yy < 0 ? "#ffd060" : "#ff8a2a"
-        ctx.fillRect(x - ww, y + yy, ww * 2 + 1, 1)
-      }
+      disc(ctx, x, y, rad, "#ff8a2a")
+      disc(ctx, x, y - rad * 0.3, rad * 0.7, "#ffd060")
       ctx.fillStyle = "#fff4c0"
       ctx.fillRect(x - 1, y - Math.floor(rad / 2), 1, 1)
-    } else {
-      const k = (p - 0.7) / 0.3
-      ctx.globalAlpha = 1 - k
-      ctx.strokeStyle = "#ffb040"
-      ctx.beginPath()
-      ctx.ellipse(x, y, 2 + k * 6, (2 + k * 6) * 0.5, 0, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.globalAlpha = 1
-    }
+    } else ripple(ctx, x, y, (p - 0.7) / 0.3, 6)
   }
   ctx.restore()
+
+  // Lava spurting up out of the lake every few seconds.
+  {
+    const e = time % VOLCANO.spurt
+    const n = Math.floor(time / VOLCANO.spurt)
+    const ex = LAKE.x + (hash(n, 1, 383) - 0.5) * 90
+    const ey = LAKE.y + (hash(n, 2, 383) - 0.5) * 20
+    if (e < 0.45) flame(ctx, ex, Math.round(ey), Math.round(16 * Math.sin((e / 0.45) * Math.PI)), 3.5, time)
+    if (e < 1.6) globs(ctx, ex, ey, e, n, 384, 10, 1)
+    ripple(ctx, ex, ey + 1, e / 1.2, 14)
+  }
+
+  // A lava serpent breaching: arcing up out of the lake and diving back in.
+  {
+    const DUR = 2.8
+    const st = (time - VOLCANO.serpentAt) % VOLCANO.serpent
+    const n = Math.floor((time - VOLCANO.serpentAt) / VOLCANO.serpent)
+    if (time > VOLCANO.serpentAt && st < DUR + 0.8) {
+      const dir = hash(n, 1, 398) < 0.5 ? -1 : 1
+      const cx = 40 + hash(n, 2, 398) * 80
+      const base = LAKE.y + (hash(n, 3, 398) - 0.3) * 14
+      const SPAN = 32
+      const RISE = 26
+      const at = (s: number) => ({ x: cx + dir * (s * 2 - 1) * SPAN, y: base - Math.sin(s * Math.PI) * RISE })
+      const SEG = 16
+      const s0 = st / DUR
+      // Splashes where it bursts out and where it dives back in.
+      const out = at(0)
+      const back = at(1)
+      ripple(ctx, out.x, base, s0 / 0.5, 12)
+      if (s0 < 0.25) globs(ctx, out.x, base, s0 * DUR, n, 399, 5, 0.6)
+      if (s0 > 0.62) {
+        ripple(ctx, back.x, base, (s0 - 0.62) / 0.5, 12)
+        if (s0 < 1.2) globs(ctx, back.x, base, (s0 - 0.62) * DUR, n, 400, 6, 0.6)
+      }
+      for (let k = SEG; k >= 0; k--) {
+        const s = s0 - k * 0.03
+        if (s <= 0 || s >= 1) continue
+        const p = at(s)
+        const head = k === 0
+        const rad = head ? 3.6 : 3.2 - (k / SEG) * 1.8
+        // A glowing body of lava, crusted dark along its back.
+        // Black crusted scales, glowing between, a bright belly underneath.
+        disc(ctx, p.x, p.y, rad + 0.7, "#ffd060")
+        disc(ctx, p.x, p.y, rad, "#140606")
+        disc(ctx, p.x - 0.5, p.y - 0.6, Math.max(0.5, rad * 0.6), k % 2 ? "#2e1210" : "#3e1a14")
+        ctx.fillStyle = k % 3 === 0 ? "#fff4c0" : "#ff7a1a"
+        ctx.fillRect(Math.round(p.x - rad * 0.5), Math.round(p.y + rad * 0.6), Math.max(1, Math.round(rad)), 1)
+        if (k % 2 === 0) {
+          ctx.fillStyle = "#ffd060"
+          ctx.fillRect(Math.round(p.x), Math.round(p.y + rad * 0.5), 1, 1)
+        }
+        if (head) {
+          // The head: a glowing eye, a fin, and a lick of flame from its jaws.
+          const ahead = at(Math.min(1, s + 0.03))
+          const hx = Math.sign(ahead.x - p.x) || dir
+          ctx.fillStyle = "#fff4c0"
+          ctx.fillRect(Math.round(p.x + hx), Math.round(p.y - 1), 1, 1)
+          ctx.fillStyle = "#ffb030"
+          ctx.fillRect(Math.round(p.x - hx * 2), Math.round(p.y - 4), 1, 2)
+          disc(ctx, p.x + hx * 4, p.y + 1, 1 + Math.sin(time * 30) * 0.4, "#ff6a1a")
+        }
+      }
+    }
+  }
+
   // Smoke rising off the crater, drifting.
   for (let i = 0; i < 6; i++) {
     const p = (time * 0.12 + i / 6) % 1
     const x = LAKE.x - 50 + i * 20 + Math.sin(time * 0.5 + i) * 6 + p * 14
     const y = LAKE.y - 10 - p * 120
-    const rr = 6 + p * 14
-    const sg = ctx.createRadialGradient(x, y, 0, x, y, rr)
-    sg.addColorStop(0, `rgba(60, 44, 40, ${(1 - p) * 0.28})`)
-    sg.addColorStop(1, "rgba(60, 44, 40, 0)")
-    ctx.fillStyle = sg
-    ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2)
-  }
-  // A small eruption every few seconds: lava flung up out of the lake.
-  const e = time % 5.3
-  if (e < 1.2) {
-    const n = Math.floor(time / 5.3)
-    const ex = LAKE.x + (hash(n, 1, 383) - 0.5) * 80
-    const ey = LAKE.y + (hash(n, 2, 383) - 0.5) * 20
-    for (let d = 0; d < 12; d++) {
-      const vx = (hash(n, d, 384) - 0.5) * 60
-      const vy = -50 - hash(n, d, 385) * 50
-      const px = ex + vx * e
-      const py = ey + vy * e + 60 * e * e
-      if (py > ey + 4) continue
-      ctx.fillStyle = e < 0.5 ? "#fff4c0" : "#ff8a2a"
-      ctx.fillRect(Math.round(px) - 1, Math.round(py), 3, 1)
-      ctx.fillRect(Math.round(px), Math.round(py) - 1, 1, 3)
-    }
+    puff(ctx, x, y, 6 + p * 14, "60, 44, 40", (1 - p) * 0.28)
   }
 }
