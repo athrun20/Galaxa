@@ -645,6 +645,8 @@ export const drawPlayMethods = {
     this.drawGem(ctx)
     this.drawCoolant(ctx)
     this.drawTractor(ctx)
+    // Flying to the sun after the Phoenix: over the whole scene, under the ship.
+    if (this.sunFlight()) this.drawSunFlight(ctx)
     if (this.mode === "capture") {
       const boss = this.enemies.find((e) => e.id === this.captureId)
       if (boss) {
@@ -655,7 +657,7 @@ export const drawPlayMethods = {
     } else if (this.mode !== "victory" && this.player.alive && (this.mode === "ready" || this.mode === "warp" || this.mode === "arrive" || this.player.invuln <= 0 || Math.floor(this.time * 16) % 2 === 0)) {
       let sx = this.player.x
       let sy = this.player.y
-      if (this.mode === "warp" && !this.landing && !this.descent && this.warpT > 1.75 && this.warpT < 3.45) {
+      if (this.mode === "warp" && !this.landing && !this.descent && !this.sunFlight() && this.warpT > 1.75 && this.warpT < 3.45) {
         const k = (this.warpT - 1.75) / 1.7
         sx += Math.sin(this.time * 64) * k
         sy += Math.cos(this.time * 51) * k * 0.5

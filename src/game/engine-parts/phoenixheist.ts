@@ -1,6 +1,6 @@
 import type { Game } from "@/game/engine"
 import { drawText } from "@/game/font"
-import { W, clamp, lerp } from "./shared"
+import { H, W, clamp, lerp } from "./shared"
 
 /* The end of world 6, once the Titan falls (stage 30):
    the core is charged at last, the hyperdrive is ready, course set for
@@ -32,6 +32,8 @@ const AFTER = {
 // How fast the struggle fills by itself, and how much each tap adds.
 const STRUGGLE_RATE = 0.27
 const STRUGGLE_TAP = 0.11
+// How long the flight after it to the sun takes.
+export const SUN_FLY = 6.4
 // Where the ship waits, and where the sun is in the sky.
 const ROW_Y = 150
 const SUN = { x: W / 2, y: 6 }
@@ -287,6 +289,140 @@ export const phoenixHeistMethods = {
       this.ink(ctx, "TAKE IT BACK", W / 2, 122, "#ff7040")
     }
     return true
+  },
+
+  /* No hyperdrive, so no jump: the ship flies after the Phoenix to the sun
+     under its own power, along the fire trail it left. It climbs up out of
+     the crater, the Magma Rift falls away behind into space, and the sun
+     grows ahead, from a bright spark to a blazing wall filling the sky, the
+     trail of fire leading into it and the Phoenix a glint far ahead. Then
+     the heat swallows everything and the ship dives in (tickSunDive). */
+  sunFlight(this: Game): boolean {
+    return this.mode === "warp" && this.sunBound()
+  },
+
+  tickSunFlight(this: Game, dt: number): void {
+    const was = this.warpT - dt
+    const t = this.warpT
+    const past = (at: number) => was < at && t >= at
+    const k = ease(t / (SUN_FLY - 0.6))
+    this.player.x = W / 2 + Math.sin(t * 1.1) * 4 * (1 - k)
+    this.player.y = lerp(166, 78, k)
+    this.vx = 0
+    this.starPush = 1 + clamp((t - 1) / 2, 0, 1) * 0.35
+    this.trauma = t > SUN_FLY - 1.4 ? 0.12 * clamp((t - (SUN_FLY - 1.4)) / 1.2, 0, 1) : 0
+    if (past(0.05)) this.sfx.burnWhoosh()
+    if (past(2.2)) this.sfx.phoenixCry()
+    if (past(SUN_FLY - 1.6)) this.sfx.distantRoar()
+    if (past(SUN_FLY - 0.3)) this.sfx.arrive()
+    // Embers from the engines.
+    if (Math.random() < dt * 24) this.mote(this.player.x + (Math.random() - 0.5) * 4, this.player.y + 7, Math.random() < 0.5 ? "#ffd060" : "#ff7a1a")
+    if (this.flow === "HYPERDRIVE_START" && t >= 1) this.go("HYPERDRIVE_TRAVEL")
+    if (this.flow === "HYPERDRIVE_TRAVEL" && t >= 2) this.go("DESTINATION_REVEAL")
+    if (t >= SUN_FLY) this.reachArrival()
+  },
+
+  drawSunFlight(this: Game, ctx: CanvasRenderingContext2D): void {
+    const t = this.warpT
+    const p = this.player
+    // The crater falling away: space closing in over it from the top.
+    const space = clamp((t - 0.3) / 1.4, 0, 1)
+    if (space > 0) {
+      ctx.fillStyle = `rgba(4, 2, 8, ${space})`
+      ctx.fillRect(0, 0, W, H)
+      if (space < 1) {
+        // The rim of the volcano sinking away below.
+        ctx.fillStyle = `rgba(255, 110, 30, ${0.5 * (1 - space)})`
+        ctx.fillRect(0, Math.round(H - 30 + space * 60), W, 2)
+      }
+      ctx.globalAlpha = space
+      this.drawStars(ctx)
+      ctx.globalAlpha = 1
+    }
+    // The sun ahead: a spark at first, growing into a blazing wall.
+    const g = clamp((t - 0.8) / (SUN_FLY - 0.8), 0, 1)
+    const r = 4 + g * g * 150
+    const cx = W / 2
+    const cy = 22 - g * g * 60
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    const halo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.9 + 20)
+    halo.addColorStop(0, `rgba(255, 170, 60, ${0.55 * space})`)
+    halo.addColorStop(1, "rgba(255, 80, 10, 0)")
+    ctx.fillStyle = halo
+    ctx.fillRect(0, 0, W, H)
+    ctx.restore()
+    ctx.globalAlpha = space
+    const disc = ctx.createRadialGradient(cx, cy + r * 0.2, 0, cx, cy, r)
+    disc.addColorStop(0, "#fff8e0")
+    disc.addColorStop(0.55, "#ffd070")
+    disc.addColorStop(0.9, "#ff8a20")
+    disc.addColorStop(1, "#e04a10")
+    ctx.fillStyle = disc
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.fill()
+    // Loops of fire arching up off its rim, bigger as it nears.
+    if (r > 20) {
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI * (0.18 + i * 0.13) + Math.sin(this.time * 0.5 + i) * 0.03
+        const span = 0.05 + (i % 3) * 0.02
+        const h = (5 + (i % 3) * 4) * (r / 60) * (0.85 + 0.15 * Math.sin(this.time * 1.3 + i))
+        const ax = cx + Math.cos(a - span) * r
+        const ay = cy + Math.sin(a - span) * r
+        const bx = cx + Math.cos(a + span) * r
+        const by = cy + Math.sin(a + span) * r
+        const qx = cx + Math.cos(a) * (r + h * 2)
+        const qy = cy + Math.sin(a) * (r + h * 2)
+        ctx.strokeStyle = i % 2 ? "#ff7a1a" : "#ffb040"
+        ctx.lineWidth = Math.max(1, r / 45)
+        ctx.beginPath()
+        ctx.moveTo(ax, ay)
+        ctx.quadraticCurveTo(qx, qy, bx, by)
+        ctx.stroke()
+      }
+      ctx.lineWidth = 1
+    }
+    ctx.globalAlpha = 1
+    // The Phoenix's fire trail, from the ship up into the sun.
+    if (space > 0.3) {
+      const top = cy + r * 0.9
+      for (let i = 0; i < 46; i++) {
+        const f = ((i / 46 + t * 0.35) % 1)
+        const x = lerp(p.x, cx, f) + Math.sin(f * 14 + this.time * 2) * 3 * (1 - f)
+        const y = lerp(p.y - 10, top, f)
+        ctx.globalAlpha = (0.35 + 0.35 * Math.sin(i * 1.7 + this.time * 6)) * space
+        ctx.fillStyle = i % 3 === 0 ? "#ffd060" : "#ff6a1a"
+        ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+      }
+      ctx.globalAlpha = 1
+      // The Phoenix, a burning glint far ahead, nearly at the sun.
+      if (g < 0.75) {
+        const f = 0.82 + g * 0.2
+        const fx = lerp(p.x, cx, f) + Math.sin(this.time * 2) * 2
+        const fy = lerp(p.y - 10, top, f)
+        const flap = Math.floor(this.time * 6) % 2 === 0
+        ctx.fillStyle = "#fff0b0"
+        ctx.fillRect(Math.round(fx), Math.round(fy), 1, 1)
+        ctx.fillStyle = "#ff8a20"
+        ctx.fillRect(Math.round(fx) - 2, Math.round(fy) + (flap ? -1 : 1), 2, 1)
+        ctx.fillRect(Math.round(fx) + 1, Math.round(fy) + (flap ? -1 : 1), 2, 1)
+        ctx.fillRect(Math.round(fx), Math.round(fy) + 1, 1, 2)
+      }
+    }
+    // The ship's engines burning: an orange flame behind it, not the
+    // hyperdrive's blue.
+    const fl = 5 + Math.sin(this.time * 30) * 1.5
+    ctx.fillStyle = "#ff7a1a"
+    ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) + 5, 3, Math.round(fl))
+    ctx.fillStyle = "#fff0b0"
+    ctx.fillRect(Math.round(p.x), Math.round(p.y) + 5, 1, Math.round(fl * 0.6))
+    // The heat swallowing everything as it reaches the sun.
+    const heat = clamp((t - (SUN_FLY - 1.2)) / 1.2, 0, 1)
+    if (heat > 0) {
+      ctx.fillStyle = `rgba(255, 210, 140, ${heat * heat * 0.95})`
+      ctx.fillRect(0, 0, W, H)
+    }
   },
 
   // The stolen hyperdrive: a blue-white orb of light, crackling.

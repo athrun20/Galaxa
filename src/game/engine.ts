@@ -3905,6 +3905,11 @@ export class Game {
       if (this.warpT >= 1.8) this.reachArrival()
       return
     }
+    // After the Phoenix, with no hyperdrive: flying to the sun (phoenixheist.ts).
+    if (this.sunFlight()) {
+      this.tickSunFlight(dt)
+      return
+    }
     const charge0 = 2
     const oval0 = 2.75
     const bend0 = 3.5
@@ -4909,7 +4914,7 @@ export class Game {
     try {
       ctx.translate(ox, oy)
       const plated = this.mode !== "title" && this.mode !== "victory" && this.mode !== "ending" && this.drawWorldPlate(ctx)
-      const skipOval = this.descent || this.landing
+      const skipOval = this.descent || this.landing || this.sunFlight()
       // The hyperdrive's tunnel, then the next world opening over it, both under the ship.
       if (this.mode === "warp" && !skipOval) {
         this.drawTunnel(ctx)

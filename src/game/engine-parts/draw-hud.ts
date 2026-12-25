@@ -281,6 +281,19 @@ export const drawHudMethods = {
     // Leaving the planet with the core, for the Frost Sector to cool it.
     // And from the Frost Sector, cooled but low on power, to the Magma Rift.
     // And from the Magma Rift, one push short, to the sun itself.
+    // After the Phoenix, flying to the sun (no hyperdrive).
+    if (this.sunFlight()) {
+      if (t > 0.4 && t < 3) {
+        this.ink(ctx, "PURSUIT", W / 2, 120, "#ff7040")
+        this.ink(ctx, "FOLLOW ITS FIRE TRAIL", W / 2, 132, "#ffd060")
+      } else if (t >= 3.4 && t < 4.8 && this.pendingStage != null) {
+        const fade = clamp(Math.min((t - 3.4) / 0.3, (4.8 - t) / 0.3), 0, 1)
+        ctx.globalAlpha = fade
+        this.ink(ctx, sectorFor(this.pendingStage).title, W / 2, 132, "#ff9030")
+        ctx.globalAlpha = 1
+      }
+      return
+    }
     if ((this.stage === 20 || this.stage === 25 || this.stage === 30) && !this.reduced) {
       if (t < 1.6) {
         if (this.stage === 30) {
