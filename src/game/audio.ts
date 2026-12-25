@@ -1439,6 +1439,80 @@ export class Sfx {
     }
   }
 
+  // Parrots bursting out of the trees: a few harsh squawks.
+  parrotSquawk() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 4; i++) {
+        const at = t + i * 0.13 + Math.random() * 0.05
+        this.voice("sawtooth", 1300 + Math.random() * 500, 900, at, 0.11, 0.018, 0.005)
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Stone crumbling off the ruins: a rattle of falling pieces.
+  stoneCrumble() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.5, 0.05, 500, 200, 1, "lowpass", 0.02)
+      for (let i = 0; i < 5; i++) this.noiseBand(t + 0.08 + i * 0.11, 0.05, 0.03, 1400 - i * 120, 700, 2, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A cloud of bats: a flutter of wings and thin squeaks.
+  batSqueaks() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.4, 0.03, 900, 1200, 2, "bandpass", 0.3)
+      for (let i = 0; i < 6; i++) this.voice("sine", 4200 + Math.random() * 1200, 3600, t + i * 0.2 + Math.random() * 0.1, 0.05, 0.012, 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The carved Queens' eyes glowing: a low, eerie hum.
+  eyeHum() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 110, 104, t, 2, 0.03, 0.6)
+      this.voice("sine", 166, 158, t + 0.1, 1.8, 0.02, 0.6)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // Something huge in the cave wall: a slow, deep growl.
+  caveGrowl() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 48, 40, t, 1.6, 0.035, 0.4)
+      this.noiseBand(t, 1.6, 0.04, 220, 120, 2, "bandpass", 0.4)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // An egg twitching in the hive: a small wet squelch.
+  eggSquelch() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 220, 90, t, 0.15, 0.03, 0.005)
+      this.noiseBand(t, 0.12, 0.02, 700, 300, 2, "bandpass", 0.004)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Debris burning up as it falls past: a rushing, crackling roar.
   burnWhoosh() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
