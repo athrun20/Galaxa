@@ -1439,6 +1439,42 @@ export class Sfx {
     }
   }
 
+  // Wreckage swallowed by the black hole: a deep, stretched-out thud.
+  holeSwallow() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 90, 30, t, 0.9, 0.07, 0.01)
+      this.noiseBand(t, 0.7, 0.04, 400, 80, 1, "lowpass", 0.02)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A ripple of gravity rolling out: a slow, deep "whum".
+  gravWhum() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 42, 60, t, 0.5, 0.09, 0.15)
+      this.voice("sine", 60, 36, t + 0.4, 1.2, 0.06, 0.1)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A magnetic flare on the disk: a short electric sizzle.
+  flareSizzle() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 0.35, 0.025, 4000, 2400, 2, "bandpass", 0.01)
+      for (let i = 0; i < 4; i++) this.noiseBand(t + i * 0.06, 0.02, 0.02, 6000, 5000, 3, "bandpass", 0.001)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Parrots bursting out of the trees: a few harsh squawks.
   parrotSquawk() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

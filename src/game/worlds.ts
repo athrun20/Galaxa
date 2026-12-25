@@ -247,9 +247,9 @@ export function coverHoleMouth(ctx: CanvasRenderingContext2D) {
 }
 
 // The black hole scene (see blackhole.ts).
-export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1) {
+export function paintHoleLife(ctx: CanvasRenderingContext2D, time: number, rush = 1, glow = 0, tear = -1, tearSide = 1, alive = false) {
   const pace = Math.max(1, rush)
-  paintBlackHole(ctx, time, pace, glow, tear, tearSide)
+  paintBlackHole(ctx, time, pace, glow, tear, tearSide, alive)
 }
 
 export function paintEntryLife(ctx: CanvasRenderingContext2D, stage: number, time: number) {
