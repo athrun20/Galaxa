@@ -1439,6 +1439,18 @@ export class Sfx {
     }
   }
 
+  // A rocket lifting off far away: a low, swelling roar fading as it climbs.
+  rocketLaunch() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 3.2, 0.06, 220, 520, 1, "lowpass", 0.9)
+      this.voice("sawtooth", 46, 62, t, 3, 0.02, 1.2)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A volcano erupting far off: a deep, distant boom and a long rumble.
   farBoom() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

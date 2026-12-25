@@ -372,6 +372,43 @@ export function prepareWorld1(plate: HTMLCanvasElement): void {
   }
 }
 
+// A repeatable random number from 0 to 1 for (a, b, seed).
+function rand(a: number, b: number, seed: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453
+  return v - Math.floor(v)
+}
+
+// A soft round glow.
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgbText: string, a: number): void {
+  if (a <= 0.01 || r <= 0.5) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, `rgba(${rgbText}, ${a})`)
+  g.addColorStop(1, `rgba(${rgbText}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// A star's sparkle: a point with a little cross of light when bright.
+function twinkle(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, col: string): void {
+  if (k <= 0.05) return
+  ctx.globalAlpha = Math.min(1, k)
+  ctx.fillStyle = col
+  ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
+  if (k > 0.75) {
+    ctx.globalAlpha = (k - 0.75) * 3
+    ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1)
+    ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* The timings of the first world's events, so their sounds keep in step:
+   a rocket launching from Earth (stages 1 and 2), a comet sailing across
+   (stages 3 to 5), and meteorites striking the Moon. */
+export const HOME_EVENTS = { rocket: 11, comet: 34, cometFor: 24, impact: 3.7, shoot: 4.3 }
+// Which event of each kind has had its sound.
+const heard: Record<string, number> = {}
+
 export const world1Methods = {
   // Whether the journey's scene is showing: the first world, in play.
   journeyOn(this: Game): boolean {
@@ -413,6 +450,8 @@ export const world1Methods = {
     const [mx, my, mr] = lerp3(MOON[i], MOON[i + 1] ?? MOON[i])
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(space, 0, 0)
+    const lively = !this.reduced && this.mode !== "warp"
+    if (lively) this.drawFarSky(ctx)
     // The Moon.
     const m = paintMoon()
     if (m) {
@@ -420,6 +459,7 @@ export const world1Methods = {
       ctx.drawImage(m, mx - mr, my - mr, mr * 2, mr * 2)
     }
     this.moonAt = { x: mx, y: my, r: mr }
+    if (lively) this.drawMoonLife(ctx, mx, my, mr)
     this.drawCraters(ctx, mx, my, mr)
     this.drawVoidwingPass(ctx, mx, my, mr)
     // Earth.
@@ -428,6 +468,7 @@ export const world1Methods = {
     ctx.drawImage(earth, ex - size / 2, ey - size / 2, size, size)
     ctx.imageSmoothingEnabled = false
     if (!this.reduced) this.drawLivingEarth(ctx, ex, ey, er)
+    if (lively) this.drawEarthMore(ctx, ex, ey, er)
     if (!this.reduced && this.mode !== "warp") this.drawBattle(ctx, ex, ey, er)
     this.drawWreckage(ctx)
     return true
@@ -764,6 +805,239 @@ export const world1Methods = {
     ctx.fillStyle = "rgba(126, 246, 255, 0.8)"
     ctx.fillRect(Math.round(x), Math.round(y + h * 0.2), 1, 1)
     ctx.restore()
+  },
+
+  /* Far behind everything: stars twinkling, each at its own pace; a
+     shooting star now and then; and from stage 3 a comet sailing slowly
+     across, its tail streaming away from the sun (off to the left). */
+  drawFarSky(this: Game, ctx: CanvasRenderingContext2D): void {
+    const t = this.time
+    for (let i = 0; i < 26; i++) {
+      const x = rand(i, 1, 501) * W
+      const y = 18 + rand(i, 2, 501) * (H - 36)
+      const k = Math.sin(t * (0.8 + rand(i, 3, 501) * 2.2) + i * 2.3)
+      twinkle(ctx, x, y, k > 0.3 ? (k - 0.3) * 1.4 : 0, i % 4 === 0 ? "#ffe8c0" : i % 3 === 0 ? "#c0dcff" : "#ffffff")
+    }
+    // A shooting star.
+    {
+      const n = Math.floor(t / HOME_EVENTS.shoot)
+      const e = t - n * HOME_EVENTS.shoot
+      if (e < 0.5) {
+        const x0 = 20 + rand(n, 1, 502) * 120
+        const y0 = 20 + rand(n, 2, 502) * 60
+        const dir = rand(n, 3, 502) < 0.5 ? -1 : 1
+        const k = e / 0.5
+        const hx = x0 + dir * k * 50
+        const hy = y0 + k * 22
+        for (let j = 0; j < 12; j++) {
+          ctx.globalAlpha = (1 - j / 12) * (1 - k) * 0.9
+          ctx.fillStyle = j < 2 ? "#ffffff" : "#bcd8ff"
+          ctx.fillRect(Math.round(hx - dir * j * 1.2), Math.round(hy - j * 0.53), 1, 1)
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+    // The comet.
+    if (this.stage >= 3) {
+      const n = Math.floor(t / HOME_EVENTS.comet)
+      const e = t - n * HOME_EVENTS.comet
+      if (e < HOME_EVENTS.cometFor) {
+        if (heard.comet !== n) {
+          heard.comet = n
+          this.sfx.auroraChime()
+        }
+        const u = e / HOME_EVENTS.cometFor
+        const fade = clamp(Math.min(u, 1 - u) * 6, 0, 1)
+        const hx = W + 16 - u * (W + 40)
+        const hy = 26 + rand(n, 1, 503) * 20 + u * 26
+        // The tail: blue gas streaming straight back, dust curving gold.
+        for (let j = 0; j < 44; j++) {
+          const f = j / 44
+          const spread = 1 + f * 5
+          const gx = hx + j * 1.3
+          const gy = hy - j * 0.45
+          ctx.globalAlpha = (1 - f) * 0.5 * fade
+          ctx.fillStyle = j % 3 === 0 ? "#e8f6ff" : "#7ec8ff"
+          const w = Math.max(1, Math.round(spread * 0.6))
+          ctx.fillRect(Math.round(gx), Math.round(gy - w / 2 + Math.sin(t * 3 + j * 0.5) * 0.5), 1, w)
+          if (j % 2 === 0) {
+            ctx.globalAlpha = (1 - f) * 0.35 * fade
+            ctx.fillStyle = "#ffe0a0"
+            ctx.fillRect(Math.round(gx - j * 0.2), Math.round(gy + f * f * 9), 1, 1)
+          }
+        }
+        ctx.globalAlpha = 1
+        glow(ctx, hx + 6, hy - 2, 10, "140, 210, 255", 0.25 * fade)
+        glow(ctx, hx, hy, 5, "220, 240, 255", 0.7 * fade)
+        ctx.globalAlpha = fade
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(Math.round(hx), Math.round(hy), 2, 1)
+        ctx.globalAlpha = 1
+      }
+    }
+  },
+
+  /* The Moon: meteorites striking it now and then, a white flash and a ring
+     of dust spreading over its face; and on stage 5, close up, a little
+     base on it, its dome catching the light and its beacons blinking. */
+  drawMoonLife(this: Game, ctx: CanvasRenderingContext2D, mx: number, my: number, mr: number): void {
+    const t = this.time
+    if (mr >= 12) {
+      const n = Math.floor(t / HOME_EVENTS.impact)
+      const e = t - n * HOME_EVENTS.impact
+      if (e < 1.6) {
+        const a = rand(n, 1, 504) * Math.PI * 2
+        const d = Math.sqrt(rand(n, 2, 504)) * mr * 0.75
+        const x = mx + Math.cos(a) * d
+        const y = my + Math.sin(a) * d
+        const sc = mr / 36
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(mx, my, mr, 0, Math.PI * 2)
+        ctx.clip()
+        if (e < 0.2) glow(ctx, x, y, 5 + 4 * sc, "255, 250, 230", 1 - e / 0.2)
+        const k = e / 1.6
+        ctx.strokeStyle = `rgba(230, 230, 236, ${0.7 * (1 - k)})`
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.ellipse(x, y, 1 + k * 9 * sc, 0.6 + k * 6 * sc, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        for (let j = 0; j < 6; j++) {
+          const da = (j / 6) * Math.PI * 2 + n
+          const r = k * 12 * sc
+          ctx.fillStyle = `rgba(220, 220, 228, ${0.8 * (1 - k)})`
+          ctx.fillRect(Math.round(x + Math.cos(da) * r), Math.round(y + Math.sin(da) * r * 0.7 - Math.sin(k * Math.PI) * 3 * sc), 1, 1)
+        }
+        ctx.fillStyle = `rgba(30, 30, 40, ${0.5 * Math.min(1, e * 4) * (1 - k * 0.5)})`
+        ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 1)
+        ctx.restore()
+      }
+    }
+    if (this.stage === 5 && mr > 30) {
+      // The base: a dome and a mast, low on the Moon's face.
+      const bx = Math.round(mx + mr * 0.12)
+      const by = Math.round(my + mr * 0.58)
+      ctx.fillStyle = "#4a4e5a"
+      ctx.fillRect(bx - 3, by, 7, 1)
+      ctx.fillStyle = "#b8c0d0"
+      ctx.fillRect(bx - 2, by - 1, 4, 1)
+      ctx.fillRect(bx - 1, by - 2, 2, 1)
+      ctx.fillStyle = "#e8f0ff"
+      ctx.fillRect(bx, by - 2, 1, 1)
+      ctx.fillStyle = "#6a7080"
+      ctx.fillRect(bx + 4, by - 4, 1, 4)
+      const blink = Math.floor(t * 2) % 2 === 0
+      ctx.fillStyle = blink ? "#ff4040" : "#601818"
+      ctx.fillRect(bx + 4, by - 5, 1, 1)
+      if (Math.floor(t * 3 + 1) % 3 === 0) {
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(bx - 3, by, 1, 1)
+      }
+      // Its windows lit.
+      ctx.fillStyle = "#ffd070"
+      ctx.fillRect(bx - 1, by - 1, 1, 1)
+      ctx.fillRect(bx + 1, by - 1, 1, 1)
+      if (blink) glow(ctx, bx + 4, by - 5, 3, "255, 80, 80", 0.4)
+    }
+  },
+
+  /* More life on Earth: lightning flickering in its storms, the sun glinting
+     on its oceans, an aurora shimmering over its pole, rockets launching from
+     it (stages 1 and 2) and bits of junk tumbling by in orbit. */
+  drawEarthMore(this: Game, ctx: CanvasRenderingContext2D, ex: number, ey: number, er: number): void {
+    const t = this.time
+    const sc = er / EARTH[0][2]
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(ex, ey, er, 0, Math.PI * 2)
+    ctx.clip()
+    // Lightning in the storms.
+    for (let back = 0; back < 2; back++) {
+      const n = Math.floor(t / 0.9) - back
+      const e = t - n * 0.9
+      if (e > 0.35) continue
+      const a = -2.4 + rand(n, 1, 505) * 2.6
+      const d = er * (0.3 + rand(n, 2, 505) * 0.6)
+      const x = ex + Math.cos(a) * d
+      const y = ey + Math.sin(a) * d
+      if (x < 0 || x > W || y < 16 || y > H - 16) continue
+      const k = e < 0.06 || (e > 0.14 && e < 0.2) ? 1 : 0.3
+      glow(ctx, x, y, 3 + 3 * sc, "230, 240, 255", 0.8 * k)
+    }
+    // The sun glinting on the ocean.
+    const gx = ex + Math.cos(-2.6) * er * 0.55
+    const gy = ey + Math.sin(-2.6) * er * 0.55
+    glow(ctx, gx, gy, 6 + 8 * sc, "255, 250, 230", 0.22 + 0.08 * Math.sin(t * 1.3))
+    ctx.restore()
+    // The aurora over the pole: curtains of green light rippling off the rim.
+    for (let a = -2.25; a < -1.45; a += 0.018) {
+      const x0 = ex + Math.cos(a) * (er + 1)
+      const y0 = ey + Math.sin(a) * (er + 1)
+      if (x0 < 0 || x0 > W || y0 < 16 || y0 > H - 16) continue
+      const wave = 0.5 + 0.5 * Math.sin(a * 40 + t * 2.2) * Math.sin(a * 13 - t * 0.9)
+      const len = (5 + wave * 10) * Math.max(0.7, sc)
+      for (let k = 0; k < len; k++) {
+        ctx.globalAlpha = (1 - k / len) * (0.3 + wave * 0.45)
+        ctx.fillStyle = k < len * 0.4 ? "#7affb8" : "#6ad0ff"
+        ctx.fillRect(Math.round(x0 + Math.cos(a) * k), Math.round(y0 + Math.sin(a) * k), 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+    // A rocket launching from Earth's edge, climbing and arcing over.
+    if (this.stage <= 2) {
+      const n = Math.floor(t / HOME_EVENTS.rocket)
+      const e = t - n * HOME_EVENTS.rocket
+      const DUR = 6
+      if (e < DUR) {
+        if (heard.rocket !== n) {
+          heard.rocket = n
+          this.sfx.rocketLaunch()
+        }
+        const a = 2.85 + rand(n, 1, 506) * 0.6
+        const bx = ex + Math.cos(a) * er
+        const by = ey + Math.sin(a) * er
+        const nx = Math.cos(a)
+        const ny = Math.sin(a)
+        // Up and away, bending over as it gathers speed.
+        const at = (s: number) => {
+          const d = 70 * s * s * Math.max(0.6, sc)
+          const bend = 30 * s * s * s * Math.max(0.6, sc)
+          return { x: bx + nx * d - ny * bend, y: by + ny * d + nx * bend }
+        }
+        const u = e / DUR
+        if (e < 0.8) glow(ctx, bx, by, 8, "255, 200, 120", 0.6 * (1 - e / 0.8))
+        // Its trail of exhaust, puffing out and fading.
+        for (let j = 1; j < 14; j++) {
+          const s = u - j * 0.018
+          if (s <= 0) break
+          const p = at(s)
+          const age = j / 14
+          glow(ctx, p.x, p.y, 1.5 + age * 3, "200, 205, 220", (1 - age) * 0.45 * (1 - u * 0.5))
+        }
+        const h = at(u)
+        if (h.x > -4 && h.x < W + 4 && h.y > 16 && h.y < H - 16) {
+          glow(ctx, h.x, h.y, 4, "255, 190, 90", 0.6)
+          ctx.fillStyle = Math.floor(t * 20) % 2 ? "#ffffff" : "#ffe080"
+          ctx.fillRect(Math.round(h.x), Math.round(h.y), 1, 1)
+        }
+      }
+    }
+    // Junk tumbling by in orbit, glinting as it turns (near Earth only).
+    if (this.journey < 2.5) {
+      const fade = clamp(1 - this.journey / 2.5, 0, 1)
+      for (let i = 0; i < 4; i++) {
+        const span = W + 30
+        const x = ((t * (3 + i * 1.3) + i * 53) % span) - 15
+        const y = 30 + ((i * 41) % 110) + Math.sin(t * 0.2 + i) * 4
+        const spin = Math.floor(t * (2 + i) + i) % 4
+        ctx.globalAlpha = 0.75 * fade
+        ctx.fillStyle = "#7a8090"
+        if (spin % 2 === 0) ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1)
+        else ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3)
+        ctx.globalAlpha = 1
+        if (spin === 0 && Math.floor(t * (2 + i) + i) % 8 === 0) twinkle(ctx, x, y, fade, "#ffffff")
+      }
+    }
   },
 }
 
