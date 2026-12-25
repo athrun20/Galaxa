@@ -1439,6 +1439,31 @@ export class Sfx {
     }
   }
 
+  // A volcano erupting far off: a deep, distant boom and a long rumble.
+  farBoom() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 58, 34, t, 1.2, 0.08, 0.02)
+      this.noiseBand(t, 2.2, 0.1, 260, 70, 1, "lowpass", 0.06)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The magma chambers shaking: a low grinding rumble and falling grit.
+  tremor() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.noiseBand(t, 1.5, 0.1, 160, 60, 1, "lowpass", 0.3)
+      this.voice("sawtooth", 38, 30, t, 1.4, 0.025, 0.4)
+      for (let i = 0; i < 5; i++) this.noiseBand(t + 0.2 + i * 0.22, 0.05, 0.02, 2400, 1600, 2, "bandpass", 0.003)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A rock tumbling down the crater wall: a rattle of knocks, then the splash.
   rockTumble() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

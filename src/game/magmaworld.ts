@@ -579,10 +579,7 @@ function paintRisers(ctx: CanvasRenderingContext2D, n: number, spots: Spot[], of
     if (n === 27 && s.r === 4) {
       for (let k = 0; k < 6; k++) {
         const p = (time * 0.5 + k / 6 + i * 0.13) % 1
-        ctx.globalAlpha = (1 - p) * 0.35
-        ctx.fillStyle = "#5a4a4a"
-        const r = 2 + p * 5
-        ctx.fillRect(Math.round(s.x + Math.sin(time + k) * 3 * p - r / 2), Math.round(y - p * 26 - r / 2), Math.round(r), Math.round(r))
+        puff(ctx, s.x + Math.sin(time + k) * 3 * p, y - p * 26, 2 + p * 6, "90, 74, 74", (1 - p) * 0.45)
       }
     } else if (n === 28 && s.r === 22) {
       // The lavafall shimmering as it pours, and steam where it lands.
@@ -595,9 +592,7 @@ function paintRisers(ctx: CanvasRenderingContext2D, n: number, spots: Spot[], of
       }
       for (let k = 0; k < 4; k++) {
         const p = (time * 0.7 + k / 4 + i * 0.2) % 1
-        ctx.globalAlpha = (1 - p) * 0.3
-        ctx.fillStyle = "#d8c8c0"
-        ctx.fillRect(Math.round(s.x + (s.x < W / 2 ? 12 : -12) + Math.sin(time * 2 + k) * 2), Math.round(y + 22 - p * 14), 3, 2)
+        puff(ctx, s.x + (s.x < W / 2 ? 12 : -12) + Math.sin(time * 2 + k) * 2, y + 22 - p * 18, 2 + p * 6, "216, 200, 192", (1 - p) * 0.4)
       }
     } else if (n === 29 && s.r >= 6) {
       for (let k = 0; k < 3; k++) {
@@ -735,6 +730,7 @@ export function paintMagmaStage(ctx: CanvasRenderingContext2D, stage: number, ti
     if (!calm && alpha > 0.5) {
       // (The lava on the picture flowing, as before.)
       paintMagmaLife(ctx, time)
+      paintPlanetAlive(ctx, time)
       paintAshStorm(ctx, time)
       paintEmbers(ctx, time, 14, true)
     }
@@ -777,6 +773,9 @@ export function paintMagmaStage(ctx: CanvasRenderingContext2D, stage: number, ti
   }
   paintGlow(ctx, scene.spots, off, time)
   paintRisers(ctx, n, scene.spots, off, time)
+  if (n === 27) paintFieldsAlive(ctx, scene.spots, off, time)
+  else if (n === 28) paintRiftAlive(ctx, scene.spots, off, time)
+  else if (n === 29) paintChambersAlive(ctx, scene.spots, off, time)
   if (n === 30) paintForge(ctx, time)
   paintLight(ctx, n)
   paintNear(ctx, n, time)
@@ -1215,11 +1214,11 @@ function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
       }
     } else if (rt < land + 1.2) {
       const e = rt - land
+      if (e > 0.4) puff(ctx, xEnd, yEnd - 4 - e * 12, 5 + e * 8, "210, 190, 180", (1 - e / 1.2) * 0.4)
       if (e < 0.15) disc(ctx, xEnd, yEnd - 1, 5 - e * 20, "#fff4c0")
       if (e < 0.5) flame(ctx, xEnd, Math.round(yEnd), Math.round(14 * Math.sin((e / 0.5) * Math.PI)), 4, time)
       globs(ctx, xEnd, yEnd, e, n, 397, 6, 0.7)
       ripple(ctx, xEnd, yEnd, e / 0.9, 12)
-      puff(ctx, xEnd, yEnd - 4 - e * 12, 5 + e * 8, "210, 190, 180", (1 - e / 1.2) * 0.4)
     }
   }
 
@@ -1345,5 +1344,333 @@ function paintVolcano(ctx: CanvasRenderingContext2D, time: number): void {
     const x = LAKE.x - 50 + i * 20 + Math.sin(time * 0.5 + i) * 6 + p * 14
     const y = LAKE.y - 10 - p * 120
     puff(ctx, x, y, 6 + p * 14, "60, 44, 40", (1 - p) * 0.28)
+  }
+}
+
+/* The timings of the rest of the world's events, so the sounds can keep in
+   step with the pictures: a volcano on the horizon erupting (26), a vent
+   blowing (27), a rock falling into the rift (28), the chambers shaking (29). */
+export const MAGMA_EVENTS = { erupt: 5.9, vent: 4.6, ventAt: 0.4, rock: 4.7, rockLand: 1.5, tremor: 9.7 }
+
+const wrapS = (y: number) => ((y % STRIP) + STRIP) % STRIP
+
+/* 26, the planet: the volcanoes on the horizon taking turns to erupt, with
+   a fountain of fire, lava flung up and a column of ash billowing up and
+   lighting the clouds; steam rising off the lava down below. */
+const HORIZON_VOLCANOES: [number, number][] = [
+  [18, 96],
+  [78, 95],
+  [132, 96],
+]
+const PLANET_STEAM: [number, number][] = [
+  [22, 176],
+  [56, 168],
+  [118, 158],
+  [146, 178],
+]
+function paintPlanetAlive(ctx: CanvasRenderingContext2D, time: number): void {
+  // Earlier eruptions' ash still rising, then the new one.
+  for (let back = 2; back >= 0; back--) {
+    const n = Math.floor(time / MAGMA_EVENTS.erupt) - back
+    if (n < 0) continue
+    const e = time - n * MAGMA_EVENTS.erupt
+    const [vx, vy] = HORIZON_VOLCANOES[n % 3] ?? [78, 95]
+    for (let k = 0; k < 7; k++) {
+      const p = (e - k * 0.35) / 9
+      if (p < 0 || p > 1) continue
+      const x = vx + Math.sin(k * 1.9 + n) * 3 + p * 14
+      const y = vy - 2 - p * 56
+      puff(ctx, x, y, 4 + p * 16, "46, 30, 30", (1 - p) * 0.9)
+      puff(ctx, x - 1, y + 3 + p * 5, 3 + p * 9, "220, 90, 30", (1 - p) * 0.45)
+    }
+    if (back > 0) continue
+    if (e < 1.6) puff(ctx, vx, vy - 16, 28, "255, 100, 30", 0.45 * (1 - e / 1.6))
+    if (e < 0.25) disc(ctx, vx, vy, 4 - e * 10, "#fff4c0")
+    if (e < 1.1) flame(ctx, vx, vy, Math.round(22 * Math.sin((e / 1.1) * Math.PI)), 2.8, time)
+    if (e < 2.4) {
+      for (let d = 0; d < 14; d++) {
+        const ux = (hash(n, d, 411) - 0.5) * 44
+        const uy = -34 - hash(n, d, 412) * 30
+        const px = vx + ux * e
+        const py = vy + uy * e + 28 * e * e
+        if (py > vy + 3) continue
+        ctx.fillStyle = e < 0.6 ? "#ffd060" : "#ff6a1a"
+        ctx.fillRect(Math.round(px), Math.round(py), 1, 1)
+      }
+    }
+  }
+  // Steam off the lava below.
+  PLANET_STEAM.forEach(([sx, sy], i) => {
+    for (let k = 0; k < 3; k++) {
+      const p = (time * 0.3 + k / 3 + i * 0.27) % 1
+      puff(ctx, sx + Math.sin(time * 0.6 + k + i) * 3 + p * 6, sy - p * 30, 3 + p * 8, "190, 150, 140", (1 - p) * 0.22)
+    }
+  })
+}
+
+/* 27, the lava fields: the rivers flowing (bright pulses and skins of crust
+   riding down them faster than the ground), the cracks breaking open here
+   and there with a glowing bubble of lava, and a vent blowing every few
+   seconds: a rumbling glow, then a fountain of fire and lava. */
+const riverL = (sy: number) => 30 + Math.sin((sy / STRIP) * Math.PI * 2) * 16 + Math.sin((sy / STRIP) * Math.PI * 6) * 4
+const riverR = (sy: number) => W - 28 + Math.sin((sy / STRIP) * Math.PI * 4 + 1) * 12
+// One of `list` that is well on screen at `off` (scrolled), picked by `n`.
+function onScreen(list: Spot[], off: number, n: number, y0: number, y1: number): Spot | null {
+  for (let j = 0; j < list.length; j++) {
+    const s = list[(n + j) % list.length]
+    if (!s) continue
+    const y = wrapS(s.y + off)
+    if (y >= y0 && y <= y1) return s
+  }
+  return null
+}
+function paintFieldsAlive(ctx: CanvasRenderingContext2D, spots: Spot[], off: number, time: number): void {
+  // The rivers flowing.
+  for (const [r, river] of [riverL, riverR].entries()) {
+    for (let k = 0; k < 7; k++) {
+      const y = ((time * 34 + k * 29 + r * 14) % (H + 10)) - 5
+      const x = river(wrapS(y - off))
+      if (k % 3 === 2) {
+        // A skin of dark crust riding down.
+        ctx.fillStyle = "#2a1e1e"
+        ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 2)
+        ctx.fillStyle = "#ffb030"
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) + 2, 3, 1)
+        continue
+      }
+      puff(ctx, x, y, 5, "255, 200, 90", 0.35)
+      ctx.fillStyle = "#ffd060"
+      ctx.fillRect(Math.round(x) - 1, Math.round(y) - 3, 3, 6)
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(Math.round(x), Math.round(y) - 2, 1, 4)
+    }
+  }
+  // Cracks breaking open.
+  const cracks = spots.filter((s) => s.r === 1)
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(time / 1.6) - back
+    const e = time - n * 1.6
+    if (e > 2.4 || cracks.length === 0) continue
+    const s = onScreen(cracks, n * 1.6 * SPEED[27]!, Math.floor(hash(n, 1, 413) * cracks.length), 20, 170)
+    if (!s) continue
+    const y = wrapS(s.y + off)
+    const swell = Math.min(1, e / 0.5)
+    const fade = Math.max(0, 1 - (e - 1.2) / 1.2)
+    puff(ctx, s.x, y, 12, "255, 120, 30", 0.55 * fade)
+    if (e > 0.4 && e < 0.8) flame(ctx, s.x, Math.round(y), Math.round(9 * Math.sin(((e - 0.4) / 0.4) * Math.PI)), 2, time)
+    if (fade > 0.3) {
+      disc(ctx, s.x, y, 1 + swell * 3, "#ff7a1a")
+      disc(ctx, s.x, y - 0.5, swell * 2, "#ffd060")
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(s.x, Math.round(y) - 1, 1, 1)
+    }
+    if (e > 0.5) ripple(ctx, s.x, y, (e - 0.5) / 0.8, 7)
+  }
+  // A vent blowing.
+  const vents = spots.filter((s) => s.r === 4)
+  const n = Math.floor(time / MAGMA_EVENTS.vent)
+  const e = time - n * MAGMA_EVENTS.vent
+  const v = onScreen(vents, n * MAGMA_EVENTS.vent * SPEED[27]!, n, 40, 150)
+  if (v && e < 3) {
+    const y = wrapS(v.y + off)
+    const at = MAGMA_EVENTS.ventAt
+    if (e < at) {
+      // The rumbling glow before it blows.
+      puff(ctx, v.x, y, 8 + (e / at) * 8, "255, 120, 30", 0.7 * (e / at))
+      disc(ctx, v.x, y, 2.6, Math.floor(time * 20) % 2 ? "#ffd060" : "#ff6a1a")
+    } else {
+      const b = e - at
+      // Smoke first (behind), then the fire.
+      for (let k = 0; k < 5; k++) {
+        const p = (b - 0.5 - k * 0.15) / 2
+        if (p < 0 || p > 1) continue
+        puff(ctx, v.x + Math.sin(k * 2.3) * 3 + p * 8, y - 6 - p * 34, 4 + p * 10, "70, 56, 54", (1 - p) * 0.5)
+      }
+      if (b < 0.8) {
+        puff(ctx, v.x, y - 14, 16, "26, 14, 12", 0.6 * (1 - b / 0.8))
+        puff(ctx, v.x, y - 10, 24, "255, 110, 30", 0.4 * (1 - b / 0.8))
+        flame(ctx, v.x, Math.round(y), Math.round(32 * Math.sin((b / 0.8) * Math.PI)), 5, time)
+      }
+      globs(ctx, v.x, y, b, n, 414, 12, 1.05)
+    }
+  }
+}
+
+/* 28, the rift: the river flowing and now and then surging, lava splashing
+   at the foot of the lavafalls, and a rock breaking off a cliff edge every
+   few seconds, tumbling down the face, bouncing onto the canyon floor and
+   rolling into the river with a splash of fire. */
+const riftMid = (sy: number) => (LEFT_WALL(sy) + RIGHT_WALL(sy)) / 2 + Math.sin((sy / STRIP) * Math.PI * 2 + 0.5) * 10
+function paintRiftAlive(ctx: CanvasRenderingContext2D, spots: Spot[], off: number, time: number): void {
+  // The river flowing, and a surge rolling down it every few seconds.
+  for (let k = 0; k < 9; k++) {
+    const y = ((time * 46 + k * 22) % (H + 10)) - 5
+    const x = riftMid(wrapS(y - off)) + Math.sin(k * 2.1) * 2
+    puff(ctx, x, y, 5, "255, 200, 90", 0.35)
+    ctx.fillStyle = "#ffd060"
+    ctx.fillRect(Math.round(x) - 1, Math.round(y) - 3, 3, 7)
+    ctx.fillStyle = "#fff4c0"
+    ctx.fillRect(Math.round(x), Math.round(y) - 2, 1, 4)
+  }
+  const sw = time % 6.1
+  if (sw < 3) {
+    const y0 = sw * 80 - 20
+    for (let yy = 0; yy < 14; yy++) {
+      const y = Math.round(y0 + yy)
+      if (y < 0 || y >= H) continue
+      const x = riftMid(wrapS(y - off))
+      ctx.globalAlpha = 0.8 * Math.sin((yy / 14) * Math.PI)
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(Math.round(x - 4), y, 9, 1)
+    }
+    ctx.globalAlpha = 1
+  }
+  // Lava splashing at the foot of each lavafall.
+  for (const [i, s] of spots.filter((s) => s.r === 22).entries()) {
+    const y = wrapS(s.y + off) + 22
+    const x = s.x + (s.x < W / 2 ? 12 : -12)
+    if (y < -10 || y > H + 10) continue
+    for (let d = 0; d < 3; d++) {
+      const e = (time * 1.7 + d / 3 + i * 0.31) % 1
+      disc(ctx, x + (d - 1) * 8 * e, y - 30 * e + 30 * e * e, 0.7, "#ffb030")
+    }
+    ripple(ctx, x, y, (time * 1.8 + i * 0.4) % 1, 5)
+  }
+  // A rock falling into the rift.
+  const n = Math.floor(time / MAGMA_EVENTS.rock)
+  const e = time - n * MAGMA_EVENTS.rock
+  if (e < MAGMA_EVENTS.rockLand + 1.2) {
+    const left = hash(n, 1, 415) < 0.5
+    // It rides down with the ground as it goes.
+    const y = 34 + hash(n, 2, 415) * 70 + e * SPEED[28]!
+    const sy = wrapS(y - off)
+    const wall = left ? LEFT_WALL(sy) : RIGHT_WALL(sy)
+    const dir = left ? 1 : -1
+    const top = wall - dir * 16
+    const mid = riftMid(sy)
+    const FALL = 0.75
+    const land = MAGMA_EVENTS.rockLand
+    if (e < FALL) {
+      // Down the face, faster and faster, hopping off the ledges.
+      const f = e / FALL
+      const x = top + dir * 16 * f * f
+      const hop = Math.abs(Math.sin(f * Math.PI * 3)) * 3 * (1 - f)
+      if (hop < 0.5 && f > 0.15) puff(ctx, x, y + 2, 5, "170, 130, 110", 0.5)
+      rock(ctx, x, y - hop, 3.2 - f * 0.5, time)
+      for (let k = 1; k < 5; k++) {
+        const g = Math.max(0, f - k * 0.07)
+        ctx.fillStyle = k % 2 ? "#ff8a2a" : "#7a5040"
+        ctx.fillRect(Math.round(top + dir * 16 * g * g), Math.round(y - k * 0.5 + (hash(n, k, 416) - 0.5) * 3), 1, 1)
+      }
+    } else if (e < land) {
+      // Onto the floor with a puff of dust, rolling to the river.
+      const f = (e - FALL) / (land - FALL)
+      const x = wall + (mid - 5 * dir - wall) * f
+      if (f < 0.3) puff(ctx, wall + dir * 2, y + 1, 4 + f * 20, "150, 110, 90", 0.6 * (1 - f / 0.3))
+      rock(ctx, x, y, 2.7, time)
+    } else {
+      const b = e - land
+      const x = mid - 3 * dir
+      if (b > 0.4) puff(ctx, x, y - 4 - b * 14, 5 + b * 8, "210, 190, 180", (1 - b / 1.2) * 0.45)
+      if (b < 0.6) puff(ctx, x, y - 10, 14, "26, 14, 12", 0.6 * (1 - b / 0.6))
+      if (b < 0.12) disc(ctx, x, y, 5 - b * 20, "#fff4c0")
+      if (b < 0.6) flame(ctx, x, Math.round(y), Math.round(22 * Math.sin((b / 0.6) * Math.PI)), 4.5, time)
+      globs(ctx, x, y, b, n, 417, 10, 0.9)
+    }
+  }
+}
+// A hot rock, its cracks glowing, turning as it tumbles.
+function rock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, time: number): void {
+  puff(ctx, x, y, r * 3, "255, 110, 30", 0.4)
+  disc(ctx, x, y, r + 0.7, "#ff6a1a")
+  disc(ctx, x, y, r, "#1a0e0e")
+  const spin = Math.floor(time * 10) % 4
+  const ox = [1, 0, -1, 0][spin] ?? 0
+  const oy = [0, 1, 0, -1][spin] ?? 0
+  ctx.fillStyle = "#ff7a1a"
+  ctx.fillRect(Math.round(x) + ox, Math.round(y) + oy, 1, 1)
+  ctx.fillStyle = "#5a3a30"
+  ctx.fillRect(Math.round(x) - oy, Math.round(y) - 1 + ox, 1, 1)
+}
+
+/* 29, the chambers: magma moths fluttering round the pools in their glow,
+   steam curling off the pools, lava spitting up from them, crystals flaring
+   with a sparkle, and the whole chamber shaking now and then, dust sifting
+   down and the pools flaring. */
+function paintChambersAlive(ctx: CanvasRenderingContext2D, spots: Spot[], off: number, time: number): void {
+  const pools = spots.filter((s) => s.r >= 6)
+  const tr = time % MAGMA_EVENTS.tremor
+  const quake = tr < 1.4 ? Math.sin((tr / 1.4) * Math.PI) : 0
+  pools.forEach((p, i) => {
+    const y = wrapS(p.y + off)
+    if (y < -30 || y > H + 30) return
+    // Steam curling off it.
+    for (let k = 0; k < 3; k++) {
+      const q = (time * 0.4 + k / 3 + i * 0.23) % 1
+      puff(ctx, p.x + Math.sin(time + k * 2 + i) * 3, y - 2 - q * 24, 3 + q * 7, "200, 170, 190", (1 - q) * 0.3)
+    }
+    if (quake > 0) puff(ctx, p.x, y, p.r * 3, "255, 130, 40", 0.5 * quake)
+    // Moths fluttering round it, in its glow.
+    for (let m = 0; m < 2; m++) {
+      const a = time * (0.9 + m * 0.4) * (m ? -1 : 1) + i * 2 + m * 3
+      const rr = p.r + 6 + Math.sin(time * 1.3 + m + i) * 4
+      const mx = p.x + Math.cos(a) * rr
+      const my = y + Math.sin(a) * rr * 0.6 - 4 + Math.sin(time * 5 + m) * 1.5
+      puff(ctx, mx, my, 8, "255, 170, 70", 0.45)
+      const up = Math.floor(time * 14 + m * 3 + i) % 2 === 0
+      ctx.fillStyle = "#ffb040"
+      if (up) {
+        ctx.fillRect(Math.round(mx) - 3, Math.round(my) - 2, 3, 1)
+        ctx.fillRect(Math.round(mx) + 1, Math.round(my) - 2, 3, 1)
+        ctx.fillRect(Math.round(mx) - 2, Math.round(my) - 1, 2, 1)
+        ctx.fillRect(Math.round(mx) + 1, Math.round(my) - 1, 2, 1)
+      } else {
+        ctx.fillRect(Math.round(mx) - 3, Math.round(my) + 1, 2, 1)
+        ctx.fillRect(Math.round(mx) + 2, Math.round(my) + 1, 2, 1)
+        ctx.fillRect(Math.round(mx) - 1, Math.round(my), 1, 1)
+        ctx.fillRect(Math.round(mx) + 1, Math.round(my), 1, 1)
+      }
+      ctx.fillStyle = "#fff4c0"
+      ctx.fillRect(Math.round(mx), Math.round(my), 1, 1)
+    }
+  })
+  // Lava spitting up out of a pool.
+  {
+    const n = Math.floor(time / 2.9)
+    const e = time - n * 2.9
+    const p = onScreen(pools, n * 2.9 * SPEED[29]!, n, 20, 170)
+    if (p && e < 1.6) {
+      const y = wrapS(p.y + off)
+      if (e < 0.5) flame(ctx, p.x, Math.round(y), Math.round(18 * Math.sin((e / 0.5) * Math.PI)), 3.6, time)
+      globs(ctx, p.x, y, e, n, 418, 8, 0.7)
+    }
+  }
+  // Crystals flaring.
+  const crystals = spots.filter((s) => s.r === 1)
+  for (let back = 0; back < 2; back++) {
+    const n = Math.floor(time / 0.9) - back
+    const e = time - n * 0.9
+    if (e > 0.8 || crystals.length === 0) continue
+    const c = onScreen(crystals, n * 0.9 * SPEED[29]!, Math.floor(hash(n, 1, 419) * crystals.length), 16, 176)
+    if (!c) continue
+    const y = Math.round(wrapS(c.y + off))
+    const k = 1 - e / 0.8
+    const pink = hash(n, 2, 419) < 0.35
+    puff(ctx, c.x, y, 10, pink ? "255, 96, 192" : "255, 170, 70", 0.7 * k)
+    const len = Math.round(1 + k * 6)
+    ctx.fillStyle = pink ? "#ffb0e8" : "#fff4c0"
+    ctx.fillRect(c.x - len, y, len * 2 + 1, 1)
+    ctx.fillRect(c.x, y - len, 1, len * 2 + 1)
+  }
+  // The chamber shaking: dust sifting down.
+  if (quake > 0) {
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 37 + Math.floor(time / MAGMA_EVENTS.tremor) * 13) % W
+      const y = ((hash(i, 1, 420) * H + tr * (30 + (i % 4) * 12)) % H) | 0
+      ctx.globalAlpha = quake * 0.6
+      ctx.fillStyle = i % 2 ? "#8a7aaa" : "#5a4a6a"
+      ctx.fillRect(x, y, 1, 1 + (i % 2))
+    }
+    ctx.globalAlpha = 1
   }
 }
