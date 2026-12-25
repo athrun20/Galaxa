@@ -436,7 +436,7 @@ export const drawWorldMethods = {
 
   drawStars(this: Game, ctx: CanvasRenderingContext2D): void {
     // In hyperspace the tunnel draws its own star streaks.
-    if (this.mode === "warp" && !this.descent && !this.landing && !this.reduced && this.warpT >= 2 && this.warpT < 4.25) return
+    if (this.mode === "warp" && !this.descent && !this.landing && !this.reduced && !this.sunFlight() && this.warpT >= 2 && this.warpT < 4.25) return
     const push = this.mode === "warp" || this.mode === "victory" || this.mode === "ending" ? this.starPush : 1
     const len = Math.min(16, Math.max(1, Math.round(push * 0.7)))
     const heat = this.envId === "sun" && this.mode !== "warp" && !this.reduced
