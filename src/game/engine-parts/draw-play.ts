@@ -222,7 +222,13 @@ export const drawPlayMethods = {
             }
           }
         } else if (e.kind === "mega" && e.pattern === 5) this.stampFacing(ctx, spr, dx, dy, dw, dh, face, aim)
-        else this.stamp(ctx, spr, dx, dy, dw, dh)
+        else {
+          // (A wisp fading as it blinks out: enemytricks.ts.)
+          const fade = e.kind === "mega" ? 1 : this.trickAlpha(e)
+          if (fade < 1) ctx.globalAlpha = fade
+          if (fade > 0) this.stamp(ctx, spr, dx, dy, dw, dh)
+          ctx.globalAlpha = 1
+        }
       } else {
         ctx.fillStyle = Math.floor(this.time * 12) % 2 === 0 ? "#fff6d2" : "#ff6a18"
         ctx.fillRect(Math.round(e.x) - 8, 12, 16, 3)
@@ -643,6 +649,7 @@ export const drawPlayMethods = {
     if (this.rescue?.alive) {
       this.stamp(ctx, this.sprites.player, Math.round(this.rescue.x - 4), Math.round(this.rescue.y - 3), 8, 6)
     }
+    this.drawTricks(ctx)
     this.drawGem(ctx)
     this.drawCoolant(ctx)
     this.drawTractor(ctx)

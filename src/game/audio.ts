@@ -1439,6 +1439,53 @@ export class Sfx {
     }
   }
 
+  // A drone sidestepping a shot: a quick thruster zip.
+  dodgeZip() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("square", 900, 1600, t, 0.07, 0.018, 0.002)
+      this.noiseBand(t, 0.08, 0.02, 2400, 3600, 2, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A wisp blinking out of sight: a falling, warbling zap.
+  blinkZap() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 1400, 300, t, 0.18, 0.03, 0.005)
+      this.voice("triangle", 700, 1500, t + 0.3, 0.12, 0.02, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // A sniper taking aim: a rising whine.
+  snipeCharge() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sawtooth", 300, 1400, t, 0.8, 0.018, 0.1)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The sniper's bolt: a sharp crack.
+  snipeFire() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("square", 1800, 200, t, 0.12, 0.04, 0.002)
+      this.noiseBand(t, 0.1, 0.05, 3000, 1200, 1, "bandpass", 0.002)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // Wreckage swallowed by the black hole: a deep, stretched-out thud.
   holeSwallow() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
