@@ -4,6 +4,11 @@
    of chip noise) but stacked in layers, so each one has a sharp click at the
    front, a body in the middle and a tail.
 
+   The explosions, hits and the player's death play recorded sci-fi sounds
+   (public/sfx, made with ElevenLabs) once they have loaded, a little higher
+   or lower each time so repeats don't sound the same. Until then, or if a
+   file can't load, the built-in versions below play instead.
+
    Every sound here starts at once and cleans up its own nodes when it ends.
    A cap on how many notes play together keeps a busy screen from piling up. */
 
@@ -45,6 +50,18 @@ type NoiseSpec = {
 
 const MAX_NOTES = 48
 
+// The recorded sounds, how loud each plays, and how many of each may
+// overlap at once.
+const SAMPLES = {
+  "boom-small": { gain: 0.25, max: 4 },
+  "boom-mid": { gain: 0.25, max: 3 },
+  "boom-big": { gain: 0.42, max: 2 },
+  hit: { gain: 0.12, max: 3 },
+  "boss-hit": { gain: 0.18, max: 2 },
+  "player-die": { gain: 0.75, max: 1 },
+} as const
+type SampleName = keyof typeof SAMPLES
+
 export class PunchKit {
   private waves = new Map<number, PeriodicWave>()
   private hissBuf: AudioBuffer
@@ -53,6 +70,10 @@ export class PunchKit {
   private live = 0
   private gunEar = 0
   private flip = false
+  private samples = new Map<SampleName, AudioBuffer>()
+  private playing = new Map<SampleName, number>()
+  private lastSample = new Map<SampleName, number>()
+  private loading = false
 
   constructor(
     private ctx: BaseAudioContext,
@@ -76,6 +97,57 @@ export class PunchKit {
       data[i] = last
     }
     return buf
+  }
+
+  // Fetches and decodes the recorded sounds; safe to call more than once.
+  loadSamples(url: (name: string) => string) {
+    if (this.loading) return
+    this.loading = true
+    void (async () => {
+      for (const name of Object.keys(SAMPLES) as SampleName[]) {
+        try {
+          const res = await fetch(url(`sfx/${name}.mp3`))
+          if (!res.ok) continue
+          const raw = await res.arrayBuffer()
+          this.samples.set(name, await this.ctx.decodeAudioData(raw))
+        } catch {
+          /* this one keeps its built-in sound */
+        }
+      }
+    })()
+  }
+
+  // Plays a recorded sound, slightly re-pitched. False if it isn't loaded,
+  // so the caller can play the built-in version instead.
+  private sample(name: SampleName, vary = 0.06): boolean {
+    const buf = this.samples.get(name)
+    if (!buf) return false
+    if (!this.on()) return true
+    const t = this.now
+    const count = this.playing.get(name) ?? 0
+    // Too many of the same sound at once, or two in the same instant, just
+    // make it louder and muddier; skip the extra one.
+    if (count >= SAMPLES[name].max || t - (this.lastSample.get(name) ?? -1) < 0.03) return true
+    try {
+      const src = this.ctx.createBufferSource()
+      src.buffer = buf
+      src.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary
+      const g = this.ctx.createGain()
+      g.gain.value = SAMPLES[name].gain
+      src.connect(g)
+      g.connect(this.bus)
+      src.start(t)
+      this.playing.set(name, count + 1)
+      this.lastSample.set(name, t)
+      src.onended = () => {
+        this.playing.set(name, Math.max(0, (this.playing.get(name) ?? 1) - 1))
+        src.disconnect()
+        g.disconnect()
+      }
+    } catch {
+      /* sound must never break the game */
+    }
+    return true
   }
 
   // ---- Building blocks ----
@@ -283,6 +355,7 @@ export class PunchKit {
   // A shot hitting an armoured enemy without killing it: a short, dull thud
   // with a little tick on top.
   clank() {
+    if (this.sample("hit", 0.08)) return
     const t = this.now
     this.note({ f: 420, to: 160, t, d: 0.06, v: 0.11, wave: "sine", a: 0 })
     this.note({ f: 900, to: 500, t, d: 0.025, v: 0.035, wave: "triangle", a: 0 })
@@ -298,6 +371,7 @@ export class PunchKit {
 
   // A boss taking real damage: a heavy thump.
   bossHit() {
+    if (this.sample("boss-hit")) return
     const t = this.now
     this.note({ f: 150, to: 45, t, d: 0.18, v: 0.24, wave: "sine", a: 0.002 })
     this.noise({ t, d: 0.18, v: 0.14, rate: 1, soft: true, filter: "lowpass", freq: 2600, freqTo: 300 })
@@ -307,6 +381,7 @@ export class PunchKit {
   // An explosion: a soft crack, a rush of noise that darkens as it fades,
   // and a deep thump; big ones add a rumble and a few muffled pops.
   boom(size: Boom) {
+    if (this.sample(size === "small" ? "boom-small" : size === "mid" ? "boom-mid" : "boom-big", size === "big" ? 0.04 : 0.07)) return
     const t = this.now
     const k = this.wiggle(1, 0.08)
     if (size === "small") {
@@ -341,6 +416,7 @@ export class PunchKit {
   // The player's ship blowing up: a big explosion and one long falling
   // tone, like the ship's power draining away (soft waves only, no buzz).
   playerDie() {
+    if (this.sample("player-die", 0.02)) return
     const t = this.now
     this.boom("big")
     this.note({ f: 600, to: 60, t: t + 0.04, d: 1.0, v: 0.09, wave: "triangle", vib: 35, a: 0.01 })

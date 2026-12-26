@@ -261,6 +261,8 @@ export class Sfx {
         this.sfx = sfx
         this.noiseBuf = buf
         this.kit = new PunchKit(ctx, sfx, () => this.sfxOn)
+        const kit = this.kit
+        window.setTimeout(() => kit.loadSamples(asset), 300)
       }
       if (this.ctx.state === "suspended") void this.ctx.resume()
       this.heard = true
