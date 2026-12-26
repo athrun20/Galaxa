@@ -1,5 +1,5 @@
 import { H, W } from "./engine-parts/shared"
-import { type RGB, type Tones, canvas, dither, fbm, hash, muteLane, puffCloud, put, rgb, scrollStrip } from "./atmosphere"
+import { type RGB, type Tones, canvas, dither, lazyRecord, fbm, hash, muteLane, puffCloud, put, rgb, scrollStrip } from "./atmosphere"
 
 /* World 4, INTO THE PLANET (stages 16 to 20): from the jungle the ship lands
    in, down through ruins, temple tunnels and caves into the Brood Queen's
@@ -938,8 +938,8 @@ type Scenes = { 16: Scene; 17: Scene; 18: Scene; 19: Scene; 20: Scene }
 let scenes: Scenes | null = null
 let near: Record<number, HTMLCanvasElement | null> | null = null
 function prepare(): Scenes {
-  if (!scenes) scenes = { 16: jungle(), 17: ruins(), 18: tunnels(), 19: caves(), 20: hive() }
-  if (!near) near = { 16: nearLayer(16), 17: nearLayer(17), 18: nearLayer(18), 19: nearLayer(19), 20: nearLayer(20) }
+  if (!scenes) scenes = lazyRecord<Scenes>({ 16: jungle, 17: ruins, 18: tunnels, 19: caves, 20: hive })
+  if (!near) near = lazyRecord<Record<number, HTMLCanvasElement | null>>({ 16: () => nearLayer(16), 17: () => nearLayer(17), 18: () => nearLayer(18), 19: () => nearLayer(19), 20: () => nearLayer(20) })
   return scenes
 }
 
@@ -1669,4 +1669,10 @@ function paintAfterDark(ctx: CanvasRenderingContext2D, n: number, time: number, 
       }
     }
   }
+}
+
+// The world's pictures, for painting ahead of time (prewarm.ts).
+export function planetRecords(): Record<string, object> {
+  const s = prepare()
+  return { scenes: s, near: near ?? {} }
 }

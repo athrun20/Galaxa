@@ -1,5 +1,5 @@
 import { H, W } from "./engine-parts/shared"
-import { type RGB, canvas, dither, fbm, hash, muteLane, put, rgb, scrollStrip } from "./atmosphere"
+import { type RGB, canvas, dither, lazyRecord, fbm, hash, muteLane, put, rgb, scrollStrip } from "./atmosphere"
 
 /* World 5, FROST SECTOR (stages 21 to 25): the ship goes deeper into the
    cold to cool the power source, a different place each stage.
@@ -426,7 +426,7 @@ function frozenSea(): Scene {
 type Scenes = Record<22 | 23 | 24 | 25, Scene>
 let scenes: Scenes | null = null
 function prepare(): Scenes {
-  if (!scenes) scenes = { 22: rings(), 23: glacier(), 24: blizzard(), 25: frozenSea() }
+  if (!scenes) scenes = lazyRecord<Scenes>({ 22: rings, 23: glacier, 24: blizzard, 25: frozenSea })
   return scenes
 }
 
@@ -1200,4 +1200,9 @@ function paintSeaAlive(ctx: CanvasRenderingContext2D, glints: Glint[], off: numb
     ctx.globalAlpha = 1
     if (e < 0.3) haze(ctx, x, y, 6, "220, 245, 255", 0.6 * (1 - e / 0.3))
   }
+}
+
+// The world's pictures, for painting ahead of time (prewarm.ts).
+export function frostRecords(): Record<string, object> {
+  return { scenes: prepare() }
 }

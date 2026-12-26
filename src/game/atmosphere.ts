@@ -17,7 +17,12 @@ import { H, W } from "./engine-parts/shared"
    shots stay easy to see. */
 
 export function canvas(w: number, h: number): HTMLCanvasElement | null {
-  if (typeof document === "undefined") return null
+  // (In the worker that paints the worlds ahead of time, prewarm.ts, an
+  // offscreen canvas stands in; it's sent back as a picture.)
+  if (typeof document === "undefined") {
+    if (typeof OffscreenCanvas === "undefined") return null
+    return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement
+  }
   const c = document.createElement("canvas")
   c.width = w
   c.height = h
@@ -511,36 +516,71 @@ type Scenes = {
 }
 let scenes: Scenes | null = null
 
+/* A record whose values are each made the first time they're asked for
+   (and kept), so a world's pictures are painted a piece at a time as they're
+   needed, or ahead of time by prewarm.ts, not all at once. */
+type LazyState = { made: Set<PropertyKey>; values: Map<PropertyKey, unknown> }
+const lazyStates = new WeakMap<object, LazyState>()
+export function lazyRecord<T extends object>(builders: { [K in keyof T]: () => T[K] }): T {
+  const out = {} as T
+  const state: LazyState = { made: new Set(), values: new Map() }
+  lazyStates.set(out, state)
+  for (const key of Object.keys(builders) as (keyof T & string)[]) {
+    Object.defineProperty(out, key, {
+      enumerable: true,
+      get: () => {
+        if (!state.made.has(key)) {
+          state.values.set(key, builders[key]())
+          state.made.add(key)
+        }
+        return state.values.get(key)
+      },
+    })
+  }
+  return out
+}
+// Whether a value of a lazy record has been made yet.
+export function lazyMade(record: object, key: string): boolean {
+  return lazyStates.get(record)?.made.has(key) ?? true
+}
+// Hand a lazy record a value made elsewhere (if it hasn't made its own yet).
+export function provideLazy(record: object, key: string, value: unknown): void {
+  const state = lazyStates.get(record)
+  if (!state || state.made.has(key)) return
+  state.values.set(key, value)
+  state.made.add(key)
+}
+
 // Every scene's still parts and cloud strips, made the first time this world
 // is drawn.
 function prepare(): Scenes {
   if (scenes) return scenes
   const storm: Tones = ["#141a2a", "#1e2638", "#2c3650", "#3c4864", "#505e7e"]
   const stormLit: Tones = ["#2a3450", "#4a5880", "#7a8cbc", "#b4c4ec", "#eef4ff"]
-  scenes = {
-    upper: paintUpper(),
-    mid: paintMid(),
-    storm: paintStorm(),
-    ground: paintGround(),
+  scenes = lazyRecord<Scenes>({
+    upper: () => paintUpper(),
+    mid: () => paintMid(),
+    storm: () => paintStorm(),
+    ground: () => paintGround(),
     // Thin high wisps over the upper atmosphere.
-    wisps: cloudStrip(192, 5, 0.18, ["#c8d4ec", "#8a9cc0", "#5a6a98"], 26, true),
-    sea: null,
+    wisps: () => cloudStrip(192, 5, 0.18, ["#c8d4ec", "#8a9cc0", "#5a6a98"], 26, true),
+    sea: () => null,
     // The sea of clouds under stage 13's sky, rising toward the ship.
-    cloudSea: paintCloudSea(),
+    cloudSea: () => paintCloudSea(),
     // Puffy clouds rising past at the sides.
-    puffs: puffStrip(192, 21, 5, 22, 40, ["#56669a", "#7a8cbc", "#a4b4dc", "#ccd8f0", "#f4f8ff"], true),
+    puffs: () => puffStrip(192, 21, 5, 22, 40, ["#56669a", "#7a8cbc", "#a4b4dc", "#ccd8f0", "#f4f8ff"], true),
     // Inside the storm: towering dark clouds at the sides (and the same
     // clouds lit by lightning), and nearer cloud rushing past.
-    stormFar: puffStrip(192, 33, 5, 52, 84, storm, true),
-    stormLit: puffStrip(192, 33, 5, 52, 84, stormLit, true),
-    stormNear: puffStrip(192, 44, 6, 22, 40, ["#1a2234", "#283248", "#3a4660", "#4e5c7a", "#64749a"], true),
+    stormFar: () => puffStrip(192, 33, 5, 52, 84, storm, true),
+    stormLit: () => puffStrip(192, 33, 5, 52, 84, stormLit, true),
+    stormNear: () => puffStrip(192, 44, 6, 22, 40, ["#1a2234", "#283248", "#3a4660", "#4e5c7a", "#64749a"], true),
     // Below the clouds: their underside overhead (lit enough that the dark
     // Evil Clone, fought under it, stands out), low clouds passing below the
     // ship with their shadows on the land, and shreds rising past.
-    ceiling: paintCeiling(),
-    shreds: softStrip(192, 61, 5, 22, 38, false),
-    lowShade: softStrip(192, 61, 5, 22, 38, true),
-  }
+    ceiling: () => paintCeiling(),
+    shreds: () => softStrip(192, 61, 5, 22, 38, false),
+    lowShade: () => softStrip(192, 61, 5, 22, 38, true),
+  })
   return scenes
 }
 
@@ -1167,4 +1207,9 @@ function paintLandAlive(ctx: CanvasRenderingContext2D, t: number): void {
       ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, 2, 1)
     }
   }
+}
+
+// The world's pictures, for painting ahead of time (prewarm.ts).
+export function entryRecords(): Record<string, object> {
+  return { scenes: prepare() }
 }
