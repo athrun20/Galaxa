@@ -1439,6 +1439,30 @@ export class Sfx {
     }
   }
 
+  // The Nova charged: a bright rising chime.
+  novaReady() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      for (let i = 0; i < 4; i++) this.voice("triangle", 660 * Math.pow(1.26, i), 660 * Math.pow(1.26, i), t + i * 0.07, 0.16, 0.035, 0.005)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
+  // The Nova going off: a deep whoomph and a shimmering sweep.
+  shipNova() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("sine", 120, 30, t, 0.8, 0.12, 0.005)
+      this.noiseBand(t, 0.9, 0.08, 6000, 800, 1, "lowpass", 0.01)
+      this.voice("sawtooth", 200, 1600, t, 0.5, 0.03, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // A drone sidestepping a shot: a quick thruster zip.
   dodgeZip() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return

@@ -639,6 +639,55 @@
     inset 0 7px 0 #ff5a78;
 }
 
+/* The Nova button (arsenal.ts): dim while it charges, glowing cyan when
+   ready. */
+.nova {
+  width: 4.4rem;
+  height: 4.4rem;
+  flex-shrink: 0;
+  align-self: center;
+  border: 0;
+  border-radius: 50%;
+  background: #0c1a2a;
+  color: #2a6a80;
+  font-family: var(--font-retro);
+  font-size: 0.5rem;
+  touch-action: none;
+  user-select: none;
+  box-shadow:
+    0 0 0 3px #06101a,
+    0 0 0 5px #1a3a50;
+}
+
+.nova.ready {
+  background: #0a8ab0;
+  color: #f4ffff;
+  box-shadow:
+    0 0 0 3px #06101a,
+    0 0 0 5px #3ee0ff,
+    0 0 0 8px #f4f4f4,
+    inset 0 -7px 0 #065a78,
+    inset 0 5px 0 #7af0ff;
+  animation: nova-pulse 0.8s steps(2) infinite;
+}
+
+.nova.ready:active {
+  transform: translateY(2px);
+}
+
+@keyframes nova-pulse {
+  50% {
+    background: #3ee0ff;
+    color: #07222e;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nova.ready {
+    animation: none;
+  }
+}
+
 .fire:active {
   transform: translateY(2px);
   background: #ff2a55;
@@ -739,6 +788,12 @@ a.pxbtn {
     letter-spacing: 0.08em;
     text-shadow: 2px 0 #ff2bd6;
     pointer-events: none;
+  }
+
+  .nova {
+    width: 4.4rem;
+    height: 2.7rem;
+    border-radius: 0;
   }
 
   .fire {
@@ -850,6 +905,15 @@ a.pxbtn {
     justify-self: stretch;
     width: auto;
     margin: 0.8rem;
+  }
+
+  .dock > .nova {
+    z-index: 2;
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: center;
+    align-self: end;
+    margin-bottom: 0.9rem;
   }
 
   .dock > .fire {

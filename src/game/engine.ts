@@ -67,6 +67,7 @@ import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethod
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 import { skinFor } from "./enemy-skins"
 import { type EnemyTrickMethods, enemyTrickMethods } from "./engine-parts/enemytricks"
+import { type ArsenalMethods, arsenalMethods } from "./engine-parts/arsenal"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -554,6 +555,16 @@ export class Game {
   padX = 0
   padFire = false
   padStartWas = false
+  // The arsenal (arsenal.ts): the gun's level, the Nova's charge (0 to 1),
+  // its blast's ring (-1 none, or how long it's been going) and where it
+  // went off, and whether the pad's Nova button was down last frame.
+  weaponLv = 1
+  lastArmed: Bullet | null = null
+  nova = 0
+  novaRing = -1
+  novaX = 80
+  novaY = 166
+  padNovaWas = false
   pickUp = false
   pickDown = false
   captureT = 0
@@ -918,6 +929,7 @@ export class Game {
       if (e.code === "KeyP" || e.code === "Escape") {
         this.togglePause()
       }
+      if ((e.code === "KeyX" || e.code === "KeyK" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) this.unleashNova()
     }
     this.onKeyUp = (e) => {
       this.keys.delete(e.code)
@@ -1111,6 +1123,9 @@ export class Game {
     this.revive = false
     this.weapon = "pulse"
     this.weaponT = 0
+    this.weaponLv = 1
+    this.nova = 0
+    this.novaRing = -1
     this.shieldT = 0
     this.shieldFlash = 0
     this.tractorT = 0
@@ -1815,6 +1830,7 @@ export class Game {
         this.weaponT = 0
       }
     }
+    this.tickArsenal(dt)
     if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt)
     if (this.shieldFlash > 0) this.shieldFlash = Math.max(0, this.shieldFlash - dt)
     if (this.tractorT > 0 && !this.gem?.alive) this.tractorT = Math.max(0, this.tractorT - dt)
@@ -1931,6 +1947,8 @@ export class Game {
 
   tryFire() {
     const weapon = this.weapon
+    // The gun's level (arsenal.ts): 1 to 3.
+    const lv = this.gunLevel()
     let alive = 0
     for (const b of this.bullets) if (b.alive && b.friendly) alive++
     const dual = this.player.dual
@@ -1938,25 +1956,38 @@ export class Game {
       let lances = 0
       for (const b of this.bullets) if (b.alive && b.friendly && b.pierce) lances++
       const dualShot = dual && lances <= 1
-      if (lances >= 3) return
-      this.arm(this.player.x + (dualShot ? -6 : 0), this.player.y - 10, 0, -240, "lance", true)
-      if (dualShot) this.arm(this.player.x + 6, this.player.y - 10, 0, -240, "lance", true)
-      this.fireCd = 0.38
+      const pair = lv >= 2 && !dual
+      if (lances >= (pair ? 4 : 3)) return
+      const wide = lv >= 3 ? 1 : 0
+      const lance = (x: number) => {
+        this.arm(x, this.player.y - 10, 0, -240, "lance", true)
+        const b = this.lastShot()
+        if (b) b.wide = wide
+      }
+      if (pair) {
+        lance(this.player.x - 3)
+        lance(this.player.x + 3)
+      } else {
+        lance(this.player.x + (dualShot ? -6 : 0))
+        if (dualShot) lance(this.player.x + 6)
+      }
+      this.fireCd = lv >= 3 ? 0.3 : 0.38
     } else if (weapon === "spread") {
       const volley = [
         { ox: dual ? -12 : -8, vx: -34, vy: -142 },
         { ox: 0, vx: 0, vy: -160 },
         { ox: dual ? 12 : 8, vx: 34, vy: -142 },
       ]
-      if (alive + volley.length > 6) return
+      if (lv >= 2) volley.push({ ox: dual ? -14 : -9, vx: -70, vy: -122 }, { ox: dual ? 14 : 9, vx: 70, vy: -122 })
+      if (alive + volley.length > (lv >= 2 ? 10 : 6)) return
       for (const shot of volley) this.arm(this.player.x + shot.ox, this.player.y - 6, shot.vx, shot.vy, "spread")
-      this.fireCd = 0.26
+      this.fireCd = lv >= 3 ? 0.19 : 0.26
     } else if (weapon === "rapid") {
-      const volley = dual ? 2 : 1
-      if (alive + volley > (dual ? 8 : 5)) return
-      const offsets = dual ? [-6, 6] : [0]
-      for (const ox of offsets) this.arm(this.player.x + ox, this.player.y - 6, 0, -190, "rapid")
-      this.fireCd = 0.07
+      const twin = lv >= 2 && !dual
+      const offsets = dual ? [-6, 6] : twin ? [-3, 3] : [0]
+      if (alive + offsets.length > (dual ? 8 : twin ? (lv >= 3 ? 10 : 8) : 5)) return
+      for (const ox of offsets) this.arm(this.player.x + ox, this.player.y - 6, lv >= 3 ? ox * 4 : 0, -190, "rapid")
+      this.fireCd = lv >= 3 ? 0.055 : 0.07
     } else {
       const volley = dual ? 2 : 1
       if (alive + volley > (dual ? 4 : 2)) return
@@ -1973,6 +2004,7 @@ export class Game {
 
   arm(x: number, y: number, vx: number, vy: number, style: Weapon, pierce = false) {
     const b = this.allocBullet()
+    this.lastArmed = b ?? null
     if (!b) return
     b.alive = true
     b.friendly = true
@@ -1984,6 +2016,13 @@ export class Game {
     b.style = style
     b.hits.length = 0
     b.hunt = 0
+    b.wide = 0
+    b.arc = 0
+  }
+
+  // The shot armed last (to adjust it), if any.
+  lastShot() {
+    return this.lastArmed
   }
 
   down(code: string) {
@@ -2020,6 +2059,9 @@ export class Game {
     if (right) ax = 1
     this.padX = ax
     this.padFire = fire
+    const novaBtn = !!(pads[0]?.buttons[1]?.pressed || pads[0]?.buttons[2]?.pressed)
+    if (novaBtn && !this.padNovaWas) this.unleashNova()
+    this.padNovaWas = novaBtn
     if (start && !this.padStartWas && !this.nameOn) {
       this.sfx.unlock()
       if (this.mode === "title" || (this.mode === "gameover" && this.bannerT <= 0)) this.start()
@@ -2548,9 +2590,13 @@ export class Game {
     }
     if (kind !== "tractor") this.tractorT = 0
     if (kind === "spread" || kind === "lance" || kind === "rapid") {
+      // The same weapon again levels it up (arsenal.ts).
+      const lv = this.levelWeapon(kind)
       this.weapon = kind
       this.weaponT = WEAPON_TIME
-      if (!this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, kind.toUpperCase(), this.gemColor(kind))
+      const label = lv >= 3 ? `${kind.toUpperCase()} MAX` : lv > 1 ? `${kind.toUpperCase()} ${lv}` : kind.toUpperCase()
+      if (lv > 1 || !this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, label, this.gemColor(kind))
+      if (lv > 1) this.showTip("levels", "Grab the same weapon again to power it up, up to level 3!")
       this.sfx.powerup()
       this.sfx.say(kind)
     } else if (kind === "shield") {
@@ -2699,7 +2745,7 @@ export class Game {
           else this.armorTink(b.x, b.y, "#ff8a3a", "#fff6d2")
           break
         }
-        const hw = e.kind === "mega" ? (e.pattern === 7 ? 26 : e.pattern === 5 ? 32 : 16) : e.kind === "boss" || e.kind === "pod" ? 8 : 6
+        const hw = (e.kind === "mega" ? (e.pattern === 7 ? 26 : e.pattern === 5 ? 32 : 16) : e.kind === "boss" || e.kind === "pod" ? 8 : 6) + (b.wide > 0 ? 3 : 0)
         const hh = e.kind === "mega" ? (e.pattern === 7 ? 12 : e.pattern === 5 ? 22 : 10) : b.pierce ? 8 : 5
         const struck = levi ? this.hitsLeviathan(e, b.x, b.y) : Math.abs(b.x - e.x) <= hw && Math.abs(b.y - e.y) <= hh
         if (levi && !struck && !b.pierce && this.bossEntered && this.hitsLeviathanArmor(e, b.x, b.y)) {
@@ -2915,6 +2961,7 @@ export class Game {
       }
       e.hp -= exposed ? 2 : 1
       e.hurt = exposed ? 0.22 : 0.18
+      this.chargeNova(true)
       if (e.pattern !== 5) {
         e.y = Math.max(18, e.y - (exposed ? 3 : 1))
         // Hits knock it aside, except the VOIDWING while its lance is on, so
@@ -3015,7 +3062,10 @@ export class Game {
       const pts = e.holding || e.capture ? base * 4 : diving ? base * 2 : base
       const gained = pts + this.chainBonus()
       this.addScore(gained)
-      if (e.kind !== "mega") this.kills += 1
+      if (e.kind !== "mega") {
+        this.kills += 1
+        this.chargeNova(false)
+      }
       this.popup(e.x, e.y - 2, String(gained))
       if (e.kind === "cinder") this.burstCinder(e)
       this.trickDeath(e)
@@ -5185,7 +5235,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${this.shakeOn ? 1 : 0}${this.vibrateOn ? 1 : 0}|${this.stats.games}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${this.shakeOn ? 1 : 0}${this.vibrateOn ? 1 : 0}|${this.stats.games}|${this.nova >= 1 ? 1 : 0}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -5211,6 +5261,7 @@ export class Game {
       dailyBest: this.dailyBest.date === todayKey() ? this.dailyBest.score : -1,
       shake: this.shakeOn,
       vibrate: this.canVibrate ? this.vibrateOn : null,
+      novaReady: this.nova >= 1,
       stats: { ...this.stats, gems: { ...this.stats.gems }, bosses: this.bossesBeaten.length, best: this.high },
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
@@ -5341,6 +5392,7 @@ export interface Game
     TitanForgeMethods,
     PhoenixHeistMethods,
     EnemyTrickMethods,
+    ArsenalMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5361,4 +5413,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, arsenalMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
