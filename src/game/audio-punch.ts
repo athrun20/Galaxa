@@ -35,6 +35,8 @@ type NoiseSpec = {
   rateTo?: number
   // The short-loop "metal" noise instead of the plain hiss.
   metal?: boolean
+  // Smooth noise (like air or a rush), for explosions and hits.
+  soft?: boolean
   filter?: BiquadFilterType
   freq?: number
   freqTo?: number
@@ -47,6 +49,7 @@ export class PunchKit {
   private waves = new Map<number, PeriodicWave>()
   private hissBuf: AudioBuffer
   private metalBuf: AudioBuffer
+  private softBuf: AudioBuffer
   private live = 0
   private gunEar = 0
   private flip = false
@@ -58,6 +61,21 @@ export class PunchKit {
   ) {
     this.hissBuf = this.chipNoise(false)
     this.metalBuf = this.chipNoise(true)
+    this.softBuf = this.smoothNoise()
+  }
+
+  // Plain random noise with the harshest top end rounded off.
+  private smoothNoise(): AudioBuffer {
+    const rate = this.ctx.sampleRate
+    const len = rate
+    const buf = this.ctx.createBuffer(1, len, rate)
+    const data = buf.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < len; i++) {
+      last = last * 0.35 + (Math.random() * 2 - 1) * 0.65
+      data[i] = last
+    }
+    return buf
   }
 
   // ---- Building blocks ----
@@ -160,7 +178,7 @@ export class PunchKit {
       const ctx = this.ctx
       const t0 = Math.max(s.t, ctx.currentTime)
       const src = ctx.createBufferSource()
-      src.buffer = s.metal ? this.metalBuf : this.hissBuf
+      src.buffer = s.soft ? this.softBuf : s.metal ? this.metalBuf : this.hissBuf
       src.loop = true
       src.playbackRate.setValueAtTime(s.rate, t0)
       if (s.rateTo && s.rateTo !== s.rate) src.playbackRate.exponentialRampToValueAtTime(Math.max(0.02, s.rateTo), t0 + s.d)
@@ -259,65 +277,75 @@ export class PunchKit {
   }
 
   // ---- Hits and explosions ----
+  // These use the soft noise and low sine thumps rather than the metallic
+  // chip noise, so they boom and thud instead of clanging.
 
-  // A shot hitting an armoured enemy without killing it: a metal clank.
+  // A shot hitting an armoured enemy without killing it: a short, dull thud
+  // with a little tick on top.
   clank() {
     const t = this.now
-    this.noise({ t, d: 0.05, v: 0.09, rate: 1.4, metal: true, filter: "bandpass", freq: 3000, q: 1.5 })
-    this.note({ f: 640, to: 380, t, d: 0.05, v: 0.07, wave: 0.25, a: 0 })
+    this.note({ f: 420, to: 160, t, d: 0.06, v: 0.11, wave: "sine", a: 0 })
+    this.note({ f: 900, to: 500, t, d: 0.025, v: 0.035, wave: "triangle", a: 0 })
+    this.noise({ t, d: 0.05, v: 0.07, rate: 1, soft: true, filter: "lowpass", freq: 2200, freqTo: 600 })
   }
 
-  // A boss shrugging off a hit on its armour.
+  // A boss shrugging off a hit on its armour: a low knock.
   tap() {
     const t = this.now
-    this.noise({ t, d: 0.05, v: 0.1, rate: 1, metal: true, filter: "bandpass", freq: 1800, q: 1.4 })
-    this.note({ f: 300, to: 150, t, d: 0.05, v: 0.07, wave: 0.5, a: 0 })
+    this.note({ f: 230, to: 110, t, d: 0.07, v: 0.12, wave: "sine", a: 0 })
+    this.noise({ t, d: 0.05, v: 0.06, rate: 1, soft: true, filter: "lowpass", freq: 1500, freqTo: 400 })
   }
 
-  // A boss taking real damage: a heavy clang.
+  // A boss taking real damage: a heavy thump.
   bossHit() {
     const t = this.now
-    this.note({ f: 160, to: 50, t, d: 0.15, v: 0.22, wave: "sine", a: 0 })
-    this.noise({ t, d: 0.13, v: 0.12, rate: 1, metal: true, filter: "bandpass", freq: 2200, q: 1.2 })
-    this.note({ f: 760, to: 190, t: t + 0.01, d: 0.08, v: 0.08, wave: 0.25, a: 0 })
-    this.noise({ t, d: 0.18, v: 0.1, rate: 0.6, filter: "lowpass", freq: 3000, freqTo: 400 })
+    this.note({ f: 150, to: 45, t, d: 0.18, v: 0.24, wave: "sine", a: 0.002 })
+    this.noise({ t, d: 0.18, v: 0.14, rate: 1, soft: true, filter: "lowpass", freq: 2600, freqTo: 300 })
+    this.note({ f: 520, to: 160, t, d: 0.07, v: 0.05, wave: "triangle", a: 0 })
   }
 
-  // An explosion: a click, a crunch of noise that falls in pitch, a thump,
-  // and for big ones a crackling tail.
+  // An explosion: a soft crack, a rush of noise that darkens as it fades,
+  // and a deep thump; big ones add a rumble and a few muffled pops.
   boom(size: Boom) {
     const t = this.now
-    const k = this.wiggle(1, 0.1)
+    const k = this.wiggle(1, 0.08)
     if (size === "small") {
-      this.note({ f: 1400 * k, to: 90, t, d: 0.03, v: 0.09, wave: 0.5, a: 0 })
-      this.noise({ t, d: 0.22, v: 0.14, rate: 1.1 * k, rateTo: 0.35, filter: "lowpass", freq: 5000, freqTo: 600 })
-      this.note({ f: 170 * k, to: 45, t, d: 0.16, v: 0.13, wave: "sine", a: 0 })
+      this.noise({ t, d: 0.02, v: 0.035, rate: 1, soft: true, filter: "highpass", freq: 2500 })
+      this.noise({ t, d: 0.26, v: 0.2, rate: 1, soft: true, filter: "lowpass", freq: 1700 * k, freqTo: 200, q: 0.6 })
+      this.note({ f: 175 * k, to: 42, t, d: 0.2, v: 0.17, wave: "sine", a: 0.003 })
       return
     }
     if (size === "mid") {
-      this.note({ f: 1200 * k, to: 70, t, d: 0.04, v: 0.1, wave: 0.5, a: 0 })
-      this.noise({ t, d: 0.34, v: 0.16, rate: 0.9 * k, rateTo: 0.25, filter: "lowpass", freq: 4000, freqTo: 400 })
-      this.noise({ t, d: 0.12, v: 0.06, rate: 0.9, metal: true, filter: "bandpass", freq: 2000 })
-      this.note({ f: 140 * k, to: 38, t, d: 0.24, v: 0.16, wave: "sine", a: 0 })
+      this.noise({ t, d: 0.025, v: 0.04, rate: 1, soft: true, filter: "highpass", freq: 2200 })
+      this.noise({ t, d: 0.4, v: 0.22, rate: 1, soft: true, filter: "lowpass", freq: 1400 * k, freqTo: 150, q: 0.6 })
+      this.note({ f: 145 * k, to: 34, t, d: 0.3, v: 0.2, wave: "sine", a: 0.003 })
+      this.noise({ t: t + 0.06, d: 0.12, v: 0.06, rate: 1, soft: true, filter: "bandpass", freq: 700, q: 0.8 })
       return
     }
-    this.note({ f: 1000 * k, to: 50, t, d: 0.06, v: 0.11, wave: 0.5, a: 0 })
-    this.noise({ t, d: 0.65, v: 0.22, rate: 0.7 * k, rateTo: 0.16, filter: "lowpass", freq: 3500, freqTo: 200 })
-    this.note({ f: 110 * k, to: 30, t, d: 0.5, v: 0.28, wave: "sine", a: 0 })
-    for (let i = 0; i < 6; i++) {
-      this.noise({ t: t + 0.1 + Math.random() * 0.45, d: 0.035, v: 0.05, rate: 0.6 + Math.random(), metal: true, filter: "highpass", freq: 1500 })
+    this.noise({ t, d: 0.03, v: 0.045, rate: 1, soft: true, filter: "highpass", freq: 2000 })
+    this.noise({ t, d: 0.8, v: 0.25, rate: 1, soft: true, filter: "lowpass", freq: 1200 * k, freqTo: 100, q: 0.6 })
+    this.note({ f: 115 * k, to: 26, t, d: 0.65, v: 0.27, wave: "sine", a: 0.004 })
+    this.noise({ t: t + 0.05, d: 1.0, v: 0.12, rate: 1, soft: true, filter: "lowpass", freq: 380, freqTo: 90, q: 0.7 })
+    this.pops(t + 0.12, 4, 0.5)
+  }
+
+  // A few muffled pops scattered after an explosion.
+  private pops(t: number, n: number, spread: number) {
+    for (let i = 0; i < n; i++) {
+      const at = t + Math.random() * spread
+      this.noise({ t: at, d: 0.07, v: 0.06, rate: 1, soft: true, filter: "lowpass", freq: 900 + Math.random() * 600, freqTo: 200 })
+      this.note({ f: 150 + Math.random() * 60, to: 50, t: at, d: 0.07, v: 0.05, wave: "sine", a: 0.002 })
     }
   }
 
-  // The player's ship blowing up: a big explosion and a falling "power
-  // down" run.
+  // The player's ship blowing up: a big explosion and one long falling
+  // tone, like the ship's power draining away (soft waves only, no buzz).
   playerDie() {
     const t = this.now
     this.boom("big")
-    ;[880, 660, 523, 392, 294, 220].forEach((f, i) => {
-      this.note({ f, to: f * 0.8, t: t + 0.05 + i * 0.075, d: 0.09, v: 0.08, wave: 0.25 })
-    })
-    this.noise({ t, d: 1.0, v: 0.12, rate: 0.5, rateTo: 0.15, filter: "lowpass", freq: 2000, freqTo: 150 })
+    this.note({ f: 600, to: 60, t: t + 0.04, d: 1.0, v: 0.09, wave: "triangle", vib: 35, a: 0.01 })
+    this.note({ f: 300, to: 30, t: t + 0.04, d: 1.0, v: 0.08, wave: "sine", a: 0.01 })
+    this.noise({ t: t + 0.1, d: 1.2, v: 0.09, rate: 1, soft: true, filter: "lowpass", freq: 900, freqTo: 80 })
   }
 
   bomb() {
@@ -433,9 +461,7 @@ export class PunchKit {
     this.noise({ t, d: 1.1, v: 0.24, rate: 1.2, rateTo: 0.2, filter: "lowpass", freq: 8000, freqTo: 250 })
     this.note({ f: 200, to: 2400, t, d: 0.35, v: 0.04, wave: 0.125 })
     ;[1568, 2093, 2637, 3136].forEach((f, i) => this.note({ f, t: t + 0.15 + i * 0.06, d: 0.2, v: 0.03, wave: "triangle" }))
-    for (let i = 0; i < 5; i++) {
-      this.noise({ t: t + 0.2 + Math.random() * 0.6, d: 0.03, v: 0.04, rate: 0.8 + Math.random(), metal: true, filter: "highpass", freq: 2000 })
-    }
+    this.pops(t + 0.2, 4, 0.6)
   }
 
   shieldOn() {
@@ -446,7 +472,7 @@ export class PunchKit {
 
   shieldHit() {
     const t = this.now
-    this.noise({ t, d: 0.04, v: 0.08, rate: 1.6, metal: true, filter: "bandpass", freq: 4000, q: 1.5 })
+    this.noise({ t, d: 0.04, v: 0.06, rate: 1, soft: true, filter: "bandpass", freq: 3500, q: 1 })
     this.note({ f: 1760, to: 880, t, d: 0.09, v: 0.05, wave: "triangle", a: 0 })
     this.note({ f: 120, to: 60, t, d: 0.08, v: 0.1, wave: "sine", a: 0 })
   }
