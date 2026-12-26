@@ -64,6 +64,7 @@ import { type PhoenixHeistMethods, phoenixHeistMethods } from "./engine-parts/ph
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
+import { skinFor } from "./enemy-skins"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -3010,8 +3011,17 @@ export class Game {
         this.dropGem(e.x, e.y, e.kind === "boss" || e.kind === "mega")
       }
     }
-    const color =
-      e.kind === "pod"
+    // Each world's enemies burst in their own colours (enemy-skins.ts).
+    const skin = e.kind === "boss" || e.kind === "bee" || e.kind === "butterfly" || e.kind === "dancer" ? skinFor(this.envId) : null
+    const color = skin
+      ? e.kind === "boss"
+        ? skin.burst.boss
+        : e.kind === "bee"
+          ? skin.burst.bee
+          : e.tint === "blue"
+            ? skin.burst.blue
+            : skin.burst.red
+      : e.kind === "pod"
         ? "#ffb000"
         : e.kind === "boss" || e.kind === "mega"
           ? "#3ee0ff"
@@ -3022,7 +3032,8 @@ export class Game {
               : "#f8c820"
     const big = e.kind === "boss" || e.kind === "mega"
     this.burst(e.x, e.y, "#f4f4f4", big ? 12 : e.kind === "pod" ? 9 : e.kind === "butterfly" || e.kind === "dancer" ? 7 : 5)
-    if (this.envId === "war" && !big) this.burst(e.x, e.y, "#ff8040", 4)
+    if (skin) this.burst(e.x, e.y, skin.spark, big ? 8 : 4)
+    else if (this.envId === "war" && !big) this.burst(e.x, e.y, "#ff8040", 4)
     // Near the black hole, the wreck is pulled in instead of bursting upward.
     if (!this.shredEnemy(e, color)) this.firework(e.x, e.y, color, big)
     if (e.kind === "mega") {

@@ -1,3 +1,4 @@
+import { skinFor } from "@/game/enemy-skins"
 import type { Game } from "@/game/engine"
 import { type Bullet, type Enemy, H, W, type Weapon, clamp, gemMark, lerp } from "./shared"
 import { TITAN_FALL, TITAN_ROAR } from "./titan"
@@ -1085,6 +1086,15 @@ export const drawPlayMethods = {
       if (e.pattern === 5) return this.sprites.spear
       if (e.pattern === 7) return this.sprites.core
       return this.sprites.mega
+    }
+    // Each world's own look for the regular enemies, flapping (enemy-skins.ts).
+    const skin = e.kind === "boss" || e.kind === "bee" || e.kind === "butterfly" || e.kind === "dancer" ? skinFor(this.envId) : null
+    if (skin) {
+      const f = this.reduced ? 0 : Math.floor(this.time * 5 + e.col * 0.6 + e.row * 0.4) % 2
+      const pick = (frames: HTMLCanvasElement[]) => frames[f] ?? frames[0]
+      if (e.kind === "boss") return pick(e.hp <= 1 ? skin.bossHurt : skin.boss) ?? this.sprites.boss
+      if (e.kind === "bee") return pick(skin.bee) ?? this.sprites.bee
+      return pick(e.tint === "blue" ? skin.blue : skin.red) ?? this.sprites.red
     }
     if (e.kind === "boss") return this.sprites.boss
     if (e.kind === "pod") return this.sprites.pod
