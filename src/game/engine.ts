@@ -61,6 +61,7 @@ import { type TitanWakeMethods, titanWakeMethods } from "./engine-parts/titanwak
 import { type Bomb, type FireBird, type Geyser, type MagmaLifeMethods, magmaLifeMethods } from "./engine-parts/magmalife"
 import { type LavaDrop, type TitanForgeMethods, titanForgeMethods } from "./engine-parts/titanforge"
 import { type PhoenixHeistMethods, phoenixHeistMethods } from "./engine-parts/phoenixheist"
+import { startPrewarm } from "./prewarm"
 import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack, leviIceMethods, leviSeaMethods } from "./engine-parts/leviice"
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
@@ -859,6 +860,9 @@ export class Game {
     this.seedStars()
     this.loadPlates()
     this.loadPhoenix()
+    // Paint the slow worlds' scenery ahead of time in the background, so no
+    // stage stalls while it's painted (prewarm.ts).
+    if (typeof window !== "undefined") window.setTimeout(() => startPrewarm(), 1200)
     this.loadLeviathan()
     this.loadTitan()
     this.loadQueen()

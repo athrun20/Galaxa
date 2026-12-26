@@ -1,5 +1,5 @@
 import { H, W } from "./engine-parts/shared"
-import { type RGB, canvas, dither, fbm, hash, muteLane, noise, put, rgb, scrollStrip } from "./atmosphere"
+import { type RGB, canvas, dither, lazyRecord, fbm, hash, muteLane, noise, put, rgb, scrollStrip } from "./atmosphere"
 import { paintMagmaLife } from "./worlds"
 
 /* World 6, MAGMA RIFT (stages 26 to 30): deeper into the heat each stage as
@@ -445,7 +445,7 @@ function paintForge(ctx: CanvasRenderingContext2D, time: number): void {
 type Scenes = Record<27 | 28 | 29 | 30, Scene>
 let scenes: Scenes | null = null
 function prepare(): Scenes {
-  if (!scenes) scenes = { 27: lavaFields(), 28: rift(), 29: chambers(), 30: forge() }
+  if (!scenes) scenes = lazyRecord<Scenes>({ 27: lavaFields, 28: rift, 29: chambers, 30: forge })
   return scenes
 }
 
@@ -862,13 +862,19 @@ const RIVERS: [number, number][] = [
   [127, -0.4],
 ]
 const riverX = (x0: number, bend: number, y: number) => x0 + Math.sin(y * 0.09 + x0) * 2.5 + (y - 30) * bend * 0.12
-const calderas: { hot?: HTMLCanvasElement | null; cold?: HTMLCanvasElement | null } = {}
+type Calderas = { hot: HTMLCanvasElement | null; cold: HTMLCanvasElement | null }
+let calderas: Calderas | null = null
+function calderaRecord(): Calderas {
+  if (!calderas) calderas = lazyRecord<Calderas>({ hot: () => paintCaldera(true), cold: () => paintCaldera(false) })
+  return calderas
+}
 export function calderaArt(hot: boolean): HTMLCanvasElement | null {
-  const key = hot ? "hot" : "cold"
-  if (calderas[key] !== undefined) return calderas[key] ?? null
+  return hot ? calderaRecord().hot : calderaRecord().cold
+}
+function paintCaldera(hot: boolean): HTMLCanvasElement | null {
   const c = canvas(W, H)
   const g = c?.getContext("2d")
-  if (!c || !g) return (calderas[key] = null)
+  if (!c || !g) return null
   const img = g.createImageData(W, H)
   for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255
   const rock = ["#0a0608", "#140e10", "#1e1416", "#2c1e1c", "#3e2a24", "#5a3a2a", "#86502c"].map(rgb)
@@ -946,7 +952,6 @@ export function calderaArt(hot: boolean): HTMLCanvasElement | null {
     }
   }
   g.putImageData(img, 0, 0)
-  calderas[key] = c
   return c
 }
 
@@ -1673,4 +1678,9 @@ function paintChambersAlive(ctx: CanvasRenderingContext2D, spots: Spot[], off: n
     }
     ctx.globalAlpha = 1
   }
+}
+
+// The world's pictures, for painting ahead of time (prewarm.ts).
+export function magmaRecords(): Record<string, object> {
+  return { scenes: prepare(), caldera: calderaRecord() }
 }
