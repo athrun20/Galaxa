@@ -57,6 +57,7 @@ export type Hud = {
   dailyBest: number
   shake: boolean
   vibrate: boolean | null // null where the device can't vibrate
+  novaReady: boolean // the Nova is charged (arsenal.ts)
   stats: {
     games: number
     playSeconds: number

@@ -56,6 +56,7 @@ const INITIAL: Hud = {
   dailyBest: -1,
   shake: true,
   vibrate: null,
+  novaReady: false,
   stats: { games: 0, playSeconds: 0, bestStage: 0, enemies: 0, shipsLost: 0, bossKills: 0, gems: {}, dailies: 0, bosses: 0, best: 0 },
   scores: [],
 }
@@ -606,11 +607,28 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                     : ended
                       ? "Enter to play again"
                       : hud.autoFire
-                        ? "A / D or ← → move · auto fire on · P pauses"
-                        : "A / D or ← → move · Space fires · P pauses"}
+                        ? "A / D or ← → move · auto fire on · X nova · P pauses"
+                        : "A / D or ← → move · Space fires · X nova · P pauses"}
                 </span>
               </span>
             </div>
+            {inRun && !hud.naming && (
+              <button
+                type="button"
+                className={`nova${hud.novaReady ? " ready" : ""}`}
+                aria-disabled={!hud.novaReady}
+                aria-label={hud.novaReady ? "Nova ready: blast every enemy on screen" : "Nova charging"}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  gameRef.current?.unleashNova()
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+              >
+                Nova
+              </button>
+            )}
             {hud.naming ? (
               <button
                 type="button"

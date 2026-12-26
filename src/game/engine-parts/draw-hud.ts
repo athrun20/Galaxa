@@ -44,6 +44,7 @@ export const drawHudMethods = {
     for (let i = 0; i < ships; i++) {
       ctx.drawImage(this.sprites.player, 4 + i * 10, 180, 8, 5)
     }
+    this.drawNovaMeter(ctx)
     this.drawDepth(ctx)
     this.drawHeatReadout(ctx)
     this.drawChargeReadout(ctx)
@@ -61,7 +62,8 @@ export const drawHudMethods = {
       ctx.fillRect(x, y, Math.max(1, Math.round(24 * amount)), 2)
     }
     if (this.weapon !== "pulse" && this.weapon !== "ice" && this.weapon !== "magma" && this.weapon !== "overload" && this.weapon !== "orb" && this.weapon !== "meteor" && this.weapon !== "plasma" && this.weapon !== "hunter" && this.weapon !== "acid" && this.weapon !== "stinger" && this.weapon !== "drone" && this.weapon !== "quill" && this.weapon !== "ring" && this.weapon !== "shard" && this.weapon !== "glacier" && this.weapon !== "surge" && this.weapon !== "egg" && this.weapon !== "mine" && this.weapon !== "cinder" && this.weaponT > 0) {
-      const label = this.weapon === "spread" ? "SPR" : this.weapon === "lance" ? "LNC" : "RPD"
+      const lv = this.gunLevel()
+      const label = (this.weapon === "spread" ? "SPR" : this.weapon === "lance" ? "LNC" : "RPD") + (lv > 1 ? String(lv) : "")
       const color = this.gemColor(this.weapon)
       drawText(ctx, label, W / 2, 182, color, "center")
       meter(color, this.weaponT / WEAPON_TIME, 178)

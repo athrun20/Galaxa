@@ -424,6 +424,8 @@ export const drawPlayMethods = {
     const drawOne = (ctx: CanvasRenderingContext2D, b: Bullet): void => {
       if (b.friendly) {
         if (b.pierce) {
+          // (A level 3 lance is a wider beam.)
+          if (b.wide > 0) this.shot(ctx, (b.x - 2) | 0, (b.y - 8) | 0, 5, 16, "#1a8ab0")
           this.shot(ctx, (b.x - 1) | 0, (b.y - 7) | 0, 3, 14, "#3ee0ff")
           ctx.fillStyle = "#f4f4f4"
           ctx.fillRect(b.x | 0, (b.y - 6) | 0, 1, 12)
@@ -650,6 +652,7 @@ export const drawPlayMethods = {
       this.stamp(ctx, this.sprites.player, Math.round(this.rescue.x - 4), Math.round(this.rescue.y - 3), 8, 6)
     }
     this.drawTricks(ctx)
+    this.drawNova(ctx)
     this.drawGem(ctx)
     this.drawCoolant(ctx)
     this.drawTractor(ctx)
@@ -671,6 +674,8 @@ export const drawPlayMethods = {
         sy += Math.cos(this.time * 51) * k * 0.5
       }
       this.drawShip(ctx, sx, sy, this.player.dual, this.weapon)
+      // Glowing wing pods for the gun's level (arsenal.ts).
+      if (this.mode === "playing" || this.mode === "ready") this.drawGunPods(ctx, sx, sy)
     }
     if (this.player.alive && this.mode !== "capture" && this.mode !== "victory") this.drawShield(ctx, this.player.x, this.player.y)
     this.drawPhoenixBreath(ctx)
