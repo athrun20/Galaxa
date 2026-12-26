@@ -1049,7 +1049,8 @@ export class Game {
     })
     if (rules.perk === "spread" || rules.perk === "rapid" || rules.perk === "lance") {
       this.weapon = rules.perk
-      this.weaponT = WEAPON_TIME
+      this.weaponT = Number.POSITIVE_INFINITY
+      this.weaponLv = 1
     } else if (rules.perk === "shield") {
       this.shieldT = SHIELD_TIME
       this.shieldFlash = 0.2
@@ -1823,12 +1824,10 @@ export class Game {
       return
     }
     if (this.flyby) this.tickFlyby(dt)
+    // Only a top-level weapon runs down (to level 2): arsenal.ts.
     if (this.weapon !== "pulse") {
       this.weaponT -= dt
-      if (this.weaponT <= 0) {
-        this.weapon = "pulse"
-        this.weaponT = 0
-      }
+      if (this.weaponT <= 0) this.topLevelEnds()
     }
     this.tickArsenal(dt)
     if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt)
@@ -2593,10 +2592,12 @@ export class Game {
       // The same weapon again levels it up (arsenal.ts).
       const lv = this.levelWeapon(kind)
       this.weapon = kind
-      this.weaponT = WEAPON_TIME
+      // Levels 1 and 2 are kept until a ship is lost; level 3 is on a timer.
+      this.weaponT = lv >= 3 ? WEAPON_TIME : Number.POSITIVE_INFINITY
       const label = lv >= 3 ? `${kind.toUpperCase()} MAX` : lv > 1 ? `${kind.toUpperCase()} ${lv}` : kind.toUpperCase()
       if (lv > 1 || !this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, label, this.gemColor(kind))
-      if (lv > 1) this.showTip("levels", "Grab the same weapon again to power it up, up to level 3!")
+      if (lv > 1 && lv < 3) this.showTip("levels", "Grab the same weapon again to power it up! You keep it until you lose a ship.")
+      if (lv >= 3) this.showTip("maxlevel", "Level 3 lasts 15 seconds, then drops to level 2. Grab the same weapon again to keep it charged!")
       this.sfx.powerup()
       this.sfx.say(kind)
     } else if (kind === "shield") {
@@ -3469,8 +3470,8 @@ export class Game {
     if (this.twinPhase === "dock" || this.twinPhase === "captured" || this.twinPhase === "grab") this.cancelTwin()
     this.player.dual = false
     this.twinReward = false
-    this.weapon = "pulse"
-    this.weaponT = 0
+    // Losing a ship costs the gun a level, not all of it (arsenal.ts).
+    this.loseGunLevel()
     this.shieldT = 0
     this.tractorT = 0
     this.fireCd = 999
@@ -3558,8 +3559,7 @@ export class Game {
     }
     this.lives -= 1
     this.player.dual = false
-    this.weapon = "pulse"
-    this.weaponT = 0
+    this.loseGunLevel()
     this.shieldT = 0
     this.tractorT = 0
     if (this.lives <= 0) {
