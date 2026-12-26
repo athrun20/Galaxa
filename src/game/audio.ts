@@ -1,4 +1,5 @@
 import { asset } from "./asset"
+import { type Boom, type Gun, PunchKit } from "./audio-punch"
 
 type Theme = "ode" | "reef" | "swing" | "grand" | "minuet" | "off"
 
@@ -197,6 +198,8 @@ export class Sfx {
   private music: GainNode | null = null
   private sfx: GainNode | null = null
   private noiseBuf: AudioBuffer | null = null
+  // The everyday arcade sounds (audio-punch.ts).
+  private kit: PunchKit | null = null
   // A second of steady noise, for long rumbles (made the first time it's needed).
   private rumbleBuf: AudioBuffer | null = null
   // The sun's roar (see roar()): its volume and filter while it plays, how to
@@ -234,7 +237,16 @@ export class Sfx {
         music.gain.value = 0.68
         sfx.gain.value = 1.35
         music.connect(master)
-        sfx.connect(master)
+        // A gentle limiter on the sound effects, so a pile of explosions
+        // can't clip.
+        const limit = ctx.createDynamicsCompressor()
+        limit.threshold.value = -8
+        limit.knee.value = 4
+        limit.ratio.value = 10
+        limit.attack.value = 0.002
+        limit.release.value = 0.12
+        sfx.connect(limit)
+        limit.connect(master)
         master.connect(ctx.destination)
         const len = Math.floor(ctx.sampleRate * 0.25)
         const buf = ctx.createBuffer(1, len, ctx.sampleRate)
@@ -248,6 +260,7 @@ export class Sfx {
         this.music = music
         this.sfx = sfx
         this.noiseBuf = buf
+        this.kit = new PunchKit(ctx, sfx, () => this.sfxOn)
       }
       if (this.ctx.state === "suspended") void this.ctx.resume()
       this.heard = true
@@ -546,16 +559,20 @@ export class Sfx {
     const t = this.ctx.currentTime
     if (t < this.shotEar) return
     this.shotEar = t + 0.045
-    const f = 1180 + Math.random() * 160
-    this.blip(f, t, 0.032, "square", 0.16, this.sfx, f * 0.45)
+    this.kit?.shot("pulse", 1)
     this.pulseMusic(0.76, 0.14)
+  }
+
+  // The player's gun firing: each weapon and level has its own sound.
+  gun(gun: Gun, lv: number) {
+    if (!this.sfx || !this.ctx) return
+    this.kit?.shot(gun, lv)
+    this.pulseMusic(gun === "lance" ? 0.78 : 0.76, gun === "lance" ? 0.16 : 0.14)
   }
 
   lance() {
     if (!this.sfx) return
-    const t = this.now()
-    this.blip(220, t, 0.09, "sawtooth", 0.04, this.sfx, 90)
-    this.blip(880, t, 0.06, "square", 0.05, this.sfx, 1760)
+    this.kit?.shot("lance", 1)
     this.pulseMusic(0.78, 0.16)
   }
 
@@ -725,29 +742,11 @@ export class Sfx {
   }
 
   bossHit() {
-    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
-    const t = this.ctx.currentTime
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noiseBuf
-    src.playbackRate.value = 0.5
-    const g = this.ctx.createGain()
-    g.gain.setValueAtTime(0.28, t)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
-    src.connect(g)
-    g.connect(this.sfx)
-    src.start(t)
-    src.stop(t + 0.18)
-    src.onended = () => {
-      src.disconnect()
-      g.disconnect()
-    }
-    this.blip(160, t, 0.12, "square", 0.12, this.sfx, 60)
-    this.blip(720, t + 0.02, 0.07, "square", 0.08, this.sfx, 180)
+    this.kit?.bossHit()
   }
 
   bossTap() {
-    if (!this.sfx) return
-    this.blip(280, this.now(), 0.04, "square", 0.08, this.sfx, 140)
+    this.kit?.tap()
   }
 
   phase() {
@@ -1439,39 +1438,19 @@ export class Sfx {
     }
   }
 
-  // A weapon's top level running out: a short falling tone.
+  // A weapon's top level running out: three falling notes.
   powerDown() {
-    if (!this.ctx || !this.sfx || !this.sfxOn) return
-    const t = this.ctx.currentTime
-    try {
-      this.voice("triangle", 880, 330, t, 0.25, 0.03, 0.01)
-    } catch {
-      /* sound must never break the game */
-    }
+    this.kit?.powerDown()
   }
 
   // The Nova charged: a bright rising chime.
   novaReady() {
-    if (!this.ctx || !this.sfx || !this.sfxOn) return
-    const t = this.ctx.currentTime
-    try {
-      for (let i = 0; i < 4; i++) this.voice("triangle", 660 * Math.pow(1.26, i), 660 * Math.pow(1.26, i), t + i * 0.07, 0.16, 0.035, 0.005)
-    } catch {
-      /* sound must never break the game */
-    }
+    this.kit?.novaReady()
   }
 
-  // The Nova going off: a deep whoomph and a shimmering sweep.
+  // The Nova going off: a crack, a deep boom and sparkles.
   shipNova() {
-    if (!this.ctx || !this.sfx || !this.sfxOn) return
-    const t = this.ctx.currentTime
-    try {
-      this.voice("sine", 120, 30, t, 0.8, 0.12, 0.005)
-      this.noiseBand(t, 0.9, 0.08, 6000, 800, 1, "lowpass", 0.01)
-      this.voice("sawtooth", 200, 1600, t, 0.5, 0.03, 0.01)
-    } catch {
-      /* sound must never break the game */
-    }
+    this.kit?.nova()
   }
 
   // A drone sidestepping a shot: a quick thruster zip.
@@ -2637,31 +2616,12 @@ export class Sfx {
     })()
   }
 
-  explode(big: boolean) {
-    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noiseBuf
-    src.playbackRate.value = (big ? 0.7 : 1) + Math.random() * 0.25
-    const g = this.ctx.createGain()
-    const t = this.ctx.currentTime
-    const dur = big ? 0.28 : 0.14
-    g.gain.setValueAtTime(big ? 0.26 : 0.16, t)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    src.connect(g)
-    g.connect(this.sfx)
-    src.start(t)
-    src.stop(t + dur)
-    src.onended = () => {
-      src.disconnect()
-      g.disconnect()
-    }
-    this.blip(big ? 90 : 140, t, dur, "triangle", big ? 0.12 : 0.07, this.sfx, 40)
+  explode(big: boolean, size: Exclude<Boom, "big"> = "small") {
+    this.kit?.boom(big ? "big" : size)
   }
 
   playerDie() {
-    this.explode(true)
-    if (!this.sfx) return
-    this.blip(420, this.now(), 0.45, "square", 0.14, this.sfx, 55)
+    this.kit?.playerDie()
   }
 
   dive() {
@@ -2770,23 +2730,16 @@ export class Sfx {
     this.blip(660, t + 0.24, 0.16, "square", 0.05, this.sfx, 220)
   }
 
-  powerup() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[660, 880, 1175, 1320].forEach((f, i) => this.blip(f, t + i * 0.055, 0.08, "square", 0.09, bus))
+  powerup(lv = 1) {
+    this.kit?.powerup(lv)
   }
 
   shield() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[784, 988, 1318].forEach((f, i) => this.blip(f, t + i * 0.05, 0.09, "square", 0.045, bus))
+    this.kit?.shieldOn()
   }
 
   shieldHit() {
-    if (!this.sfx) return
-    this.blip(1480, this.now(), 0.05, "square", 0.03, this.sfx, 620)
+    this.kit?.shieldHit()
   }
 
   tractor() {
@@ -2804,56 +2757,24 @@ export class Sfx {
   }
 
   bomb() {
-    if (!this.ctx || !this.sfx || !this.noiseBuf || !this.sfxOn) return
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noiseBuf
-    src.playbackRate.value = 0.42
-    const g = this.ctx.createGain()
-    const t = this.ctx.currentTime
-    g.gain.setValueAtTime(0.2, t)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48)
-    src.connect(g)
-    g.connect(this.sfx)
-    src.start(t)
-    src.stop(t + 0.48)
-    src.onended = () => {
-      src.disconnect()
-      g.disconnect()
-    }
-    this.blip(150, t, 0.36, "triangle", 0.08, this.sfx, 36)
-    this.blip(520, t + 0.06, 0.14, "square", 0.04, this.sfx, 1040)
+    this.kit?.bomb()
   }
 
   rescue() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[523, 659, 784, 1046].forEach((f, i) => this.blip(f, t + i * 0.07, 0.1, "square", 0.05, bus))
+    this.kit?.rescue()
   }
 
   extra() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[392, 523, 659, 784].forEach((f, i) => this.blip(f, t + i * 0.08, 0.1, "square", 0.05, bus))
+    this.kit?.extra()
   }
 
   fanfare() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[262, 330, 392, 523].forEach((f, i) => this.blip(f, t + i * 0.11, 0.14, "square", 0.05, bus))
+    this.kit?.fanfare()
   }
 
-  // A milestone: a bright rising arpeggio with a sparkle on top and a
-  // ringing chord to finish.
+  // A milestone: a rising run with a sparkle and a ringing chord.
   milestone() {
-    const bus = this.sfx
-    if (!bus || !this.sfxOn) return
-    const t = this.now()
-    ;[523, 659, 784, 1046, 1318].forEach((f, i) => this.blip(f, t + i * 0.075, 0.14, "square", 0.05, bus))
-    ;[1568, 2093, 2637].forEach((f, i) => this.blip(f, t + 0.42 + i * 0.05, 0.1, "triangle", 0.035, bus))
-    ;[523, 659, 784, 1046].forEach((f) => this.blip(f, t + 0.6, 0.7, "triangle", 0.03, bus))
+    this.kit?.milestone()
   }
 
   mission() {
@@ -2935,22 +2856,29 @@ export class Sfx {
   }
 
   startJingle() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[220, 277, 330, 440].forEach((f, i) => this.blip(f, t + i * 0.09, 0.12, "square", 0.05, bus))
+    this.kit?.startJingle()
   }
 
   gameOver() {
-    const bus = this.sfx
-    if (!bus) return
-    const t = this.now()
-    ;[392, 330, 262, 196, 130].forEach((f, i) => this.blip(f, t + i * 0.14, 0.16, "square", 0.05, bus))
+    this.kit?.gameOver()
   }
 
   combo(step: number) {
-    if (!this.sfx) return
-    this.blip(480 + step * 55, this.now(), 0.07, "square", 0.04, this.sfx)
+    this.kit?.combo(step)
+  }
+
+  // An armoured enemy taking a hit that doesn't kill it.
+  clank() {
+    this.kit?.clank()
+  }
+
+  // A small pickup that isn't a weapon.
+  pickup() {
+    this.kit?.pickup()
+  }
+
+  shieldOff() {
+    this.kit?.shieldOff()
   }
 
   warning() {
