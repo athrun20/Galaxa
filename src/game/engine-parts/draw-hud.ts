@@ -65,8 +65,10 @@ export const drawHudMethods = {
       const lv = this.gunLevel()
       const label = (this.weapon === "spread" ? "SPR" : this.weapon === "lance" ? "LNC" : "RPD") + (lv > 1 ? String(lv) : "")
       const color = this.gemColor(this.weapon)
-      drawText(ctx, label, W / 2, 182, color, "center")
-      meter(color, this.weaponT / WEAPON_TIME, 178)
+      // (Only level 3 runs down: its time, flashing as it runs out.)
+      const ending = lv >= 3 && this.weaponT < 3 && Math.floor(this.time * 8) % 2 === 0
+      drawText(ctx, label, W / 2, 182, ending ? "#f4f4f4" : color, "center")
+      if (lv >= 3 && Number.isFinite(this.weaponT)) meter(color, clamp(this.weaponT / WEAPON_TIME, 0, 1), 178)
     } else if (this.shieldT > 0) {
       drawText(ctx, "SHD", W / 2, 182, "#3ee0ff", "center")
     } else if (this.tractorT > 0) {

@@ -171,7 +171,9 @@ export const GEM_BAG: GemKind[] = [
   "rapid",
   "bomb",
 ]
-export const WEAPON_TIME = 14
+// How long a weapon at its top level (3) stays there before dropping back
+// to level 2 (levels 1 and 2 last until a ship is lost: arsenal.ts).
+export const WEAPON_TIME = 15
 export const SHIELD_TIME = 6
 export const TRACTOR_TIME = 12
 export const DOWN_WAIT = 2.5

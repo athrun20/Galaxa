@@ -4,10 +4,13 @@ import { H, W, clamp } from "./shared"
 
 /* The ship's arsenal on top of its guns:
    - Weapon levels. Picking up the weapon you already have levels it up, to
-     3 at most (and refills its time): spread fans out wider and fires
-     faster, the lance doubles up and then hits wider, rapid fire splits
-     into twin streams and then fires faster still. Glowing pods on the
-     ship's wings show the level.
+     3 at most: spread fans out wider and fires faster, the lance doubles up
+     and then hits wider, rapid fire splits into twin streams and then fires
+     faster still. Glowing pods on the ship's wings show the level. Picking
+     up a different weapon switches to it at level 1. Levels 1 and 2 are
+     kept until a ship is lost (which costs one level); level 3 is on a
+     timer, dropping back to level 2 when it runs out, unless another of the
+     same weapon tops it up.
    - The Nova. Every enemy shot down charges a meter; when it's full, the
      Nova button (or X / Shift / K, or a pad's B button) unleashes a blast of
      light from the ship that destroys every regular enemy on screen, wipes
@@ -87,6 +90,31 @@ export const arsenalMethods = {
       this.novaRing += dt
       if (this.novaRing >= NOVA_RING) this.novaRing = -1
     }
+  },
+
+  // Level 3 running out: back to level 2, kept.
+  topLevelEnds(this: Game): void {
+    if (this.weapon !== "spread" && this.weapon !== "lance" && this.weapon !== "rapid") {
+      this.weapon = "pulse"
+      this.weaponT = 0
+      return
+    }
+    this.weaponLv = Math.max(1, Math.min(2, this.weaponLv - 1))
+    this.weaponT = Number.POSITIVE_INFINITY
+    this.popup(this.player.x, this.player.y - 16, `${this.weapon.toUpperCase()} ${this.weaponLv}`, "#a0a8b8")
+    this.sfx.powerDown()
+  },
+
+  // A ship lost: the gun drops a level (from level 1, back to the plain gun).
+  loseGunLevel(this: Game): void {
+    if ((this.weapon === "spread" || this.weapon === "lance" || this.weapon === "rapid") && this.weaponLv > 1) {
+      this.weaponLv -= 1
+      this.weaponT = Number.POSITIVE_INFINITY
+      return
+    }
+    this.weapon = "pulse"
+    this.weaponT = 0
+    this.weaponLv = 1
   },
 
   // Picking up a weapon: the same one levels it up.

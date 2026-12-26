@@ -1439,6 +1439,17 @@ export class Sfx {
     }
   }
 
+  // A weapon's top level running out: a short falling tone.
+  powerDown() {
+    if (!this.ctx || !this.sfx || !this.sfxOn) return
+    const t = this.ctx.currentTime
+    try {
+      this.voice("triangle", 880, 330, t, 0.25, 0.03, 0.01)
+    } catch {
+      /* sound must never break the game */
+    }
+  }
+
   // The Nova charged: a bright rising chime.
   novaReady() {
     if (!this.ctx || !this.sfx || !this.sfxOn) return
