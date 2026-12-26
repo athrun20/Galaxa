@@ -66,6 +66,7 @@ import { type IceChunk, type LeviIceMethods, type LeviSeaMethods, type SeaCrack,
 import { type Flare, SUN_DIVE, SUN_DIVE_FROM, type SunfireMethods, sunfireMethods } from "./engine-parts/sunfire"
 import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo, type Wingman } from "./engine-parts/events"
 import { skinFor } from "./enemy-skins"
+import { type EnemyTrickMethods, enemyTrickMethods } from "./engine-parts/enemytricks"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -594,6 +595,13 @@ export class Game {
   // whether fire was held last frame, where the ship was when grabbed, and
   // where the Phoenix and the ship were when it broke free.
   heistBreak = -1
+  // The Solar Furnace's snipers (enemytricks.ts): the commander taking aim
+  // (-1 none), the wait before the next one, the aim left, and its target.
+  snipeId = -1
+  snipeT = 4
+  snipeCharge = 0
+  snipeX = 80
+  snipeY = 166
   heistMeter = 0
   heistHeld = false
   heistGrabX = 80
@@ -1791,6 +1799,7 @@ export class Game {
     this.updateBullets(dt)
     this.updateFuses(dt)
     this.updateEnemies(dt)
+    this.tickTricks(dt)
     this.updateRescue(dt)
     this.updateGem(dt)
     this.collide()
@@ -2678,7 +2687,7 @@ export class Game {
       if (this.shootEvents(b)) continue
       if (this.shootGhost(b)) continue
       for (const e of this.enemies) {
-        if (!e.alive || e.state === "wait" || e.fuse >= 0) continue
+        if (!e.alive || e.state === "wait" || e.fuse >= 0 || this.trickUntouchable(e)) continue
         if (e.kind === "mega" && !this.bossEntered) continue
         const levi = e.kind === "mega" && e.pattern === 4
         if (e.kind === "mega" && e.pattern === 7 && this.stage === 30) {
@@ -2838,7 +2847,7 @@ export class Game {
       return
     }
     for (const e of this.enemies) {
-      if (!e.alive || e.fuse >= 0 || e.state !== "dive" || e.diveDelay > 0 || e.y < 130) continue
+      if (!e.alive || e.fuse >= 0 || e.state !== "dive" || e.diveDelay > 0 || e.y < 130 || this.trickUntouchable(e)) continue
       if (this.twinScripted && e.capture) continue
       const ew = e.kind === "boss" ? 5 : 3
       if (Math.abs(e.x - this.player.x) < phw + ew && Math.abs(e.y - this.player.y) < 8) {
@@ -2938,6 +2947,8 @@ export class Game {
       this.killEnemy(e, true)
       return
     }
+    // A world's trick taking the hit (the Frost Sector's ice shells).
+    if (e.kind !== "mega" && this.trickHit(e)) return
     if (e.hp > 1) {
       e.hp -= 1
       e.hurt = 0.16
@@ -3007,6 +3018,7 @@ export class Game {
       if (e.kind !== "mega") this.kills += 1
       this.popup(e.x, e.y - 2, String(gained))
       if (e.kind === "cinder") this.burstCinder(e)
+      this.trickDeath(e)
       if (e.kind === "butterfly" && !this.firstGemDropped) {
         // The first winged enemy shot down in a run always drops a spread gun,
         // so new players see a power-up early. (If a gem is already falling, the next one does.)
@@ -5328,6 +5340,7 @@ export interface Game
     MagmaLifeMethods,
     TitanForgeMethods,
     PhoenixHeistMethods,
+    EnemyTrickMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5348,4 +5361,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
