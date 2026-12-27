@@ -768,22 +768,16 @@ export const drawWorldMethods = {
       ctx.fillStyle = "#f4fbff"
       ctx.fillRect(sx, sy, 2, 1)
     }
+    // The cover: the Phoenix's far-off shadow, the planet and moon, the
+    // parading formation with its divers, and the ship (title-cover.ts).
+    this.drawTitleShadow(ctx)
     this.drawTitlePlanet(ctx)
     this.drawTitleMoon(ctx)
-    const drift = Math.sin(this.time * 0.7) * 8
-    const kinds = [this.sprites.boss, this.sprites.bee] as const
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 4; col++) {
-        const spr = kinds[row]
-        if (!spr) continue
-        const x = Math.round(20 + col * 30 + drift * (row === 0 ? 1 : -0.55) - spr.width / 2)
-        const y = Math.round(44 + row * 15 - spr.height / 2)
-        if (x > -8 && x < W) this.stamp(ctx, spr, x, y, spr.width, spr.height)
-      }
-    }
     const bob = Math.sin(this.time * 1.7) * 1.2
     const sway = Math.sin(this.time * 0.9) * 1.5
-    this.drawTitleShip(ctx, 108 + sway, 124 + bob, this.twin)
+    const shipX = this.titleShipX(108 + sway)
+    this.drawTitleCover(ctx, shipX, 124 + bob)
+    this.drawTitleShip(ctx, shipX, 124 + bob, this.twin)
   },
 
   drawTitleMoon(this: Game, ctx: CanvasRenderingContext2D): void {
