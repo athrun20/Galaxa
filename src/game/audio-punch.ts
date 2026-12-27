@@ -458,11 +458,22 @@ export class PunchKit {
     ;[880, 660, 440].forEach((f, i) => this.note({ f, to: f * 0.85, t: t + i * 0.08, d: 0.1, v: 0.06, wave: 0.25 }))
   }
 
+  // A firework bursting: a soft, high shimmer (no buzzy pulse waves).
+  sparkle() {
+    const t = this.now
+    const f = 2200 + Math.random() * 900
+    this.note({ f, to: f * 1.1, t, d: 0.09, v: 0.018, wave: "triangle", a: 0.004 })
+    this.note({ f: f * 1.5, t: t + 0.03, d: 0.08, v: 0.012, wave: "triangle", a: 0.004 })
+    this.noise({ t, d: 0.12, v: 0.015, rate: 1, soft: true, filter: "highpass", freq: 6000 })
+  }
+
+  // The chain counter ticking up as kills link together: a soft rising
+  // two-note chime.
   combo(step: number) {
     const t = this.now
     const f = 520 * 2 ** (Math.min(step, 18) / 12)
-    this.note({ f, t, d: 0.05, v: 0.05, wave: 0.25, a: 0 })
-    this.note({ f: f * 1.5, t: t + 0.045, d: 0.08, v: 0.05, wave: 0.25, a: 0 })
+    this.note({ f, t, d: 0.06, v: 0.05, wave: "triangle", a: 0.003 })
+    this.note({ f: f * 1.5, t: t + 0.045, d: 0.09, v: 0.045, wave: "triangle", a: 0.003 })
     if (step >= 10) this.note({ f: f * 3, t: t + 0.09, d: 0.08, v: 0.025, wave: "triangle" })
   }
 
