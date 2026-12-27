@@ -155,6 +155,9 @@ export type Gem = { x: number; y: number; vx: number; vy: number; kind: GemKind;
 export type PKind = "ember" | "shell" | "spark" | "mote"
 
 export const GEMS: GemKind[] = ["spread", "lance", "rapid", "shield", "bomb", "tractor"]
+// The chance a gem is the gun you're already holding, before the bag's own
+// pick (which can land on it too): about half of all drops end up a match.
+export const SAME_GUN_CHANCE = 0.33
 export const GEM_BAG: GemKind[] = [
   "spread",
   "spread",

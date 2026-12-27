@@ -10,7 +10,7 @@
 //   engine-parts/draw-*.ts       drawing: world/backgrounds, playfield, bosses, HUD
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
-import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
+import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAME_GUN_CHANCE, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
 import { PHOENIX_BURST, PHOENIX_FALL, PHOENIX_IMPACT, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
@@ -2672,10 +2672,11 @@ export class Game {
     const bossUp = this.wave === "boss" || this.enemies.some((e) => e.alive && e.kind === "mega")
     const bag = bossUp ? GEM_BAG.filter((item) => item !== "bomb") : GEM_BAG
     let kind = bag[Math.floor(Math.random() * bag.length)] ?? "spread"
-    if (kind === this.weapon) {
-      const others = bag.filter((item) => item !== this.weapon)
-      kind = others[Math.floor(Math.random() * others.length)] ?? "lance"
-    }
+    // Holding a gun, a drop leans toward that same gun, so it can be levelled
+    // up (or level 3's timer topped up): about half of all drops, counting
+    // the ones the bag gives anyway.
+    const gun = this.weapon
+    if ((gun === "spread" || gun === "lance" || gun === "rapid") && Math.random() < SAME_GUN_CHANCE) kind = gun
     this.gem = { x, y, vx: 0, vy: 32, kind, alive: true, t: 0 }
     this.showTip("gem", "Catch the falling gem to power up your ship!")
   }
