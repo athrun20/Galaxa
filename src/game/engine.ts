@@ -68,6 +68,7 @@ import { type EventMethods, eventMethods, type Meteor, type RescuePod, type Ufo,
 import { skinFor } from "./enemy-skins"
 import { type EnemyTrickMethods, enemyTrickMethods } from "./engine-parts/enemytricks"
 import { type ArsenalMethods, arsenalMethods } from "./engine-parts/arsenal"
+import { type TitleCoverMethods, titleCoverMethods } from "./engine-parts/title-cover"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -5395,6 +5396,7 @@ export interface Game
     PhoenixHeistMethods,
     EnemyTrickMethods,
     ArsenalMethods,
+    TitleCoverMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5415,4 +5417,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, arsenalMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, arsenalMethods, titleCoverMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

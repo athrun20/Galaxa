@@ -11,8 +11,7 @@ const DEPTH_KM: Record<number, string> = { 16: "5.0", 17: "3.8", 18: "2.5", 19: 
 
 export const drawHudMethods = {
   drawTitleHud(this: Game, ctx: CanvasRenderingContext2D): void {
-    drawText(ctx, "GALAXA", W / 2 + 1, 8, "#ff2bd6", "center", 4)
-    drawText(ctx, "GALAXA", W / 2, 7, "#7ef6ff", "center", 4)
+    this.drawTitleLogo(ctx)
     drawText(ctx, "SPACE ATTACK", W / 2, 30, "#ffb000", "center")
   },
 
