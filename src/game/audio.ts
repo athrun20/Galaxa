@@ -2707,13 +2707,15 @@ export class Sfx {
         continue
       }
       const rank = i === 0 ? 1 : 0.55
-      const vol = (0.03 + level * 0.045) * rank
-      const pitch = 460 + level * 920
+      // A soft, rounded whistle: lower and narrower in pitch than it was,
+      // with a gentle wobble instead of a hard on/off chop.
+      const vol = (0.035 + level * 0.05) * rank
+      const pitch = 380 + level * 560
       voice.osc.frequency.setTargetAtTime(pitch, now, 0.04)
       voice.flutter.frequency.setTargetAtTime(7 + level * 5, now, 0.08)
-      voice.lfo.frequency.setTargetAtTime(11 + level * 14, now, 0.05)
+      voice.lfo.frequency.setTargetAtTime(6 + level * 6, now, 0.05)
       voice.gain.gain.setTargetAtTime(vol, now, 0.03)
-      voice.depth.gain.setTargetAtTime(vol * 0.92, now, 0.03)
+      voice.depth.gain.setTargetAtTime(vol * 0.35, now, 0.03)
     }
   }
 
@@ -2736,20 +2738,27 @@ export class Sfx {
         const lfo = this.ctx.createOscillator()
         const depth = this.ctx.createGain()
         const gain = this.ctx.createGain()
-        osc.type = "square"
-        osc.frequency.value = 640
+        // The dive whistle: a triangle wave through a low-pass filter (a
+        // square wave buzzed), wobbled by a smooth sine rather than chopped.
+        osc.type = "triangle"
+        osc.frequency.value = 520
         flutter.type = "sine"
         flutter.frequency.value = 8
-        flutterDepth.gain.value = 70
-        lfo.type = "square"
-        lfo.frequency.value = 14
+        flutterDepth.gain.value = 40
+        lfo.type = "sine"
+        lfo.frequency.value = 7
+        const soften = this.ctx.createBiquadFilter()
+        soften.type = "lowpass"
+        soften.frequency.value = 1600
+        soften.Q.value = 0.5
         depth.gain.value = 0.0001
         gain.gain.value = 0.0001
         flutter.connect(flutterDepth)
         flutterDepth.connect(osc.frequency)
         lfo.connect(depth)
         depth.connect(gain.gain)
-        osc.connect(gain)
+        osc.connect(soften)
+        soften.connect(gain)
         gain.connect(this.sfx)
         const t = this.ctx.currentTime
         osc.start(t)
