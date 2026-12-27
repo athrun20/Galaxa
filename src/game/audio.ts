@@ -2752,10 +2752,9 @@ export class Sfx {
     this.blip(660, t + 0.1, 0.14, "square", 0.04, bus, 440)
   }
 
+  // A big firework bursting: a soft sparkle.
   crackle() {
-    if (!this.sfx) return
-    const f = 880 + Math.random() * 980
-    this.blip(f, this.now(), 0.045, "square", 0.022, this.sfx, f * 0.35)
+    this.kit?.sparkle()
   }
 
   bomb() {

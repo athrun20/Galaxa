@@ -4693,7 +4693,10 @@ export class Game {
   }
 
   bloom(x: number, y: number, color: string, big: boolean, form = 0) {
-    this.sfx.crackle()
+    // Only the big fireworks (bosses, celebrations) make a sound; an
+    // ordinary kill's firework stays silent, so its explosion is the only
+    // thing you hear.
+    if (big) this.sfx.crackle()
     this.fillBurst(x, y, color, big, form)
     if (big && form !== 4) this.fillBurst(x, y, "#f4f4f4", false, form === 2 ? 2 : 1)
   }
