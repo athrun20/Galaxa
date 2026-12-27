@@ -1830,10 +1830,7 @@ export class Game {
       if (this.weaponT <= 0) this.topLevelEnds()
     }
     this.tickArsenal(dt)
-    if (this.shieldT > 0) {
-      this.shieldT = Math.max(0, this.shieldT - dt)
-      if (this.shieldT === 0 && this.player.alive) this.sfx.shieldOff()
-    }
+    if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt)
     if (this.shieldFlash > 0) this.shieldFlash = Math.max(0, this.shieldFlash - dt)
     if (this.tractorT > 0 && !this.gem?.alive) this.tractorT = Math.max(0, this.tractorT - dt)
     this.tickHeat(dt)
@@ -2000,7 +1997,8 @@ export class Game {
     this.muzzle = weapon === "lance" ? 0.09 : 0.07
     this.shotAt = this.time
     this.wingFire()
-    this.sfx.gun(weapon === "spread" || weapon === "lance" || weapon === "rapid" ? weapon : "pulse", lv)
+    if (weapon === "lance") this.sfx.lance()
+    else this.sfx.shoot()
   }
 
   arm(x: number, y: number, vx: number, vy: number, style: Weapon, pierce = false) {
@@ -2577,7 +2575,7 @@ export class Game {
       drop.alive = false
       this.heat = Math.max(0, this.heat - 38)
       this.popup(drop.x, drop.y - 8, "COOL", "#7ee0ff")
-      this.sfx.pickup()
+      this.sfx.powerup()
       return
     }
     if (drop.y > H + 8) drop.alive = false
@@ -2600,7 +2598,7 @@ export class Game {
       if (lv > 1 || !this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, label, this.gemColor(kind))
       if (lv > 1 && lv < 3) this.showTip("levels", "Grab the same weapon again to power it up! You keep it until you lose a ship.")
       if (lv >= 3) this.showTip("maxlevel", "Level 3 lasts 15 seconds, then drops to level 2. Grab the same weapon again to keep it charged!")
-      this.sfx.powerup(lv)
+      this.sfx.powerup()
       this.sfx.say(kind)
     } else if (kind === "shield") {
       this.shieldT = SHIELD_TIME
@@ -3007,7 +3005,7 @@ export class Game {
         this.sfx.bossHit()
         if (e.hp <= 2) this.sfx.screech()
       } else {
-        this.sfx.clank()
+        this.sfx.explode(false)
       }
       this.hitstop = e.kind === "mega" ? 0.045 : 0.02
       this.bump(e.kind === "mega" ? 0.34 : 0.08)
@@ -3201,7 +3199,7 @@ export class Game {
     } else if (scored && this.envId === "sun") {
       this.heat = 0
     }
-    this.sfx.explode(big, e.kind === "butterfly" || e.kind === "pod" || e.kind === "miner" || e.kind === "dancer" ? "mid" : "small")
+    this.sfx.explode(big)
     this.hitstop = e.kind === "mega" ? 0.12 : e.kind === "boss" || e.kind === "pod" ? 0.06 : 0.03
     this.bump(e.kind === "mega" ? 1 : e.kind === "boss" ? 0.28 : e.kind === "pod" ? 0.12 : 0.05)
     if (e.kind === "pod" && scored) {
@@ -4693,9 +4691,8 @@ export class Game {
   }
 
   bloom(x: number, y: number, color: string, big: boolean, form = 0) {
-    // Only the big fireworks (bosses, celebrations) make a sound; an
-    // ordinary kill's firework stays silent, so its explosion is the only
-    // thing you hear.
+    // Only the big fireworks (bosses, celebrations) crackle; an ordinary
+    // kill's firework stays silent, so its explosion is the only thing heard.
     if (big) this.sfx.crackle()
     this.fillBurst(x, y, color, big, form)
     if (big && form !== 4) this.fillBurst(x, y, "#f4f4f4", false, form === 2 ? 2 : 1)
