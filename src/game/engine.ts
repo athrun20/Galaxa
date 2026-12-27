@@ -3472,8 +3472,8 @@ export class Game {
     if (this.twinPhase === "dock" || this.twinPhase === "captured" || this.twinPhase === "grab") this.cancelTwin()
     this.player.dual = false
     this.twinReward = false
-    // Losing a ship costs the gun a level, not all of it (arsenal.ts).
-    this.loseGunLevel()
+    // Losing a ship takes you back to the plain gun (arsenal.ts).
+    this.loseGun()
     this.shieldT = 0
     this.tractorT = 0
     this.fireCd = 999
@@ -3561,7 +3561,7 @@ export class Game {
     }
     this.lives -= 1
     this.player.dual = false
-    this.loseGunLevel()
+    this.loseGun()
     this.shieldT = 0
     this.tractorT = 0
     if (this.lives <= 0) {

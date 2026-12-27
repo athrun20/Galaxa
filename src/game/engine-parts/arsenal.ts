@@ -8,7 +8,8 @@ import { type Enemy, H, W, clamp } from "./shared"
      and then hits wider, rapid fire splits into twin streams and then fires
      faster still. Glowing pods on the ship's wings show the level. Picking
      up a different weapon switches to it at level 1. Levels 1 and 2 are
-     kept until a ship is lost (which costs one level); level 3 is on a
+     kept until a ship is lost (which takes you back to the plain gun);
+     level 3 is on a
      timer, dropping back to level 2 when it runs out, unless another of the
      same weapon tops it up.
    - The Nova. Every enemy shot down charges a meter; when it's full, the
@@ -151,13 +152,8 @@ export const arsenalMethods = {
     this.sfx.powerDown()
   },
 
-  // A ship lost: the gun drops a level (from level 1, back to the plain gun).
-  loseGunLevel(this: Game): void {
-    if ((this.weapon === "spread" || this.weapon === "lance" || this.weapon === "rapid") && this.weaponLv > 1) {
-      this.weaponLv -= 1
-      this.weaponT = Number.POSITIVE_INFINITY
-      return
-    }
+  // A ship lost: back to the plain gun, at level 1.
+  loseGun(this: Game): void {
     this.weapon = "pulse"
     this.weaponT = 0
     this.weaponLv = 1
