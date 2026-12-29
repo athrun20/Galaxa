@@ -1,17 +1,17 @@
 import type { Game } from "@/game/engine"
 import { drawText } from "@/game/font"
-import { type Enemy, H, W, clamp } from "./shared"
+import { type Enemy, H, W, clamp, weaponTime } from "./shared"
 
 /* The ship's arsenal on top of its guns:
    - Weapon levels. Picking up the weapon you already have levels it up, to
      3 at most: spread fans out wider and fires faster, the lance doubles up
      and then hits wider, rapid fire splits into twin streams and then fires
      faster still. Glowing pods on the ship's wings show the level. Picking
-     up a different weapon switches to it at level 1. Levels 1 and 2 are
-     kept until a ship is lost (which takes you back to the plain gun);
-     level 3 is on a
-     timer, dropping back to level 2 when it runs out, unless another of the
-     same weapon tops it up.
+     up a different weapon switches to it at level 1. Every level runs on a
+     timer (30, 25 and 15 seconds: shared.ts); when it runs out the weapon
+     drops a level, and level 1 drops back to the plain gun. Catching the
+     same weapon levels it up and starts the new level's time. Losing a ship
+     takes you straight back to the plain gun.
    - The Nova. Every enemy shot down charges a meter; when it's full, the
      Nova button (or X / Shift / K, or a pad's B button) unleashes a blast of
      light from the ship that destroys every regular enemy on screen, wipes
@@ -139,16 +139,26 @@ export const arsenalMethods = {
     }
   },
 
-  // Level 3 running out: back to level 2, kept.
-  topLevelEnds(this: Game): void {
+  // A weapon level's time running out: down a level, or off at level 1.
+  weaponRunsOut(this: Game): void {
     if (this.weapon !== "spread" && this.weapon !== "lance" && this.weapon !== "rapid") {
       this.weapon = "pulse"
       this.weaponT = 0
       return
     }
-    this.weaponLv = Math.max(1, Math.min(2, this.weaponLv - 1))
-    this.weaponT = Number.POSITIVE_INFINITY
-    this.popup(this.player.x, this.player.y - 16, `${this.weapon.toUpperCase()} ${this.weaponLv}`, "#a0a8b8")
+    const name = this.weapon.toUpperCase()
+    if (this.weaponLv > 1) {
+      // Down a level, with that level's full time.
+      this.weaponLv = Math.min(2, this.weaponLv - 1)
+      this.weaponT = weaponTime(this.weaponLv)
+      this.popup(this.player.x, this.player.y - 16, this.weaponLv > 1 ? `${name} ${this.weaponLv}` : name, "#a0a8b8")
+    } else {
+      // Level 1 used up: back to the plain gun.
+      this.weapon = "pulse"
+      this.weaponT = 0
+      this.weaponLv = 1
+      this.popup(this.player.x, this.player.y - 16, `${name} OFF`, "#a0a8b8")
+    }
     this.sfx.powerDown()
   },
 

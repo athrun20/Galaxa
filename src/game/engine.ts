@@ -10,7 +10,7 @@
 //   engine-parts/draw-*.ts       drawing: world/backgrounds, playfield, bosses, HUD
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
-import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAME_GUN_CHANCE, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, WEAPON_TIME, type Wave, type Weapon, clamp, lerp } from "./engine-parts/shared"
+import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAME_GUN_CHANCE, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, type Wave, type Weapon, clamp, lerp, weaponTime } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
 import { PHOENIX_BURST, PHOENIX_FALL, PHOENIX_IMPACT, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
@@ -1051,7 +1051,7 @@ export class Game {
     })
     if (rules.perk === "spread" || rules.perk === "rapid" || rules.perk === "lance") {
       this.weapon = rules.perk
-      this.weaponT = Number.POSITIVE_INFINITY
+      this.weaponT = weaponTime(1)
       this.weaponLv = 1
     } else if (rules.perk === "shield") {
       this.shieldT = SHIELD_TIME
@@ -1826,10 +1826,10 @@ export class Game {
       return
     }
     if (this.flyby) this.tickFlyby(dt)
-    // Only a top-level weapon runs down (to level 2): arsenal.ts.
+    // Every weapon level runs down; at zero it drops a level (arsenal.ts).
     if (this.weapon !== "pulse") {
       this.weaponT -= dt
-      if (this.weaponT <= 0) this.topLevelEnds()
+      if (this.weaponT <= 0) this.weaponRunsOut()
     }
     this.tickArsenal(dt)
     if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt)
@@ -2594,12 +2594,13 @@ export class Game {
       // The same weapon again levels it up (arsenal.ts).
       const lv = this.levelWeapon(kind)
       this.weapon = kind
-      // Levels 1 and 2 are kept until a ship is lost; level 3 is on a timer.
-      this.weaponT = lv >= 3 ? WEAPON_TIME : Number.POSITIVE_INFINITY
+      // Each level runs on its own timer, started fresh on every catch.
+      this.weaponT = weaponTime(lv)
       const label = lv >= 3 ? `${kind.toUpperCase()} MAX` : lv > 1 ? `${kind.toUpperCase()} ${lv}` : kind.toUpperCase()
       if (lv > 1 || !this.cheerFirst("power", kind)) this.popup(this.player.x, this.player.y - 16, label, this.gemColor(kind))
-      if (lv > 1 && lv < 3) this.showTip("levels", "Grab the same weapon again to power it up! You keep it until you lose a ship.")
-      if (lv >= 3) this.showTip("maxlevel", "Level 3 lasts 15 seconds, then drops to level 2. Grab the same weapon again to keep it charged!")
+      if (lv === 1) this.showTip("weapontime", "Weapons run on a timer. Grab the same one again to power it up and refill its time!")
+      if (lv > 1 && lv < 3) this.showTip("levels", "Level up! Higher levels hit harder but run out sooner. Keep grabbing the same weapon!")
+      if (lv >= 3) this.showTip("maxlevel", "MAX level lasts 15 seconds, then drops a level. Grab the same weapon again to keep it charged!")
       this.sfx.powerup()
       this.sfx.say(kind)
     } else if (kind === "shield") {

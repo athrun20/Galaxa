@@ -174,10 +174,15 @@ export const GEM_BAG: GemKind[] = [
   "rapid",
   "bomb",
 ]
-// How long a weapon at its top level (3) stays there before dropping back
-// to level 2 (levels 1 and 2 last until a ship is lost, which takes you
-// back to the plain gun: arsenal.ts).
-export const WEAPON_TIME = 15
+// How long each weapon level lasts, in seconds, before it drops a level
+// (level 1 drops back to the plain gun). Catching the same weapon again
+// levels it up and starts the new level's time; the stronger the level, the
+// shorter it lasts. Level 1's time leaves room for two or three more drops,
+// so there's usually a chance to level up: arsenal.ts.
+export const WEAPON_TIMES = [0, 30, 25, 15] as const
+export function weaponTime(lv: number): number {
+  return WEAPON_TIMES[Math.max(1, Math.min(3, Math.floor(lv)))] ?? 15
+}
 export const SHIELD_TIME = 6
 export const TRACTOR_TIME = 12
 export const DOWN_WAIT = 2.5
