@@ -1021,7 +1021,8 @@ export class Game {
       this.continueRun()
       return
     }
-    if (this.mode === "title" && !this.introSeen && this.pickStage === 1) {
+    // A new game from stage 1 always opens with the intro (tap to skip).
+    if (this.mode === "title" && this.pickStage === 1) {
       this.startIntro("play")
       return
     }
