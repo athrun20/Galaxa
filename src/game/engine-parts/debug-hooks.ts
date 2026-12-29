@@ -1,5 +1,5 @@
 import type { Game } from "@/game/engine"
-import { GEMS, SHIELD_TIME, TRACTOR_TIME, W, WEAPON_TIME } from "./shared"
+import { GEMS, SHIELD_TIME, TRACTOR_TIME, W, weaponTime } from "./shared"
 
 declare global {
   interface Window {
@@ -246,7 +246,8 @@ export function installDebugHooks(game: Game): void {
     grant: (kind: string) => {
       if (kind === "spread" || kind === "lance" || kind === "rapid") {
         game.weapon = kind
-        game.weaponT = WEAPON_TIME
+        game.weaponT = weaponTime(1)
+        game.weaponLv = 1
       } else if (kind === "shield") {
         game.shieldT = SHIELD_TIME
         game.shieldFlash = 0.2
