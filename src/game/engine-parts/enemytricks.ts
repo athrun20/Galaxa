@@ -155,9 +155,12 @@ export const enemyTrickMethods = {
     return false
   },
 
-  // An enemy shot down with a trick for it (the beetles' acid).
+  // An enemy shot down with a trick for it (the beetles' acid). Only a
+  // diving beetle sprays it, like every other trick: one shot down while it
+  // still sits in the formation just bursts (so clearing the top rows
+  // doesn't fill the screen with slow acid).
   trickDeath(this: Game, e: Enemy): void {
-    if (this.envId === "grave" && e.kind === "butterfly" && this.wave === "swarm") {
+    if (this.envId === "grave" && e.kind === "butterfly" && this.wave === "swarm" && e.state === "dive") {
       this.armFoe(e.x - 2, e.y + 2, -18, 26, 1, "acid")
       this.armFoe(e.x + 2, e.y + 2, 18, 26, 1, "acid")
     }

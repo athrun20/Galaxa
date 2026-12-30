@@ -22,7 +22,8 @@ export type FireBird = { t: number; y: number; dir: number }
 const BOMB_WARN = 1.25
 const BOMB_LIE = 0.9
 const BOMB_HIT = 8
-const GEYSER_WARN = 1.0
+// The same warning as the bombs: long enough to see the ring and slide away.
+const GEYSER_WARN = 1.25
 const GEYSER_BLAST = 0.7
 const GEYSER_W = 6
 const GEYSER_TALL = 46
@@ -126,7 +127,7 @@ export const magmaLifeMethods = {
     if (n === 29 && quiet) {
       this.geyserNext -= dt
       if (this.geyserNext <= 0) {
-        this.geyserNext = 4 + Math.random() * 2.5
+        this.geyserNext = 5 + Math.random() * 2.5
         const x = clamp(this.player.x + (Math.random() - 0.5) * 30, 12, W - 12)
         this.geysers.push({ x, y: this.player.y + 10, t: 0 })
         this.sfx.geyserRumble()
