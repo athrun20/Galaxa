@@ -4,6 +4,7 @@ import "@fontsource/press-start-2p/latin-400.css"
 import { Game, H, W, type Hud } from "@/game/engine"
 import { sectorFor } from "@/game/sectors"
 import { dateLabel } from "@/game/daily"
+import { clockText } from "@/game/engine-parts/modes"
 import { SHIPS, goalText } from "@/game/ships"
 import { bake } from "@/game/sprites"
 import { noteGameMode } from "@/update-check"
@@ -57,11 +58,14 @@ const INITIAL: Hud = {
   shake: true,
   vibrate: null,
   novaReady: false,
+  runKind: "story",
+  rushBest: { bosses: 0, time: 0, score: 0 },
+  endlessBest: { stage: 0, score: 0 },
   stats: { games: 0, playSeconds: 0, bestStage: 0, enemies: 0, shipsLost: 0, bossKills: 0, gems: {}, dailies: 0, bosses: 0, best: 0 },
   scores: [],
 }
 
-type Panel = "menu" | "daily" | "ships" | "stats" | "stages" | "scores" | "help" | "options"
+type Panel = "menu" | "daily" | "rush" | "endless" | "ships" | "stats" | "stages" | "scores" | "help" | "options"
 
 const GEM_NAMES: Record<string, string> = { spread: "Spread", lance: "Lance", rapid: "Rapid", shield: "Shield", tractor: "Tractor", bomb: "Bomb" }
 
@@ -114,6 +118,8 @@ function statusLine(hud: Hud) {
   if (hud.naming) return "New high score. Slide Move to change the letter. Fire locks it."
   if (hud.mode === "paused") return "Paused."
   if (hud.mode === "gameover" && hud.daily) return `Game over. Daily Challenge score ${hud.score}.`
+  if (hud.mode === "gameover" && hud.runKind === "rush") return `Game over. Boss Rush score ${hud.score}.`
+  if (hud.mode === "gameover" && hud.runKind === "endless") return `Game over. Endless reached stage ${hud.stage}. Score ${hud.score}.`
   if (hud.mode === "gameover") return `Game over. Continue on stage ${hud.stage}. Score ${hud.score}.`
   if (hud.mode === "victory") return "Mission complete."
   if (hud.mode === "ready") return `Stage ${hud.stage}. Ready.`
@@ -318,7 +324,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
               <i />
             </span>
           )}
-          <span className="marquee-title">{hud.daily ? "DAILY" : "GALAXA"}</span>
+          <span className="marquee-title">{hud.daily ? "DAILY" : hud.runKind === "rush" ? "BOSS RUSH" : hud.runKind === "endless" ? "ENDLESS" : "GALAXA"}</span>
           {ended && !hud.naming ? (
             <button
               type="button"
@@ -375,6 +381,12 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   Daily Challenge
                 </button>
                 <div className="menu-grid">
+                  <button type="button" className="pxbtn" onClick={() => setPanel("rush")}>
+                    Boss Rush
+                  </button>
+                  <button type="button" className="pxbtn" onClick={() => setPanel("endless")}>
+                    Endless
+                  </button>
                   <button type="button" className="pxbtn" onClick={() => setPanel("stages")}>
                     Stage Select
                   </button>
@@ -418,6 +430,60 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   }}
                 >
                   Play Today&apos;s Challenge
+                </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "rush" && (
+              <>
+                <p className="panel-kicker">Boss Rush</p>
+                <p className="daily-rules">All seven bosses, back to back, from the Voidwing to the Phoenix. Three ships, no continues, and a clock running the whole way.</p>
+                <p className="daily-best">
+                  Best:{" "}
+                  <strong>
+                    {hud.rushBest.bosses === 0
+                      ? "not played yet"
+                      : hud.rushBest.bosses === 7
+                        ? `all 7 bosses in ${clockText(hud.rushBest.time)}`
+                        : `${hud.rushBest.bosses} of 7 bosses`}
+                  </strong>
+                </p>
+                <button
+                  type="button"
+                  className="pxbtn pxbtn-start"
+                  onClick={() => {
+                    setPanel("menu")
+                    gameRef.current?.startRush()
+                  }}
+                >
+                  Start Boss Rush
+                </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "endless" && (
+              <>
+                <p className="panel-kicker">Endless</p>
+                <p className="daily-rules">Every world, over and over. Beat the Phoenix and it all starts again on the next lap, harder each time. No continues. How far can you go?</p>
+                <p className="daily-best">
+                  Best:{" "}
+                  <strong>
+                    {hud.endlessBest.stage === 0 ? "not played yet" : `stage ${hud.endlessBest.stage}, ${hud.endlessBest.score.toLocaleString("en-US")} points`}
+                  </strong>
+                </p>
+                <button
+                  type="button"
+                  className="pxbtn pxbtn-start"
+                  onClick={() => {
+                    setPanel("menu")
+                    gameRef.current?.startEndless()
+                  }}
+                >
+                  Start Endless
                 </button>
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
@@ -679,7 +745,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                   gameRef.current?.start()
                 }}
               >
-                {hud.daily ? "Retry" : hud.mode === "gameover" ? "Continue" : "Again"}
+                {hud.daily || hud.runKind !== "story" ? "Retry" : hud.mode === "gameover" ? "Continue" : "Again"}
               </button>
             )}
           </div>

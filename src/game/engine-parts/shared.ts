@@ -58,6 +58,10 @@ export type Hud = {
   shake: boolean
   vibrate: boolean | null // null where the device can't vibrate
   novaReady: boolean // the Nova is charged (arsenal.ts)
+  // Boss Rush / Endless (modes.ts): the kind of run on, and each mode's bests.
+  runKind: "story" | "rush" | "endless"
+  rushBest: { bosses: number; time: number; score: number }
+  endlessBest: { stage: number; score: number }
   stats: {
     games: number
     playSeconds: number

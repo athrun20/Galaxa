@@ -69,6 +69,7 @@ import { skinFor } from "./enemy-skins"
 import { type EnemyTrickMethods, enemyTrickMethods } from "./engine-parts/enemytricks"
 import { type ArsenalMethods, arsenalMethods } from "./engine-parts/arsenal"
 import { type TitleCoverMethods, titleCoverMethods } from "./engine-parts/title-cover"
+import { type ModeMethods, type RunKind, modeMethods } from "./engine-parts/modes"
 
 export { W, H } from "./engine-parts/shared"
 export type { Mode, Hud } from "./engine-parts/shared"
@@ -121,6 +122,16 @@ export class Game {
   // Daily Challenge: today's rules while a daily run is on (null otherwise), its
   // seeded random numbers for gameplay, and the best daily score for that date.
   daily: DailyRules | null = null
+  // Boss Rush and Endless (modes.ts): which kind of run is on, the Endless
+  // lap (0 for the first), the rush's clock and bosses beaten, each mode's
+  // bests, and the stage picked before a mode started.
+  runKind: RunKind = "story"
+  lap = 0
+  rushClock = 0
+  rushBosses = 0
+  rushBest = { bosses: 0, time: 0, score: 0 }
+  endlessBest = { stage: 0, score: 0 }
+  pickBeforeMode = 1
   dailyRandom: (() => number) | null = null
   dailyBest: { date: string; score: number } = { date: "", score: 0 }
   pickBeforeDaily = 1
@@ -1012,6 +1023,12 @@ export class Game {
   }
 
   start() {
+    if (this.runKind !== "story" && (this.mode === "gameover" || this.mode === "victory")) {
+      // Boss Rush and Endless have no continues: Retry starts the mode again.
+      if (this.runKind === "rush") this.startRush()
+      else this.startEndless()
+      return
+    }
     if (this.daily && (this.mode === "gameover" || this.mode === "victory")) {
       // A daily run has no continues: Retry starts today's challenge again.
       this.startDaily()
@@ -1114,7 +1131,7 @@ export class Game {
     this.stats.games += 1
     if (this.mode === "victory" && this.nameOn) this.commitName()
     const freshRun = this.mode === "victory"
-    if (freshRun && !this.daily) this.pickStage = 1
+    if (freshRun && !this.daily && this.runKind === "story") this.pickStage = 1
     this.resetSwallow()
     for (const b of this.bullets) b.alive = false
     for (const p of this.particles) p.alive = false
@@ -1215,6 +1232,7 @@ export class Game {
 
   toTitle() {
     if (this.nameOn) this.commitName()
+    this.endMode()
     if (this.daily) {
       this.daily = null
       this.dailyRandom = null
@@ -1631,6 +1649,7 @@ export class Game {
       if (this.depthT > DEPTH_SHOW) this.depthT = -1
     }
     this.tickCheer(dt)
+    this.tickModes(dt)
     if (this.mode === "playing") {
       this.stats.playSeconds += dt
       if (this.stage > this.stats.bestStage) this.stats.bestStage = this.stage
@@ -3119,7 +3138,8 @@ export class Game {
       this.buzz([60, 40, 60, 40, 220])
       this.runClears += 1
       this.checkUnlocks()
-      this.pendingStage = this.isFinalStage() ? null : this.stage + 1
+      this.modeBossDown()
+      this.pendingStage = this.stageAfterBoss()
       this.bossState = "BOSS_DEFEATED"
       this.say(`[BOSS DEFEATED] stage=${this.stage}`)
       if (this.flow === "STAGE_ACTIVE") this.go("BOSS_WARNING")
@@ -3729,6 +3749,7 @@ export class Game {
     this.hyperdriveAuthorized = false
     this.hyperdriveActive = false
     this.recordDaily()
+    if (this.runKind !== "story") this.recordMode(true)
     this.mode = "victory"
     this.victoryT = 0
     this.endNext = 0
@@ -3749,12 +3770,17 @@ export class Game {
     this.prevLeft = true
     this.prevRight = true
     this.prevFire = true
-    this.nameOn = this.qualifies()
+    this.nameOn = this.runKind === "story" && this.qualifies()
     if (fresh) this.sfx.extra()
     this.persist()
     this.say(`[VICTORY] stage=${this.stage} score=${this.score} kills=${this.kills} bosses=${this.bossesDown}`)
-    // The ending cutscene plays first, then the GALAXA COMPLETE screen.
-    this.startEnding()
+    // The ending cutscene plays first, then the GALAXA COMPLETE screen (a
+    // Boss Rush goes straight to its own finishing screen).
+    if (this.runKind === "rush") {
+      this.sfx.fanfare()
+      this.finishEnding()
+      this.victoryT = 3.15
+    } else this.startEnding()
   }
 
   tickFinalRuin() {
@@ -3827,7 +3853,7 @@ export class Game {
       return
     }
     if (bossWave || (bossStage && this.bossDefeatProcessed)) {
-      if (this.isFinalStage()) {
+      if (this.endsRun()) {
         this.enterVictory()
         return
       }
@@ -4136,6 +4162,11 @@ export class Game {
     if (newStage > 35) {
       this.enterVictory()
       return
+    }
+    // Endless: past the Phoenix, round again on the next lap.
+    if (this.runKind === "endless" && newStage < oldStage) {
+      this.lap += 1
+      this.popup(W / 2, 90, `LAP ${this.lap + 1}`, "#ff6bf0")
     }
     this.say(`[ARRIVAL] ${oldStage} -> ${newStage}`)
     this.say(`[STAGE CHANGE] oldStage: ${oldStage} newStage: ${newStage} reason: HYPERDRIVE_ARRIVAL hyperdriveCompleted: true`)
@@ -4461,7 +4492,7 @@ export class Game {
   // between. Settings below blend between their easy and hard values with it, so
   // the game gets harder a little each stage instead of in big steps.
   ramp(from: number, to: number) {
-    return clamp((this.stage - from) / (to - from), 0, 1)
+    return clamp((this.diffStage() - from) / (to - from), 0, 1)
   }
 
   // Slows dives down (higher = slower).
@@ -4470,15 +4501,18 @@ export class Game {
   }
 
   diveCap() {
-    if (this.stage <= 3) return 1
-    if (this.stage <= 8) return 2
-    return 3
+    const s = this.diffStage()
+    if (s <= 3) return 1
+    if (s <= 8) return 2
+    // Endless laps past the first send one more diver at a time (up to 5).
+    return 3 + Math.min(2, this.lapHeat())
   }
 
   diveInterval() {
-    if (this.stage <= 2) return 2.5
-    if (this.stage <= 3) return 2.3
-    return lerp(2.8, 1.7, this.ramp(4, 25))
+    const s = this.diffStage()
+    if (s <= 2) return 2.5
+    if (s <= 3) return 2.3
+    return lerp(2.8, 1.7, this.ramp(4, 25)) / (1 + 0.12 * this.lapHeat())
   }
 
   chainBonus() {
@@ -4523,12 +4557,13 @@ export class Game {
 
   enterGameOver() {
     this.recordDaily()
+    if (this.runKind !== "story") this.recordMode(false)
     this.persist()
     this.mode = "gameover"
     this.bannerT = 0.45
     this.pickStage = this.stage
     if (this.score > this.high) this.high = this.score
-    this.nameOn = this.qualifies()
+    this.nameOn = this.runKind === "story" && this.qualifies()
     this.name = [0, 0, 0]
     this.nameAt = 0
     this.prevLeft = true
@@ -5241,7 +5276,7 @@ export class Game {
 
   emit() {
     const boardSig = this.board.map((row) => `${row.name}${row.score}`).join(",")
-    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${this.shakeOn ? 1 : 0}${this.vibrateOn ? 1 : 0}|${this.stats.games}|${this.nova >= 1 ? 1 : 0}|${boardSig}`
+    const sig = `${this.mode}|${this.score}|${this.high}|${this.lives}|${this.stage}|${this.pickStage}|${this.sfxOn ? 1 : 0}|${this.musicOn ? 1 : 0}|${this.nameOn ? 1 : 0}|${this.twin ? 2 : 1}|${this.autoFire ? 1 : 0}|${this.tip}|${this.tipKind}|${this.shipId}|${this.unlocked.join(",")}|${this.daily?.date ?? ""}|${this.dailyBest.date}:${this.dailyBest.score}|${this.shakeOn ? 1 : 0}${this.vibrateOn ? 1 : 0}|${this.stats.games}|${this.nova >= 1 ? 1 : 0}|${this.runKind}|${this.rushBest.bosses}:${this.rushBest.time}:${this.rushBest.score}|${this.endlessBest.stage}:${this.endlessBest.score}|${boardSig}`
     if (sig === this.lastSig) return
     this.lastSig = sig
     this.hooks.onHud({
@@ -5268,6 +5303,9 @@ export class Game {
       shake: this.shakeOn,
       vibrate: this.canVibrate ? this.vibrateOn : null,
       novaReady: this.nova >= 1,
+      runKind: this.runKind,
+      rushBest: { ...this.rushBest },
+      endlessBest: { ...this.endlessBest },
       stats: { ...this.stats, gems: { ...this.stats.gems }, bosses: this.bossesBeaten.length, best: this.high },
       scores: this.board.map((row) => ({ name: row.name, score: row.score })),
     })
@@ -5295,6 +5333,8 @@ export class Game {
         vibrate?: unknown
         stats?: unknown
         introSeen?: unknown
+        rushBest?: unknown
+        endlessBest?: unknown
       }
       if (typeof data.high === "number" && Number.isFinite(data.high)) {
         this.high = Math.max(0, Math.floor(data.high))
@@ -5333,6 +5373,15 @@ export class Game {
         }
       }
       if (typeof data.introSeen === "boolean") this.introSeen = data.introSeen
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0)
+      if (data.rushBest && typeof data.rushBest === "object") {
+        const r = data.rushBest as Record<string, unknown>
+        this.rushBest = { bosses: Math.min(7, Math.floor(num(r.bosses))), time: num(r.time), score: Math.floor(num(r.score)) }
+      }
+      if (data.endlessBest && typeof data.endlessBest === "object") {
+        const r = data.endlessBest as Record<string, unknown>
+        this.endlessBest = { stage: Math.floor(num(r.stage)), score: Math.floor(num(r.score)) }
+      }
       if (typeof data.shake === "boolean") this.shakeOn = data.shake
       if (typeof data.vibrate === "boolean") this.vibrateOn = data.vibrate
       if (data.stats && typeof data.stats === "object") {
@@ -5362,7 +5411,7 @@ export class Game {
     try {
       localStorage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest, shake: this.shakeOn, vibrate: this.vibrateOn, stats: this.stats, introSeen: this.introSeen }),
+        JSON.stringify({ version: 2, high: this.high, board: this.board, twin: this.twin, warpSeen: this.warpSeen, sfx: this.sfxOn, music: this.musicOn, autoFire: this.autoFire, tips: this.tipsSeen, ship: this.shipId, unlocked: this.unlocked, bosses: this.bossesBeaten, dailyBest: this.dailyBest, shake: this.shakeOn, vibrate: this.vibrateOn, stats: this.stats, introSeen: this.introSeen, rushBest: this.rushBest, endlessBest: this.endlessBest }),
       )
     } catch {
       /* private mode */
@@ -5400,6 +5449,7 @@ export interface Game
     EnemyTrickMethods,
     ArsenalMethods,
     TitleCoverMethods,
+    ModeMethods,
     LeviIceMethods,
     LeviSeaMethods,
     PhoenixSunMethods,
@@ -5420,4 +5470,4 @@ export interface Game
     DrawIceVoidBossesMethods,
     DrawHudMethods {}
 
-Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, arsenalMethods, titleCoverMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)
+Object.assign(Game.prototype, introMethods, endingMethods, flybyMethods, voidwingMethods, voidBossMethods, broodMethods, cloneMethods, eventMethods, sunfireMethods, world1Methods, firstsMethods, gravityMethods, depthsMethods, escapeMethods, frostCoreMethods, coreChargeMethods, titanWakeMethods, magmaLifeMethods, titanForgeMethods, phoenixHeistMethods, enemyTrickMethods, arsenalMethods, titleCoverMethods, modeMethods, frostLifeMethods, leviThawMethods, leviIceMethods, leviSeaMethods, phoenixSunMethods, formationMethods, leviathanMethods, titanMethods, craterMethods, phoenixMethods, wavesMethods, bossAiMethods, bossIceMethods, bossFireMethods, bossVoidMethods, assetsMethods, drawWorldMethods, drawPlayMethods, drawFireBossesMethods, drawIceVoidBossesMethods, drawHudMethods)

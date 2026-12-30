@@ -38,7 +38,8 @@ export const bossAiMethods = {
     if (this.stage === 35) this.bossName = "PHOENIX"
     this.bossAdds = false
     // The leviathan has armor on its coils and a rage phase, and twice the health.
-    const hp = pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 7 && this.stage === 5 ? VOIDWING_LIFE : pattern === 1 && this.stage === 10 ? VOID_LIFE : pattern === 3 ? Math.max(BROOD_LIFE, this.bossLife()) : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()
+    // (Endless laps past the first make every boss tougher: modes.ts.)
+    const hp = Math.round((1 + 0.25 * this.lapHeat()) * (pattern === 4 ? 56 : pattern === 7 && this.stage === 30 ? 72 : pattern === 7 && this.stage === 5 ? VOIDWING_LIFE : pattern === 1 && this.stage === 10 ? VOID_LIFE : pattern === 3 ? Math.max(BROOD_LIFE, this.bossLife()) : pattern === 5 && this.isFinalStage() ? PHOENIX_LIFE : this.bossLife()))
     const tint = roster.tint
     this.enemies = [
       this.makeEnemy({
