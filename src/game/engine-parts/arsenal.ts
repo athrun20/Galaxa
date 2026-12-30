@@ -72,6 +72,8 @@ export const arsenalMethods = {
     if (!this.novaUsable()) return
     this.nova = 0
     this.novaRing = 0
+    this.runNovas += 1
+    this.checkUnlocks()
     this.novaX = this.player.x
     this.novaY = this.player.y
     this.sfx.shipNova()
