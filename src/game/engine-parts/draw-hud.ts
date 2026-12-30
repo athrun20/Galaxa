@@ -49,10 +49,13 @@ export const drawHudMethods = {
     this.drawChargeReadout(ctx)
     // The stage number blinks for a moment when one stage flows into the next.
     const blink = this.stageFlashT > 0 && Math.floor(this.stageFlashT * 8) % 2 === 0
-    drawText(ctx, `STAGE ${String(this.stage).padStart(2, "0")}`, W - 2, 182, blink ? "#3ee0ff" : "#f4f4f4", "right")
+    drawText(ctx, `STAGE ${String(this.shownStage()).padStart(2, "0")}`, W - 2, 182, blink ? "#3ee0ff" : "#f4f4f4", "right")
     if (this.combo >= 2 && this.comboT > 0) {
-      drawText(ctx, `X${this.combo}`, W / 2, 4, "#ffb000", "center")
+      drawText(ctx, `X${this.combo}`, W / 2, 3, "#ffb000", "center")
+    } else if (this.runKind === "rush" && this.mode !== "title") {
+      drawText(ctx, `BOSS ${Math.min(7, this.rushBosses + 1)}/7`, W / 2, 3, "#9a9078", "center")
     }
+    if (this.mode !== "title") this.drawModeHud(ctx)
     const meter = (color: string, amount: number, y: number) => {
       const x = (W / 2 - 12) | 0
       ctx.fillStyle = "#10141c"
@@ -99,7 +102,7 @@ export const drawHudMethods = {
           drawText(ctx, "BOSS INCOMING", W / 2, 24, "#f4f4f4", "center")
           if (this.bossPattern !== 6) drawText(ctx, this.bossName, W / 2, 36, "#ffb000", "center")
         } else {
-          const top = this.wave === "dance" ? "BONUS" : `STAGE ${String(this.stage).padStart(2, "0")}`
+          const top = this.wave === "dance" ? "BONUS" : `STAGE ${String(this.shownStage()).padStart(2, "0")}`
           const sub = this.wave === "dance" ? "DANCE" : "READY"
           this.ink(ctx, top, W / 2, 24, "#f4f4f4")
           this.ink(ctx, sub, W / 2, 36, "#ffb000")
@@ -185,6 +188,10 @@ export const drawHudMethods = {
   drawVictory(this: Game, ctx: CanvasRenderingContext2D): void {
     if (this.victoryT < 3.15) return
     const fade = clamp((this.victoryT - 3.15) / 0.4, 0, 1)
+    if (this.runKind === "rush") {
+      this.drawRushVictory(ctx, fade)
+      return
+    }
     ctx.globalAlpha = fade
     ctx.fillStyle = "rgba(7,6,12,0.72)"
     ctx.fillRect(18, 16, W - 36, this.nameOn ? 118 : 104)
