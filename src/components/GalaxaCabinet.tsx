@@ -519,12 +519,13 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                       ? "Auto Fire is on, so your ship shoots by itself. Turn it off in Options to fire with the Fire button."
                       : "Hold Fire with your right thumb. You can steer while you shoot. Turn on Auto Fire in Options to shoot by itself."}
                   </li>
-                  <li>Grab falling gems. They change your gun, raise a shield, or pull pickups in.</li>
+                  <li>Grab falling gems. Spread, Lance and Rapid change your gun. Shield blocks hits, Bomb clears the swarm, and Tractor pulls the next gem to you.</li>
+                  <li>Grab the same gun again to power it up, up to MAX. Each level runs on a timer (the bar under its name) and drops a level when time runs out. Losing a ship puts you back on the basic gun.</li>
+                  <li>Shooting enemies charges the Nova. When the Nova button glows, tap it to blast every enemy on the screen and hurt a boss.</li>
                   <li>Red wings loop wide and drop gems. Cyan ships shoot from the line, then dive to take you. The sealed bee splits into two bees.</li>
-                  <li>Waves change with the sector. Ships loop in from the sides, then peel off in shape.</li>
-                  <li>Every 5th stage is a boss. After it dies, the ship flies the jump itself.</li>
+                  <li>Each world brings new enemies with tricks of their own. Every 5th stage is a boss.</li>
                   <li>Pause is at the top left. Sound and music are in Options.</li>
-                  <li>On a keyboard, A and D or the arrow keys move. Space fires. P or Esc pauses.</li>
+                  <li>On a keyboard, A and D or the arrow keys move. Space fires, X fires the Nova, and P or Esc pauses.</li>
                 </ul>
                 <button type="button" className="pxbtn" onClick={() => gameRef.current?.watchIntro()}>
                   Watch Intro
