@@ -126,6 +126,12 @@ export class Game {
   // lap (0 for the first), the rush's clock and bosses beaten, each mode's
   // bests, and the stage picked before a mode started.
   runKind: RunKind = "story"
+  // For the later ships' goals: the stage this game started on, whether a
+  // gun reached MAX, Novas fired, and which run was just won (if one was).
+  runStart = 1
+  runMaxed = false
+  runNovas = 0
+  wonRun: "story" | "rush" | null = null
   lap = 0
   rushClock = 0
   rushBosses = 0
@@ -1165,6 +1171,7 @@ export class Game {
     this.runHigh = this.high
     this.lives = 3
     this.stage = this.pickStage
+    this.runStart = this.stage
     this.pendingStage = null
     this.flow = "STAGE_ACTIVE"
     this.hyperdriveCompleted = false
@@ -1358,6 +1365,9 @@ export class Game {
     this.runClears = 0
     this.runGems = []
     this.runScoreBase = this.score
+    this.runStart = this.stage
+    this.runMaxed = false
+    this.runNovas = 0
   }
 
   checkUnlocks() {
@@ -1370,7 +1380,13 @@ export class Game {
         (g.kind === "boss" && this.bossesBeaten.length >= g.count) ||
         (g.kind === "score" && this.score - this.runScoreBase >= g.points) ||
         (g.kind === "gems" && this.runGems.length >= g.count) ||
-        (g.kind === "clears" && this.runClears >= g.count)
+        (g.kind === "clears" && this.runClears >= g.count) ||
+        (g.kind === "reach" && this.runStart === 1 && this.runKind !== "rush" && this.stage >= g.stage) ||
+        (g.kind === "max" && this.runMaxed) ||
+        (g.kind === "novas" && this.runNovas >= g.count) ||
+        (g.kind === "ending" && this.wonRun === "story") ||
+        (g.kind === "rush" && this.wonRun === "rush") ||
+        (g.kind === "endless" && this.runKind === "endless" && this.shownStage() >= g.stage)
       if (!met) continue
       this.unlocked.push(ship.id)
       fresh.push(ship.name.toUpperCase())
@@ -2612,6 +2628,7 @@ export class Game {
     if (kind === "spread" || kind === "lance" || kind === "rapid") {
       // The same weapon again levels it up (arsenal.ts).
       const lv = this.levelWeapon(kind)
+      if (lv >= 3) this.runMaxed = true
       this.weapon = kind
       // Each level runs on its own timer, started fresh on every catch.
       this.weaponT = weaponTime(lv)
@@ -3750,6 +3767,11 @@ export class Game {
     this.hyperdriveActive = false
     this.recordDaily()
     if (this.runKind !== "story") this.recordMode(true)
+    if (!this.daily && this.runKind !== "endless") {
+      this.wonRun = this.runKind === "rush" ? "rush" : "story"
+      this.checkUnlocks()
+      this.wonRun = null
+    }
     this.mode = "victory"
     this.victoryT = 0
     this.endNext = 0
