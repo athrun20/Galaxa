@@ -12,7 +12,7 @@ const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean; level: num
   frost: { src: asset("music/frost.mp3?v=3"), loop: true, level: 0.48 },
   grave: { src: asset("music/worlds-below.mp3"), loop: true, level: 0.48 },
   sun: { src: asset("music/solar-furnace.mp3?v=3"), loop: true, level: 0.48 },
-  magma: { src: asset("music/magma-rift.mp3?v=3"), loop: true, level: 0.48 },
+  magma: { src: asset("music/magma-rift.mp3?v=4"), loop: true, level: 0.48 },
   boss: { src: asset("music/boss-assault.mp3?v=2"), loop: true, level: 0.48 },
   phoenix: { src: asset("music/phoenix.mp3?v=3"), loop: true, level: 0.48 },
   hyper: { src: asset("music/hyper.mp3"), loop: false, level: 1 },
