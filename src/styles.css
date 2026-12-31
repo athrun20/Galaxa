@@ -493,6 +493,12 @@
   display: block;
 }
 
+/* The Credits panel: centred, a little larger. */
+.credits-list li {
+  text-align: center;
+  font-size: 0.62rem;
+}
+
 .finger {
   flex: 1 1 auto;
   min-height: 5.5rem;

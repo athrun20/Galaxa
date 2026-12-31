@@ -1,6 +1,8 @@
 {
   "name": "app-builder-workspace",
   "private": true,
+  "author": "Jimmy Sanchez",
+  "license": "UNLICENSED",
   "sideEffects": false,
   "type": "module",
   "overrides": {

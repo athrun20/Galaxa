@@ -4,6 +4,7 @@ import "@fontsource/press-start-2p/latin-400.css"
 import { Game, H, W, type Hud } from "@/game/engine"
 import { sectorFor } from "@/game/sectors"
 import { dateLabel } from "@/game/daily"
+import { COPYRIGHT_YEAR, CREATOR } from "@/game/engine-parts/credits"
 import { clockText } from "@/game/engine-parts/modes"
 import { SHIPS, goalText } from "@/game/ships"
 import { bake } from "@/game/sprites"
@@ -65,7 +66,7 @@ const INITIAL: Hud = {
   scores: [],
 }
 
-type Panel = "menu" | "daily" | "rush" | "endless" | "ships" | "stats" | "stages" | "scores" | "help" | "options"
+type Panel = "menu" | "daily" | "rush" | "endless" | "credits" | "ships" | "stats" | "stages" | "scores" | "help" | "options"
 
 const GEM_NAMES: Record<string, string> = { spread: "Spread", lance: "Lance", rapid: "Rapid", shield: "Shield", tractor: "Tractor", bomb: "Bomb" }
 
@@ -406,6 +407,9 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                     Stats
                   </button>
                 </div>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("credits")}>
+                  Credits
+                </button>
                 <ul className="menu-hints">
                   <li>{hud.autoFire ? "Slide on Move. Your ship fires by itself." : "Slide on Move. Hold Fire."}</li>
                   <li>Red wings drop gems. Sealed bees split.</li>
@@ -485,6 +489,26 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                 >
                   Start Endless
                 </button>
+                <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
+                  Back
+                </button>
+              </>
+            )}
+            {panel === "credits" && (
+              <>
+                <p className="panel-kicker">Credits</p>
+                <ul className="help-list credits-list">
+                  <li>
+                    <strong>GALAXA: Space Attack</strong>
+                  </li>
+                  <li>
+                    Created by <strong>{CREATOR}</strong>
+                  </li>
+                  <li>
+                    © {COPYRIGHT_YEAR} {CREATOR}. All rights reserved.
+                  </li>
+                  <li>Thanks for playing!</li>
+                </ul>
                 <button type="button" className="pxbtn pxbtn-side" onClick={() => setPanel("menu")}>
                   Back
                 </button>
