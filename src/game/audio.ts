@@ -6,7 +6,7 @@ export type Bed = "off" | "intro" | "combat" | "rocks" | "war" | "frost" | "grav
 
 const BEDS: Record<Exclude<Bed, "off">, { src: string; loop: boolean; level: number }> = {
   intro: { src: asset("music/intro.mp3"), loop: true, level: 1 },
-  combat: { src: asset("music/combat.mp3?v=2"), loop: true, level: 0.48 },
+  combat: { src: asset("music/combat.mp3?v=3"), loop: true, level: 0.48 },
   rocks: { src: asset("music/event-horizon.mp3"), loop: true, level: 0.48 },
   war: { src: asset("music/atmospheric-descent.mp3"), loop: true, level: 0.48 },
   frost: { src: asset("music/frost.mp3?v=3"), loop: true, level: 0.48 },
