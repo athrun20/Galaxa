@@ -1,17 +1,21 @@
 import type { Game } from "@/game/engine"
+import { CREDIT_LINES } from "./credits"
 import { H, W, clamp, lerp } from "./shared"
 import { EARTH_R, type EarthMap, type WreckDebris, type WreckPiece, buildEarthRows, buildWreck, newEarthMap, paintEarth } from "./ending-art"
 
-// Ending cutscene (about 21 seconds, skippable), played after the Phoenix
+// Ending cutscene (about 28 seconds, skippable), played after the Phoenix
 // falls and before the GALAXA COMPLETE screen:
 //   1. the giant sun goes quiet as the Phoenix's last embers drift away,
 //   2. the last fighter jumps to hyperspace,
 //   3. it drops out over Earth and passes the wreck of the mothership,
 //   4. a new squadron rises from Earth to meet it, with fireworks,
-//   5. they fly down home into the clouds: THE END, THANKS FOR PLAYING.
+//   5. they fly down home into the clouds: THE END, THANKS FOR PLAYING,
+//   6. and the credits: GALAXA, created by Jimmy Sanchez.
 // It's a pure cutscene: the score and high-score entry were settled before it.
 
-export const ENDING_END = 21
+export const ENDING_END = 28
+// The credits roll in after THE END fades (credits.ts holds the words).
+const CREDITS = 21
 const JUMP = 3.5
 const ARRIVE = 7.3
 const SQUAD = 12.6
@@ -345,17 +349,32 @@ export const endingMethods = {
     for (const line of ENDING_LINES) {
       if (t >= line.from && t < line.to) this.ink(ctx, line.text, W / 2, line.y, line.color)
     }
-    const theEnd = clamp((t - (HOME + 1.0)) / 0.6, 0, 1)
+    // THE END and THANKS FOR PLAYING fade out as the credits come in.
+    const away = clamp(1 - (t - (CREDITS - 0.8)) / 0.8, 0, 1)
+    const theEnd = clamp((t - (HOME + 1.0)) / 0.6, 0, 1) * away
     if (theEnd > 0) {
       ctx.globalAlpha = theEnd
       this.ink(ctx, "THE END", W / 2, 48, "#ffb000")
       ctx.globalAlpha = 1
     }
-    const thanks = clamp((t - (HOME + 2.0)) / 0.6, 0, 1)
+    const thanks = clamp((t - (HOME + 2.0)) / 0.6, 0, 1) * away
     if (thanks > 0) {
       ctx.globalAlpha = thanks
       this.ink(ctx, "THANKS FOR PLAYING", W / 2, 62, "#f4f4f4")
       ctx.globalAlpha = 1
+    }
+    // The credits, each line fading in in turn and all of them out at the end.
+    if (t >= CREDITS) {
+      const out = clamp((ENDING_END - t) / 0.8, 0, 1)
+      ctx.fillStyle = `rgba(7, 6, 12, ${0.55 * clamp((t - CREDITS) / 0.6, 0, 1) * out})`
+      ctx.fillRect(0, 28, W, 78)
+      CREDIT_LINES.forEach((line, i) => {
+        const a = clamp((t - CREDITS - i * 0.45) / 0.5, 0, 1) * out
+        if (a <= 0) return
+        ctx.globalAlpha = a
+        this.ink(ctx, line.text, W / 2, line.y, line.color)
+        ctx.globalAlpha = 1
+      })
     }
     if (Math.floor(t * 2) % 2 === 0) this.ink(ctx, "TAP TO SKIP", W - 4, H - 8, "#6c6684", "right")
   },
