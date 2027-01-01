@@ -6,9 +6,13 @@
 //   served from storage when offline.
 // - Music is stored track by track the first time each one plays. Audio asks
 //   for byte ranges, so stored tracks are sliced to answer those requests.
+//   A track is stored under its name and version (the ?v= the game adds), so a
+//   replaced track is fetched again and the old copy is thrown away.
 const VERSION = "__VERSION__"
 const CORE = `galaxa-core-${VERSION}`
-const MEDIA = "galaxa-music-v1"
+// (v1 stored tracks by name only, so replaced music never updated: it's
+// cleared on activate.)
+const MEDIA = "galaxa-music-v2"
 const PRECACHE = __PRECACHE__
 
 self.addEventListener("install", (event) => {
@@ -24,7 +28,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("galaxa-core-") && key !== CORE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => (key.startsWith("galaxa-core-") && key !== CORE) || (key.startsWith("galaxa-music-") && key !== MEDIA))
+            .map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   )
 })
@@ -75,13 +85,22 @@ self.addEventListener("fetch", (event) => {
 })
 
 async function music(request, url) {
-  const key = url.origin + url.pathname
+  const key = url.origin + url.pathname + url.search
   const cache = await caches.open(MEDIA)
   const hit = await cache.match(key)
   if (hit) return slice(hit, request.headers.get("range"))
-  // Not stored yet: play from the network, and store the whole track in the background.
+  // Not stored yet (or a new version): play from the network, store the whole
+  // track in the background, and drop any older version of it.
   fetch(key)
-    .then((full) => (full.ok && full.status === 200 ? cache.put(key, full) : null))
+    .then(async (full) => {
+      if (!full.ok || full.status !== 200) return
+      await cache.put(key, full)
+      const stale = (await cache.keys()).filter((old) => {
+        const u = new URL(old.url)
+        return u.pathname === url.pathname && old.url !== key
+      })
+      await Promise.all(stale.map((old) => cache.delete(old)))
+    })
     .catch(() => null)
   return fetch(request)
 }
