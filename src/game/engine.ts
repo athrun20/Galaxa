@@ -84,6 +84,10 @@ const DEPTH_SHOW = 3.2
 
 // The longest a cleared stage waits for rocks still flying (seconds).
 const CLEAR_HOLD = 3
+// The longest a cleared stage waits for a bonus UFO still crossing or a
+// rescue pod still drifting down, so they can be shot (events.ts hurries the
+// pod along once the stage is clear).
+const EVENT_HOLD = 9
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class Game {
@@ -1940,9 +1944,13 @@ export class Game {
     } else if (this.player.alive && this.enemies.length > 0 && this.enemies.every((e) => !e.alive)) {
       // Rocks still flying (a meteor shower, a slingshot rock): the stage
       // waits a little for them, so it doesn't end in the middle of them (no
-      // new ones come). Any still flying after that carry on, harmless.
+      // new ones come). Any still flying after that carry on, harmless. A
+      // bonus UFO or a rescue pod still on screen is waited for too, so it
+      // doesn't vanish: until it's shot or gone, or EVENT_HOLD runs out.
       this.clearHold += dt
-      if (!this.rocksInFlight() || this.clearHold > CLEAR_HOLD) {
+      const rocksDone = !this.rocksInFlight() || this.clearHold > CLEAR_HOLD
+      const eventsDone = (!this.ufo && !this.pod) || this.clearHold > EVENT_HOLD
+      if (rocksDone && eventsDone) {
         this.clearHold = 0
         this.onClear()
       }

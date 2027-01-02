@@ -258,7 +258,9 @@ export const eventMethods = {
     if (p) {
       p.t += dt
       p.hurt = Math.max(0, p.hurt - dt)
-      p.y += POD_FALL * dt
+      // Once the stage is clear the cage drops faster, so the wait is short.
+      const clear = this.wave === "swarm" && !this.enemies.some((e) => e.alive)
+      p.y += (clear ? POD_FALL * 3 : POD_FALL) * dt
       p.x += Math.sin(p.t * 1.3) * 8 * dt
       if (p.y > H + 16) this.pod = null
     }
