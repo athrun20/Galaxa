@@ -609,7 +609,7 @@ export function GalaxaCabinet({ privacyHref }: { privacyHref?: string } = {}) {
                       ? "Auto Fire is on, so your ship shoots by itself. Turn it off in Options to fire with the Fire button."
                       : "Hold Fire with your right thumb. You can steer while you shoot. Turn on Auto Fire in Options to shoot by itself."}
                   </li>
-                  <li>Grab falling gems. Spread, Lance and Rapid change your gun. Shield blocks hits, Bomb clears the swarm, and Tractor pulls the next gem to you.</li>
+                  <li>Grab falling gems. Spread covers a crowd, Lance hits hardest and shoots through enemies, and Rapid fires a steady stream. Shield blocks hits, Bomb clears the swarm, and Tractor pulls the next gem to you.</li>
                   <li>Grab the same gun again to power it up, up to MAX. Each level runs on a timer (the bar under its name) and drops a level when time runs out. Losing a ship puts you back on the basic gun.</li>
                   <li>Shooting enemies charges the Nova. When the Nova button glows, tap it to blast every enemy on the screen and hurt a boss.</li>
                   <li>Red wings loop wide and drop gems. Cyan ships shoot from the line, then dive to take you. The sealed bee splits into two bees.</li>

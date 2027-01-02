@@ -10,7 +10,7 @@
 //   engine-parts/draw-*.ts       drawing: world/backgrounds, playfield, bosses, HUD
 //   engine-parts/debug-hooks.ts  window.__galaxa test/cheat hooks (dev builds only)
 
-import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAME_GUN_CHANCE, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, type Wave, type Weapon, clamp, lerp, weaponTime } from "./engine-parts/shared"
+import { BOSS_ART, type BossMove, type BossPoseName, type Bullet, DOWN_WAIT, type Enemy, type EnterStyle, FINALE_CUES, FLASH, FLOW_NEXT, type Flow, GAME_KEYS, GEM_BAG, type Gem, LANCE_BOSS_DAMAGE, LANCE_DAMAGE, type GemKind, H, type Hud, type Mode, PRIZE_WORDS, type Particle, type Popup, SAME_GUN_CHANCE, SAVE_KEY, SHIELD_TIME, SPEED, STEP, type Star, TRACTOR_TIME, W, type Wave, type Weapon, clamp, lerp, weaponTime } from "./engine-parts/shared"
 import { TITAN_CORE, TITAN_FALL, TITAN_ROAR, TITAN_TOP, type TitanMethods, titanMethods } from "./engine-parts/titan"
 import { type CraterMethods, craterMethods } from "./engine-parts/crater"
 import { PHOENIX_BURST, PHOENIX_FALL, PHOENIX_IMPACT, type PhoenixMethods, phoenixMethods } from "./engine-parts/phoenix"
@@ -2015,7 +2015,8 @@ export class Game {
         lance(this.player.x + (dualShot ? -6 : 0))
         if (dualShot) lance(this.player.x + 6)
       }
-      this.fireCd = lv >= 3 ? 0.3 : 0.38
+      // The heavy hitter: slow, but each beam does LANCE_DAMAGE and pierces.
+      this.fireCd = lv >= 3 ? 0.34 : 0.42
     } else if (weapon === "spread") {
       const volley = [
         { ox: dual ? -12 : -8, vx: -34, vy: -142 },
@@ -2023,15 +2024,17 @@ export class Game {
         { ox: dual ? 12 : 8, vx: 34, vy: -142 },
       ]
       if (lv >= 2) volley.push({ ox: dual ? -14 : -9, vx: -70, vy: -122 }, { ox: dual ? 14 : 9, vx: 70, vy: -122 })
+      // For crowds: wide but soft, and slower, so it's weak on one target.
       if (alive + volley.length > (lv >= 2 ? 10 : 6)) return
       for (const shot of volley) this.arm(this.player.x + shot.ox, this.player.y - 6, shot.vx, shot.vy, "spread")
-      this.fireCd = lv >= 3 ? 0.19 : 0.26
+      this.fireCd = lv >= 3 ? 0.26 : lv >= 2 ? 0.34 : 0.32
     } else if (weapon === "rapid") {
       const twin = lv >= 2 && !dual
       const offsets = dual ? [-6, 6] : twin ? [-3, 3] : [0]
-      if (alive + offsets.length > (dual ? 8 : twin ? (lv >= 3 ? 10 : 8) : 5)) return
+      // A steady stream in between: quicker than the plain gun, softer than the lance.
+      if (alive + offsets.length > (dual ? 8 : twin ? 8 : 5)) return
       for (const ox of offsets) this.arm(this.player.x + ox, this.player.y - 6, lv >= 3 ? ox * 4 : 0, -190, "rapid")
-      this.fireCd = lv >= 3 ? 0.055 : 0.07
+      this.fireCd = lv >= 3 ? 0.11 : lv >= 2 ? 0.14 : 0.11
     } else {
       const volley = dual ? 2 : 1
       if (alive + volley > (dual ? 4 : 2)) return
@@ -2062,6 +2065,7 @@ export class Game {
     b.hunt = 0
     b.wide = 0
     b.arc = 0
+    b.dmg = style === "lance" ? LANCE_DAMAGE : 1
   }
 
   // The shot armed last (to adjust it), if any.
@@ -2790,7 +2794,7 @@ export class Game {
           const zone = this.titanZone(e, b.x, b.y)
           if (zone === "none") continue
           b.alive = false
-          if (zone === "core") this.hurtEnemy(e)
+          if (zone === "core") this.hurtEnemy(e, b.dmg)
           else this.armorTink(b.x, b.y, "#ff8a3a", "#fff6d2")
           break
         }
@@ -2811,12 +2815,12 @@ export class Game {
           if (b.pierce) {
             if (b.hits.includes(e.id)) continue
             b.hits.push(e.id)
-            this.hurtEnemy(e)
+            this.hurtEnemy(e, b.dmg)
             if (b.hits.length >= 2 && b.hits.length <= 4) this.popup(b.x, b.y - 8, `PIERCE x${b.hits.length}`, "#3ee0ff")
             continue
           }
           b.alive = false
-          this.hurtEnemy(e)
+          this.hurtEnemy(e, b.dmg)
           break
         }
       }
@@ -2993,7 +2997,7 @@ export class Game {
     }
   }
 
-  hurtEnemy(e: Enemy) {
+  hurtEnemy(e: Enemy, dmg = 1) {
     if (!this.player.alive) return
     // The phoenix can't be hurt while it is being reborn.
     if (e.kind === "mega" && e.pattern === 5 && (this.phoenixRebirth >= 0 || this.phoenixArrive >= 0 || this.phoenixUnder)) return
@@ -3008,7 +3012,7 @@ export class Game {
         if (this.isFinalStage()) this.phoenixPlume(e)
         if (exposed) this.phoenixFlinchAt = this.time
       }
-      e.hp -= exposed ? 2 : 1
+      e.hp -= (exposed ? 2 : 1) * (dmg > 1 ? LANCE_BOSS_DAMAGE : dmg)
       e.hurt = exposed ? 0.22 : 0.18
       this.chargeNova(true)
       if (e.pattern !== 5) {
@@ -3045,8 +3049,9 @@ export class Game {
     }
     // A world's trick taking the hit (the Frost Sector's ice shells).
     if (e.kind !== "mega" && this.trickHit(e)) return
-    if (e.hp > 1) {
-      e.hp -= 1
+    const hit = e.kind === "mega" && dmg > 1 ? LANCE_BOSS_DAMAGE : dmg
+    if (e.hp > hit) {
+      e.hp -= hit
       e.hurt = 0.16
       this.burst(e.x, e.y - 2, "#f4f4f4", e.kind === "mega" ? 8 : 5)
       if (e.kind === "mega") {
@@ -4993,7 +4998,7 @@ export class Game {
   }
 
   blankBullet(): Bullet {
-    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0, arc: 0, wide: 0 }
+    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0, arc: 0, wide: 0, dmg: 1 }
   }
 
   blankParticle(): Particle {

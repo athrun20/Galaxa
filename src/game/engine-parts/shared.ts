@@ -154,7 +154,17 @@ export type Bullet = {
   hunt: number
   arc: number
   wide: number
+  // How much a hit takes off (the lance's beams hit hardest: LANCE_DAMAGE).
+  dmg: number
 }
+// Each gun has its job: the lance is the heavy hitter (slow, but every beam
+// does this much and pierces), spread covers a crowd but hits softly, and
+// rapid is a steady stream in between.
+export const LANCE_DAMAGE = 4
+// Against a boss a beam does less, or the lance would finish one in about
+// 5 seconds; at this it's still the quickest gun on a boss (about 7 to 8 s,
+// against about 12 for rapid and 14 for the plain gun).
+export const LANCE_BOSS_DAMAGE = 2.5
 export type Gem = { x: number; y: number; vx: number; vy: number; kind: GemKind; alive: boolean; t: number }
 export type PKind = "ember" | "shell" | "spark" | "mote"
 
