@@ -107,6 +107,8 @@ export type Wave = "swarm" | "boss" | "dance"
 
 export type Enemy = {
   id: number
+  // The last spread volley that hurt it (a boss takes one hit per volley).
+  lastVolley?: number
   kind: Kind
   tint: Tint
   col: number
@@ -156,6 +158,8 @@ export type Bullet = {
   wide: number
   // How much a hit takes off (the lance's beams hit hardest: LANCE_DAMAGE).
   dmg: number
+  // The spread volley it belongs to (0 if none): one volley hurts a boss once.
+  volley: number
 }
 // Each gun has its job: the lance is the heavy hitter (slow, but every beam
 // does this much and pierces), spread covers a crowd but hits softly, and

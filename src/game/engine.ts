@@ -84,6 +84,10 @@ const DEPTH_SHOW = 3.2
 
 // The longest a cleared stage waits for rocks still flying (seconds).
 const CLEAR_HOLD = 3
+// How long each gun's shot counts against its on-screen limit at least: about
+// the time it takes to fly from the ship to mid-screen (tryFire); for spread,
+// the time its slanted side shots take to leave the screen.
+const MIN_FLIGHT: Partial<Record<Weapon, number>> = { pulse: 0.67, spread: 1.05, rapid: 0.56, lance: 0.44 }
 // The longest a cleared stage waits for a bonus UFO still crossing or a
 // rescue pod still drifting down, so they can be shot (events.ts hurries the
 // pod along once the stage is clear).
@@ -420,6 +424,11 @@ export class Game {
   // way the rocks fly, when the next is marked, and the marks waiting), and
   // what share of the formation must be left for each to start.
   ufo: Ufo | null = null
+  // The player's shots fired lately (tryFire's point-blank limit), and a
+  // count of every shot armed.
+  recentShots: { t: number; lance: boolean }[] = []
+  armed = 0
+  volleyId = 0
   meteors: Meteor[] = []
   // Solar flares (sunfire.ts): each one's column and time into it, and the
   // time until the next one comes on its own.
@@ -1993,12 +2002,23 @@ export class Game {
     const weapon = this.weapon
     // The gun's level (arsenal.ts): 1 to 3.
     const lv = this.gunLevel()
-    let alive = 0
-    for (const b of this.bullets) if (b.alive && b.friendly) alive++
+    // How many shots count against the gun's on-screen limit: those still
+    // flying, or those fired too recently to have flown far, whichever is
+    // more. A shot that hits something right in front of the ship (a boss
+    // swooping low) still counts for the time it would take to reach
+    // mid-screen, so firing point blank is no faster than firing at range.
+    const minFlight = MIN_FLIGHT[weapon] ?? 0.6
+    this.recentShots = this.recentShots.filter((s) => s.t <= this.time && this.time - s.t < 1.2)
+    const recent = (lance: boolean) => this.recentShots.filter((s) => s.lance === lance && this.time - s.t < minFlight).length
+    let flying = 0
+    for (const b of this.bullets) if (b.alive && b.friendly && !b.pierce) flying++
+    const alive = Math.max(flying, recent(false))
     const dual = this.player.dual
+    const armedBefore = this.armed
     if (weapon === "lance") {
-      let lances = 0
-      for (const b of this.bullets) if (b.alive && b.friendly && b.pierce) lances++
+      let lanceFlying = 0
+      for (const b of this.bullets) if (b.alive && b.friendly && b.pierce) lanceFlying++
+      const lances = Math.max(lanceFlying, recent(true))
       const dualShot = dual && lances <= 1
       const pair = lv >= 2 && !dual
       if (lances >= (pair ? 4 : 3)) return
@@ -2026,7 +2046,14 @@ export class Game {
       if (lv >= 2) volley.push({ ox: dual ? -14 : -9, vx: -70, vy: -122 }, { ox: dual ? 14 : 9, vx: 70, vy: -122 })
       // For crowds: wide but soft, and slower, so it's weak on one target.
       if (alive + volley.length > (lv >= 2 ? 10 : 6)) return
-      for (const shot of volley) this.arm(this.player.x + shot.ox, this.player.y - 6, shot.vx, shot.vy, "spread")
+      // One volley's shots share an id, so a boss hit point blank by the whole
+      // spray takes only one hit from it (spread is for crowds).
+      this.volleyId += 1
+      for (const shot of volley) {
+        this.arm(this.player.x + shot.ox, this.player.y - 6, shot.vx, shot.vy, "spread")
+        const b = this.lastShot()
+        if (b) b.volley = this.volleyId
+      }
       this.fireCd = lv >= 3 ? 0.26 : lv >= 2 ? 0.34 : 0.32
     } else if (weapon === "rapid") {
       const twin = lv >= 2 && !dual
@@ -2042,6 +2069,7 @@ export class Game {
       for (const ox of offsets) this.arm(this.player.x + ox, this.player.y - 6, 0, -158, "pulse")
       this.fireCd = 0.16
     }
+    for (let i = this.armed - armedBefore; i > 0; i--) this.recentShots.push({ t: this.time, lance: weapon === "lance" })
     this.muzzle = weapon === "lance" ? 0.09 : 0.07
     this.shotAt = this.time
     this.wingFire()
@@ -2066,6 +2094,8 @@ export class Game {
     b.wide = 0
     b.arc = 0
     b.dmg = style === "lance" ? LANCE_DAMAGE : 1
+    b.volley = 0
+    this.armed++
   }
 
   // The shot armed last (to adjust it), if any.
@@ -2820,6 +2850,10 @@ export class Game {
             continue
           }
           b.alive = false
+          if (e.kind === "mega" && b.volley > 0) {
+            if (e.lastVolley === b.volley) break
+            e.lastVolley = b.volley
+          }
           this.hurtEnemy(e, b.dmg)
           break
         }
@@ -4998,7 +5032,7 @@ export class Game {
   }
 
   blankBullet(): Bullet {
-    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0, arc: 0, wide: 0, dmg: 1 }
+    return { x: 0, y: 0, vx: 0, vy: 0, friendly: false, alive: false, pierce: false, style: "pulse", hits: [], hunt: 0, arc: 0, wide: 0, dmg: 1, volley: 0 }
   }
 
   blankParticle(): Particle {
